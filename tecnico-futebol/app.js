@@ -455,6 +455,11 @@ function marketCtx(opts) {
   const season = opts.season != null ? opts.season : ((S && S.season != null) ? S.season : 1);
   return { country, leagueId, season };
 }
+function aiTeamIndexByName(name) {
+  if (!S || !Array.isArray(S.teams)) return -1;
+  for (let i = 1; i < S.teams.length; i++) { if (S.teams[i] && S.teams[i].name === name) return i; }
+  return -1;
+}
 function playerClub(p) {
   if (!p) return null;
   if (p.clubIdx != null && p.clubIdx !== 0 && S && S.teams && S.teams[p.clubIdx]) {
@@ -462,6 +467,8 @@ function playerClub(p) {
     return { name: t.name, country: S.country || '', league: S.leagueName || '', teamIdx: p.clubIdx, strength: t.strength, c1: t.c1, c2: t.c2 };
   }
   if (p.wClub && p.wClub.name) {
+    const aiIdx = aiTeamIndexByName(p.wClub.name);
+    if (aiIdx > 0) { const t = S.teams[aiIdx]; return { name: t.name, country: S.country || '', league: S.leagueName || '', teamIdx: aiIdx, strength: t.strength, c1: t.c1, c2: t.c2 }; }
     const w = (S && S.world) ? S.world[p.wClub.name] : null;
     const cc = w ? { c1: w.c1, c2: w.c2 } : clubColors(p.wClub.name);
     return { name: p.wClub.name, country: p.wClub.country || (w && w.country) || '', league: p.wClub.league || (w && w.league) || '', teamIdx: null, strength: (w && w.strength) || p.wClub.strength || 75, c1: cc.c1, c2: cc.c2 };
@@ -740,6 +747,8 @@ function ensureAllAiSquads() {
 }
 function ensureWorldClub(name, meta) {
   if (!S || !name) return null;
+  const aiIdx = aiTeamIndexByName(name);
+  if (aiIdx > 0) { ensureAiTeamSquad(S.teams[aiIdx], aiIdx); return S.teams[aiIdx]; }
   if (!S.world || typeof S.world !== 'object') S.world = {};
   meta = meta || {};
   if (S.world[name]) {
@@ -884,9 +893,13 @@ function removePlayerFromClubSquad(p) {
     const t = S.teams[p.clubIdx];
     if (Array.isArray(t.squad)) t.squad = t.squad.filter((x) => x.id !== p.id);
   }
-  if (p.wClub && p.wClub.name && S.world && S.world[p.wClub.name]) {
-    const w = S.world[p.wClub.name];
-    if (Array.isArray(w.squad)) w.squad = w.squad.filter((x) => x.id !== p.id);
+  if (p.wClub && p.wClub.name) {
+    if (S.world && S.world[p.wClub.name]) {
+      const w = S.world[p.wClub.name];
+      if (Array.isArray(w.squad)) w.squad = w.squad.filter((x) => x.id !== p.id);
+    }
+    const aiIdx = aiTeamIndexByName(p.wClub.name);
+    if (aiIdx > 0 && S.teams[aiIdx] && Array.isArray(S.teams[aiIdx].squad)) S.teams[aiIdx].squad = S.teams[aiIdx].squad.filter((x) => x.id !== p.id);
   }
 }
 function addPlayerToClubSquad(p, club) {
@@ -895,15 +908,20 @@ function addPlayerToClubSquad(p, club) {
   if (club.teamIdx != null && S.teams[club.teamIdx]) sq = S.teams[club.teamIdx].squad;
   else if (club.name && S.world && S.world[club.name]) sq = S.world[club.name].squad;
   else if (club.name) {
-    const w = ensureWorldClub(club.name, club);
-    sq = w ? w.squad : null;
+    const aiIdx = aiTeamIndexByName(club.name);
+    if (aiIdx > 0) sq = S.teams[aiIdx].squad;
+    else { const w = ensureWorldClub(club.name, club); sq = w ? w.squad : null; }
   }
   if (Array.isArray(sq) && !sq.some((x) => x.id === p.id)) sq.push(p);
 }
 function findClubForPlayer(p) {
   if (!p) return null;
   if (p.clubIdx != null && p.clubIdx > 0 && S.teams && S.teams[p.clubIdx]) return { kind: 'ai', idx: p.clubIdx, club: S.teams[p.clubIdx] };
-  if (p.wClub && p.wClub.name) return { kind: 'world', name: p.wClub.name, club: ensureWorldClub(p.wClub.name, { name: p.wClub.name, country: p.wClub.country || '', league: p.wClub.league || '', leagueId: p.wClub.leagueId || '', strength: p.wClub.strength || 75 }) };
+  if (p.wClub && p.wClub.name) {
+    const aiIdx = aiTeamIndexByName(p.wClub.name);
+    if (aiIdx > 0) { ensureAiTeamSquad(S.teams[aiIdx], aiIdx); return { kind: 'ai', idx: aiIdx, club: S.teams[aiIdx] }; }
+    return { kind: 'world', name: p.wClub.name, club: ensureWorldClub(p.wClub.name, { name: p.wClub.name, country: p.wClub.country || '', league: p.wClub.league || '', leagueId: p.wClub.leagueId || '', strength: p.wClub.strength || 75 }) };
+  }
   return null;
 }
 function sellerSaleVerdict(p, club) {
@@ -935,9 +953,99 @@ function openClubProfile(kind, key) {
   }
   if (!club) return;
   club.lineup = aiPickLineup(club).ids;
-  ui.clubView = { kind, key, q: '' };
-  openModal(clubProfileHTML());
+  ui.clubView = { kind, key, q: '', sector: 'TODOS', tab: 'elenco', pid: null };
+  openModal(clubProfileHTML(), 'wide');
 }
+const CLUB_POS_GROUPS = [['GOL', 'Goleiros'], ['ZAG', 'Zagueiros'], ['LAT', 'Laterais'], ['MEI', 'Meio-campistas'], ['ATA', 'Atacantes']];
+const CLUB_SECTORS = [['TODOS', 'Todos'], ['GOL', 'Goleiros'], ['DEF', 'Defensores'], ['MEI', 'Meio-campistas'], ['ATA', 'Atacantes']];
+function clubSectorOf(pos) { return pos === 'GOL' ? 'GOL' : (pos === 'ZAG' || pos === 'LAT') ? 'DEF' : pos === 'MEI' ? 'MEI' : 'ATA'; }
+function clubPlayerTags(p, xiSet, mine) {
+  let out = '';
+  if (xiSet.has(p.id)) out += '<span class="tag cp-tag-starter">Titular</span>';
+  else out += '<span class="tag">Reserva</span>';
+  if (p.listed) out += '<span class="tag warn">À venda</span>';
+  if (p.loan) out += '<span class="tag warn">🤝 Empréstimo</span>';
+  if ((p.inj || 0) > 0) out += '<span class="tag red">🏥 Lesionado</span>';
+  if ((p.susp || 0) > 0) out += '<span class="tag red">🟥 Suspenso</span>';
+  else if ((p.contract || 1) <= 1) out += '<span class="tag warn">📄 Contrato acaba</span>';
+  if (p.age <= 21) out += '<span class="tag">✨ Jovem</span>';
+  return out;
+}
+function clubRowHTML(p, xiSet) {
+  return `<button type="button" class="cp-row cp-click" data-action="club-player" data-id="${p.id}" title="Ver ${esc(p.name)} e contratar">
+    <span class="ov ${ovClass(p.ovr)}">${p.ovr}</span>
+    <span class="pos ${p.pos}">${p.pos}</span>
+    <span class="grow cp-info">
+      <span class="cp-nm">${esc(p.name)}</span>
+      <span class="cp-tags">${clubPlayerTags(p, xiSet || new Set(), false)}</span>
+    </span>
+    <span class="cp-num"><span class="k">Idade</span><span class="v">${p.age}</span></span>
+    <span class="cp-num"><span class="k">Contrato</span><span class="v">${p.contract || 1} ano${(p.contract || 1) > 1 ? 's' : ''}</span></span>
+    <span class="cp-val"><span class="k">Valor</span><span class="v">${money(p.value)}</span></span>
+    <span class="cp-go" aria-hidden="true">›</span>
+  </button>`;
+}
+function clubGroupHTML(title, sub, list, xiSet) {
+  if (!list.length) return '';
+  const avg = Math.round(list.reduce((a, p) => a + p.ovr, 0) / list.length);
+  return `<div class="cp-group">
+    <div class="cp-group-head"><span class="cp-group-title">${title}</span><span class="small muted">${sub ? sub + ' · ' : ''}${list.length} jogador${list.length > 1 ? 'es' : ''} · média ${avg}</span></div>
+    <div class="cp-list">${list.map((p) => clubRowHTML(p, xiSet)).join('')}</div>
+  </div>`;
+}
+
+function clubPlayerHTML(club, p, xiSet, line) {
+  const cc = { c1: club.c1 || clubColors(club.name).c1, c2: club.c2 || clubColors(club.name).c2 };
+  const isAi = S.teams.indexOf(club) > 0;
+  const verdict = sellerSaleVerdict(p, club);
+  const mine = findSquadPlayer(p.id) || (S.squad || []).some((x) => x.id === p.id);
+  const canDeal = !mine && isWindowOpen() && S.squad.length < 80;
+  const busyWhy = mine ? 'Já está no seu elenco' : !isWindowOpen() ? 'Janela fechada' : S.squad.length >= 80 ? 'Elenco cheio (80)' : '';
+  const attrList = attrsFor(p);
+  const rows = attrList.map((k) => `<div class="attr-row"><span class="an">${ATTR_LABEL[k]}${p.pos === 'GOL' && k === 'pas' ? ' (pés)' : ''}</span><span class="av">${p[k]}</span><span class="bar"><i style="width:${p[k]}%;background:${condColor(p[k])}"></i></span></div>`).join('');
+  const status = (p.inj || 0) > 0 ? `<span class="tag red">🏥 ${esc(p.injType || 'Lesionado')} · ${p.inj} semana(s)</span>` : (p.susp || 0) > 0 ? `<span class="tag red">🟥 Suspenso · ${p.susp} jogo(s)</span>` : '<span class="tag">Disponível</span>';
+  return `<div class="cp-player">
+    <div class="cp-player-top">
+      <button type="button" class="btn small ghost" data-action="club-back">← Voltar ao elenco</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn small ghost" data-action="close-modal">Fechar</button>
+    </div>
+    <div class="cp-player-head">
+      <span class="crest" style="width:2.2rem;height:2.2rem;font-size:.68rem;${crestStyle(club.name, cc.c1, cc.c2)}">${esc(abbrOf(club.name))}</span>
+      <div class="grow">
+        <div class="small muted">${esc(club.name)}${club.country ? ' · ' + flagOf(club.country) + ' ' + esc(club.country) : ''}${club.league ? ' · ' + esc(club.league) : ''}</div>
+        <div class="cp-player-name"><span class="pos ${p.pos}">${p.pos}</span> ${esc(p.name)}</div>
+        <div class="small muted">${p.age} anos · pé ${p.foot === 'E' ? 'esquerdo' : 'direito'}${p.pos2 ? ` · também ${p.pos2}` : ''} · Potencial <b>${p.pot}</b></div>
+      </div>
+      <span class="ov big ${ovClass(p.ovr)}" title="Geral">${p.ovr}</span>
+    </div>
+    <div class="row wrap" style="gap:.3rem">${status}<span class="tag">Condição ${p.cond}%</span><span class="tag">Moral ${p.morale}%</span><span class="tag">Forma ${formLabel(p.form)}</span>${clubPlayerTags(p, xiSet || new Set(), mine)}</div>
+    ${!mine && !verdict.ok ? `<div class="alert warn" style="margin:0"><span class="ai">🔒</span><span class="grow">O ${esc(club.name)} não quer vender <b>${esc(p.name)}</b> agora: é jogador importante e tem contrato de ${p.contract || 1} ano(s). No meio da temporada a venda costuma ser recusada. Você pode tentar mesmo assim ou pedir empréstimo; no fim da temporada ou com o contrato perto do fim a conversa muda.</span></div>` : ''}
+    ${!mine && isWindowOpen() && S.squad.length >= 80 ? `<div class="alert red" style="margin:0"><span class="ai">👥</span><span class="grow">Seu elenco está cheio (80 jogadores). Venda ou empreste alguém antes de contratar.</span></div>` : ''}
+    ${!mine && !isWindowOpen() ? `<div class="alert red" style="margin:0"><span class="ai">🔄</span><span class="grow">A janela está fechada. Você pode ver o elenco e a ficha, mas compras e empréstimos só abrem nas semanas 1–2 e 9–11.</span></div>` : ''}
+    <div class="cp-player-grid">
+      <div class="stack" style="gap:.28rem">${rows}</div>
+      <div class="stack" style="gap:.35rem">
+        <div class="cp-action-card">
+          <div class="cp-action-val">${money(p.value)}</div>
+          <div class="small muted">Valor de mercado</div>
+          ${verdict.ok && !mine ? `<div class="small muted" style="margin-top:.2rem">Pedido estimado do clube: <b class="gold">${money(computeAsk(p, club))}</b>${verdict.premium > 0 ? ' (acréscimo de meio de temporada)' : verdict.premium < 0 ? ' (desconto)' : ''}</div>` : ''}
+        </div>
+        <div class="kv"><span class="k">Salário</span><span class="v">${money(p.wage)}/semana</span></div>
+        <div class="kv"><span class="k">Contrato</span><span class="v">${p.loan ? `Empréstimo até o fim da temporada ${p.loan.until}` : `${p.contract || 1} temporada(s)`}</span></div>
+        <div class="kv"><span class="k">Situação</span><span class="v">${p.listed ? 'Listado para venda' : verdict.ok ? 'Disponível para negociar' : 'Importante para o clube'}</span></div>
+        <div class="kv"><span class="k">No clube</span><span class="v">${(xiSet || new Set()).has(p.id) ? 'Titular do XI provável (' + esc((line || aiPickLineup(club)).formation) + ')' : 'Reserva'}</span></div>
+      </div>
+    </div>
+    <div class="cp-player-acts">
+      <button type="button" class="btn ghost small" data-action="player-info" data-id="${p.id}">📋 Ficha completa</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost small" data-action="loan" data-id="${p.id}" ${canDeal ? '' : 'disabled'}>🤝 ${busyWhy || 'Pedir empréstimo'}</button>
+      <button type="button" class="btn primary small" data-action="buy" data-id="${p.id}" ${canDeal ? '' : 'disabled'}>💰 ${busyWhy || (p.listed ? 'Contratar agora' : verdict.ok ? 'Fazer proposta de compra' : 'Tentar proposta de compra')}</button>
+    </div>
+  </div>`;
+}
+
 function clubProfileHTML() {
   const cv = ui.clubView; if (!cv) return '';
   const isAi = cv.kind === 'ai';
@@ -947,44 +1055,69 @@ function clubProfileHTML() {
   const sq = (club.squad || []).slice().sort((a, b) => (POS_ORDER[a.pos] - POS_ORDER[b.pos]) || (b.ovr - a.ovr));
   const line = aiPickLineup(club);
   const xiSet = new Set(line.ids.filter(Boolean));
+  if (cv.pid) {
+    const p = sq.find((x) => x.id === cv.pid);
+    if (p) return clubPlayerHTML(club, p, xiSet, line);
+    cv.pid = null;
+  }
+  const avg = sq.length ? Math.round(sq.reduce((a, p) => a + p.ovr, 0) / sq.length) : 0;
+  const listedCount = sq.filter((p) => p.listed).length;
   const q = (cv.q || '').trim().toLowerCase();
-  const shown = q ? sq.filter((p) => (p.name || '').toLowerCase().includes(q) || (p.pos || '').toLowerCase() === q) : sq;
-  const canDeal = isWindowOpen() && S.squad.length < 80;
-  const busyWhy = !isWindowOpen() ? 'Janela fechada' : S.squad.length >= 80 ? 'Elenco cheio' : '';
-  const rows = shown.map((p) => {
-    const listed = p.listed ? '<span class="tag warn">À venda</span>' : '';
-    const starter = xiSet.has(p.id) ? '<span class="tag">Titular</span>' : '';
-    return `<div class="cp-row">
-      <button type="button" class="ov ${ovClass(p.ovr)}" style="border:none" data-action="player-info" data-id="${p.id}">${p.ovr}</button>
-      <span class="grow"><span class="nm">${esc(p.name)}</span><span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span><span class="tag">Contrato ${p.contract || 1} ano(s)</span>${starter}${listed}</span></span>
-      <span class="val">${money(p.value)}</span>
-      <span class="cp-acts">
-        <button class="btn small ghost" data-action="player-info" data-id="${p.id}">Ficha</button>
-        <button class="btn small primary" data-action="buy" data-id="${p.id}" ${canDeal ? '' : 'disabled'}>${busyWhy || (p.listed ? 'Contratar' : 'Ofertar compra')}</button>
-        <button class="btn small ghost" data-action="loan" data-id="${p.id}" ${canDeal ? '' : 'disabled'}>Empréstimo</button>
-      </span>
-    </div>`;
-  }).join('');
+  const sector = cv.sector || 'TODOS';
+  const tab = cv.tab || 'elenco';
+  const matchQ = (p) => !q || (p.name || '').toLowerCase().includes(q) || (p.pos || '').toLowerCase() === q;
+  const matchSector = (p) => sector === 'TODOS' || clubSectorOf(p.pos) === sector;
+  const sectCount = (k) => k === 'TODOS' ? sq.length : sq.filter((p) => clubSectorOf(p.pos) === k).length;
+
+  let body = '';
+  if (tab === 'elenco') {
+    const shown = sq.filter((p) => matchQ(p) && matchSector(p));
+    const groups = CLUB_POS_GROUPS.map(([pos, label]) => clubGroupHTML(label, pos, shown.filter((p) => p.pos === pos), xiSet)).join('');
+    body = `<div class="cp-chips">
+        ${CLUB_SECTORS.map(([k, label]) => `<button type="button" class="chip ${sector === k ? 'on' : ''}" data-action="club-sector" data-v="${k}">${label} <b>${sectCount(k)}</b></button>`).join('')}
+      </div>
+      ${groups || '<div class="cp-empty">Nenhum jogador encontrado. Limpe a busca ou troque o setor.</div>'}
+      <p class="small muted cp-hint">Toque em qualquer jogador para ver a ficha, o valor e contratar ou pedir empréstimo.</p>`;
+  } else if (tab === 'xi') {
+    const xi = sq.filter((p) => xiSet.has(p.id) && matchQ(p));
+    const bench = sq.filter((p) => !xiSet.has(p.id) && matchQ(p));
+    const xiBlocks = [['GOL', 'Goleiro'], ['DEF', 'Defesa'], ['MEI', 'Meio-campo'], ['ATA', 'Ataque']].map(([sec, label]) => clubGroupHTML(label, '', xi.filter((p) => clubSectorOf(p.pos) === sec), xiSet)).join('');
+    body = `<div class="cp-xi-banner"><span class="tag">Formação ${esc(line.formation)}</span><span class="small muted">Força do XI provável <b class="gold">${line.ovr}</b> · toque em um titular ou reserva para ver a ficha</span></div>
+      ${xiBlocks ? `<div class="cp-xi-title">Titulares</div>${xiBlocks}` : '<div class="cp-empty">Nenhum titular encontrado com essa busca.</div>'}
+      ${bench.length ? `<div class="cp-xi-title">Banco e reservas</div><div class="cp-list">${bench.map((p) => clubRowHTML(p, xiSet)).join('')}</div>` : ''}`;
+  } else {
+    const shown = sq.filter((p) => p.listed && matchQ(p));
+    body = shown.length
+      ? `<div class="cp-empty" style="text-align:left;margin-bottom:.35rem">Estes jogadores foram listados pelo ${esc(club.name)} e costumam sair mais barato. Toque no nome para negociar.</div>
+         <div class="cp-list">${shown.map((p) => clubRowHTML(p, xiSet)).join('')}</div>`
+      : `<div class="cp-empty">Nenhum jogador listado pelo ${esc(club.name)} agora. Veja a aba <b>Elenco</b> para ver todos os jogadores do time.</div>`;
+  }
+
   return `<div class="cp-head">
-      <span class="crest" style="width:2.6rem;height:2.6rem;font-size:.8rem;${crestStyle(club.name, cc.c1, cc.c2)}">${esc(abbrOf(club.name))}</span>
+      <span class="crest" style="width:2.8rem;height:2.8rem;font-size:.82rem;${crestStyle(club.name, cc.c1, cc.c2)}">${esc(abbrOf(club.name))}</span>
       <div class="grow"><h3 style="margin:0">${esc(club.name)}</h3><div class="small muted">${club.country ? flagOf(club.country) + ' ' + esc(club.country) + ' · ' : ''}${esc(club.league || '')}</div></div>
-      <div class="right"><div class="small muted">Força do elenco</div><div class="strong gold">${club.strength}</div></div>
+      <button type="button" class="btn small ghost" data-action="close-modal">Fechar</button>
     </div>
     <div class="cp-stats">
       <div class="cp-stat"><span class="k">Caixa do clube</span><span class="v gold">${money(club.cash == null ? 0 : club.cash)}</span></div>
+      <div class="cp-stat"><span class="k">Força do elenco</span><span class="v">${club.strength}</span></div>
       <div class="cp-stat"><span class="k">Jogadores</span><span class="v">${sq.length}</span></div>
+      <div class="cp-stat"><span class="k">Média do elenco</span><span class="v">${avg}</span></div>
       <div class="cp-stat"><span class="k">Formação</span><span class="v">${esc(line.formation)}</span></div>
       <div class="cp-stat"><span class="k">Força do XI provável</span><span class="v">${line.ovr}</span></div>
     </div>
-    <div class="small muted" style="margin:.35rem 0">O clube cuida do próprio elenco: contrata, vende, lista jogadores e muda a escalação ao longo da temporada. Jogadores importantes com contrato longo costumam recusar venda no meio da temporada; você pode tentar de novo no fim da temporada ou quando o contrato estiver acabando. Empréstimos valem até o fim da temporada.</div>
-    <div class="row wrap" style="gap:.3rem;margin-bottom:.35rem">
-      <input class="inp" id="cp-q" type="search" placeholder="Buscar jogador do clube..." value="${esc(cv.q || '')}" data-inp="club-q" autocomplete="off">
-      <span class="small muted">${shown.length} de ${sq.length} jogadores</span>
-      <span class="spacer"></span>
-      <button class="btn small ghost" data-action="close-modal">Fechar</button>
+    <div class="cp-tabs" role="tablist">
+      <button type="button" class="cp-tab ${tab === 'elenco' ? 'on' : ''}" data-action="club-tab" data-v="elenco">👥 Elenco (${sq.length})</button>
+      <button type="button" class="cp-tab ${tab === 'xi' ? 'on' : ''}" data-action="club-tab" data-v="xi">📋 Escalação provável</button>
+      <button type="button" class="cp-tab ${tab === 'listed' ? 'on' : ''}" data-action="club-tab" data-v="listed">💰 À venda (${listedCount})</button>
     </div>
-    ${!isWindowOpen() ? `<div class="alert red" style="margin-bottom:.4rem"><span class="ai">🔄</span><span class="grow">A janela está fechada. Você pode ver o elenco, mas compras e empréstimos só abrem nas semanas 1–2 e 9–11.</span></div>` : ''}
-    <div class="sq-grid" style="max-height:52vh;overflow:auto">${rows || '<div class="card small muted">Nenhum jogador encontrado.</div>'}</div>`;
+    <div class="cp-tools">
+      <input class="inp" id="cp-q" type="search" placeholder="Filtrar por nome ou posição (opcional)..." value="${esc(cv.q || '')}" data-inp="club-q" autocomplete="off">
+      <span class="small muted">${tab === 'elenco' ? `${sq.filter((p) => matchQ(p) && matchSector(p)).length} de ${sq.length}` : ''}</span>
+    </div>
+    ${!isWindowOpen() ? `<div class="alert red" style="margin:0"><span class="ai">🔄</span><span class="grow">A janela está fechada. Você pode ver o elenco, mas compras e empréstimos só abrem nas semanas 1–2 e 9–11.</span></div>` : ''}
+    <div class="cp-body">${body}</div>
+    <div class="small muted cp-foot">O clube cuida do próprio elenco: contrata, vende, lista jogadores e muda a escalação ao longo da temporada. Jogador importante com contrato longo pode recusar venda no meio da temporada; você pode tentar de novo no fim da temporada ou quando o contrato estiver acabando.</div>`;
 }
 function wNameOf(p) { return (playerClub(p) || {}).name || 'outro clube'; }
 function refreshWorldClubStrength(club) {
@@ -6061,6 +6194,10 @@ const handlers = {
   'player-info': (el) => openPlayerInfo(el.dataset.id),
   'close-modal': () => { ui.clubView = null; closeModal(); },
   'club-open': (el) => openClubProfile(el.dataset.kind, el.dataset.id),
+  'club-player': (el) => { if (ui.clubView) { ui.clubView.pid = el.dataset.id; openModal(clubProfileHTML(), 'wide'); const mc = $('#modal-card'); if (mc) mc.scrollTop = 0; } },
+  'club-back': () => { if (ui.clubView) { ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
+  'club-tab': (el) => { if (ui.clubView) { ui.clubView.tab = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
+  'club-sector': (el) => { if (ui.clubView) { ui.clubView.sector = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
   'sound-toggle': () => { sfx.toggle(); renderTop(); },
   'compare-start': (el) => { ui.compare = el.dataset.id; comparePickList(el.dataset.id); },
   'compare-pick': (el) => { if (ui.compare) openCompare(ui.compare, el.dataset.id); },
@@ -6231,7 +6368,7 @@ document.addEventListener('input', (e) => {
   const k = el.dataset.inp;
   if (k === 'squad-q') { ui.squadQ = el.value; ui.focusId = 'sq-q'; render(); }
   else if (k === 'market-q') { ui.marketQ = el.value; ui.focusId = 'mk-q'; render(); }
-  else if (k === 'club-q') { if (ui.clubView) { ui.clubView.q = el.value; openModal(clubProfileHTML()); const inp = document.getElementById('cp-q'); if (inp) { inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {} } } }
+  else if (k === 'club-q') { if (ui.clubView) { ui.clubView.q = el.value; openModal(clubProfileHTML(), 'wide'); const inp = document.getElementById('cp-q'); if (inp) { inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {} } } }
 });
 document.addEventListener('change', (e) => {
   const el = e.target.closest('[data-inp]');

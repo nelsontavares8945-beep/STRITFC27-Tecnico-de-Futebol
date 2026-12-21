@@ -407,3 +407,110 @@ h1,h2,h3,h4,p{margin:0;}
 ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:8px;}
 ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.22);}
 *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent;}
+
+/* ===== v5: alvos de toque e organização no celular deitado ===== */
+.btn{min-height:38px;padding:.6rem 1.05rem;}
+.btn.small{min-height:34px;padding:.42rem .78rem;font-size:.75rem;}
+.btn.big{min-height:44px;}
+.icon-btn{width:38px;height:38px;font-size:16px;}
+.chip{min-height:32px;display:inline-flex;align-items:center;justify-content:center;padding:.4rem .82rem;font-size:.76rem;}
+.chip.sm{min-height:30px;padding:.34rem .66rem;font-size:.68rem;}
+.tab{min-height:38px;padding:.5rem .95rem;display:inline-flex;align-items:center;border-radius:.6rem;border-bottom:1px solid transparent;}
+.tab.on{border-bottom-color:transparent;}
+.inp,.sel{min-height:36px;padding:.45rem .6rem;}
+.m-plan-btn{min-height:36px;padding:.45rem .85rem;display:inline-flex;align-items:center;}
+.dn-item{min-height:40px;padding:.55rem .65rem;}
+.mk-top{display:flex;align-items:baseline;justify-content:space-between;gap:.45rem;}
+.mk-top .nm{flex:1;min-width:0;}
+.mk-top .val{flex:none;}
+.mk-acts{display:flex;flex-wrap:wrap;gap:.25rem;}
+
+@media (max-height:520px){
+  html{font-size:clamp(13px,3.6vmin,15px);}
+  .topbar{padding:calc(.3rem + env(safe-area-inset-top)) calc(.65rem + env(safe-area-inset-right)) .3rem calc(.65rem + env(safe-area-inset-left));gap:.5rem;}
+  .view{padding:.42rem calc(.65rem + env(safe-area-inset-right)) calc(.85rem + env(safe-area-inset-bottom)) calc(.65rem + env(safe-area-inset-left));}
+  .screen-head{margin-bottom:.4rem;gap:.5rem;align-items:center;}
+  .page-title{font-size:1.3rem;}
+  .page-sub{font-size:.76rem;margin-top:.08rem;}
+  .card{padding:.55rem .65rem;}
+  .card h3{margin-bottom:.35rem;}
+  .section-title{margin:.6rem .1rem .32rem;}
+  .grid{gap:.48rem;}
+  .stack{gap:.42rem;}
+  .alert{padding:.38rem .55rem;gap:.45rem;}
+  .sq-tools{gap:.35rem;margin-bottom:.35rem;}
+  .sq-tools .inp{flex:2 1 8rem;}
+  .sq-tools .sel{flex:1 1 7rem;}
+  .chips{gap:.38rem;}
+  .lrow{padding:.35rem .5rem;gap:.5rem;}
+
+  /* Elenco e Mercado: 2 colunas com cartões mais folgados */
+  .sq-grid{grid-template-columns:repeat(auto-fill,minmax(20rem,1fr));gap:.45rem;}
+  .pcard{padding:.5rem .58rem;gap:.5rem;align-items:flex-start;}
+  .pcard .ov{width:2.5rem;height:2.5rem;font-size:1rem;}
+  .pcard .nm{font-size:.86rem;}
+  .pcard .meta{gap:.35rem;row-gap:.2rem;margin-top:.15rem;line-height:1.3;}
+  .pcard .cond{margin-top:.22rem;line-height:1.35;}
+  .pcard.mk-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:.35rem .55rem;padding:.5rem .55rem;}
+  .mk-card>.ov{grid-column:1;grid-row:1 / span 2;align-self:center;}
+  .mk-card>.grow{grid-column:2;grid-row:1 / span 2;min-width:0;}
+  .mk-card>.right{grid-column:3;grid-row:1;align-self:end;text-align:right;}
+  .mk-card>.btn{grid-column:3;grid-row:2;justify-self:stretch;align-self:start;min-height:34px;white-space:nowrap;padding:.3rem .45rem;font-size:.7rem;}
+  .mk-card>.row{grid-column:3;grid-row:1 / span 2;flex-direction:column;align-items:stretch;align-self:center;gap:.28rem !important;width:6.8rem;}
+  .mk-card>.row .btn{width:100%;min-height:34px;white-space:nowrap;padding:.3rem .4rem;font-size:.7rem;}
+  .mk-card>.mk-acts{grid-column:3;grid-row:1 / span 2;flex-direction:column;align-items:stretch;align-self:center;gap:.28rem;width:6.8rem;}
+  .mk-card>.mk-acts .btn{width:100%;min-height:34px;white-space:nowrap;padding:.3rem .35rem;font-size:.7rem;}
+  .mk-card .cond{display:block;line-height:1.35;}
+  .mk-card.mk-full{grid-template-columns:auto minmax(0,1fr);}
+  .mk-card.mk-full>.ov{grid-column:1;grid-row:1;align-self:center;}
+  .mk-card.mk-full>.grow{grid-column:2;grid-row:1;}
+  .mk-card.mk-full>.mk-acts{grid-column:1/-1;grid-row:2;flex-direction:row;align-items:stretch;align-self:stretch;width:auto;margin-top:.1rem;}
+  .mk-card.mk-full>.mk-acts .btn{flex:1 1 0;width:auto;}
+  .ach-grid{grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr));}
+  .mk-card .meta .tag{max-width:100%;}
+
+  /* Central e resumos */
+  .tiles{grid-template-columns:repeat(auto-fit,minmax(5.6rem,1fr));gap:.4rem;}
+  .tile{padding:.45rem .5rem;}
+  .tile .k{font-size:.58rem;letter-spacing:.05em;}
+  .tile .v{font-size:.98rem;white-space:nowrap;}
+  .quick-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:.4rem;}
+  .quick{padding:.48rem .52rem;min-height:3.4rem;font-size:.76rem;}
+
+  /* Tática */
+  .opts{grid-template-columns:repeat(auto-fit,minmax(7.2rem,1fr));gap:.38rem;}
+  .opt{padding:.45rem .52rem;}
+
+  /* Comissão e obras */
+  .card.staff-card .row{flex-wrap:wrap;gap:.35rem;}
+  .card.staff-card .row .btn{margin-left:auto;}
+
+  /* Calendário: semanas recolhíveis */
+  .cal-week{padding:.32rem .42rem;}
+  .cal-week.cur{border-color:rgba(45,212,160,.5);box-shadow:0 0 0 .08rem rgba(45,212,160,.22), var(--shadow-soft);}
+  .cal-head{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;width:100%;padding:.4rem .45rem;text-align:left;border-radius:.65rem;font-size:.86rem;}
+  .cal-head:hover{background:rgba(255,255,255,.045);}
+  .cal-title{font-weight:800;font-size:.86rem;line-height:1.25;}
+  .cal-head .pill-score{flex:none;font-size:.76rem;}
+  .cal-mine{font-size:.7rem;color:var(--muted);white-space:nowrap;}
+  .cal-chev{font-size:.72rem;color:var(--primary);margin-left:.1rem;}
+  .cal-body{padding:.3rem .45rem .35rem;border-top:1px solid rgba(255,255,255,.06);margin-top:.25rem;}
+
+  /* Atributos do técnico: ramos lado a lado */
+  .skills-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(21rem,1fr));gap:.48rem;align-items:start;}
+  .skills-grid .lrow{flex-wrap:wrap;row-gap:.25rem;}
+  .skills-grid .lrow .nm{white-space:normal;line-height:1.25;}
+  .skills-grid .lrow .btn{margin-left:auto;}
+
+  /* Tela inicial */
+  .landing{padding:.5rem;}
+  .landing-card{width:min(100%,50rem);padding:.8rem 1.1rem;gap:.4rem;}
+  .landing .brand-logo{font-size:2.1rem;}
+  .landing .brand-logo[style]{font-size:1.5rem !important;}
+  .brand-text{font-size:.8rem;line-height:1.35;}
+  .landing .form{gap:.4rem;}
+  .saved-box{padding:.45rem .6rem;}
+}
+@media (max-height:520px) and (max-width:720px){
+  .home-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}
+}

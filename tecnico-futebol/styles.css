@@ -525,3 +525,12 @@ h1,h2,h3,h4,p{margin:0;}
 .dm-procs li{font-size:.64rem;padding:.14rem .42rem;border-radius:.4rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);line-height:1.25}
 .dm-procs li.done{background:rgba(70,224,161,.12);border-color:rgba(70,224,161,.4);color:#9ff5cf}
 @media (max-height:430px){.dm-procs li{font-size:.58rem}.dm-meta{font-size:.64rem}}
+
+/* ===== Mercado mundial, disputa e chegada (v7) ===== */
+.auc-log{display:flex;flex-direction:column;gap:.22rem;margin:.35rem 0;max-height:8.5rem;overflow:auto}
+.auc-item{display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:.68rem;padding:.22rem .45rem;border-radius:.4rem;background:rgba(255,255,255,.05);border:1px solid var(--border)}
+.sat-wrap{display:flex;align-items:center;gap:.45rem;margin:.25rem 0}
+.sat-wrap .bar{flex:1}
+.press-q{font-size:.72rem;color:var(--gold);font-weight:700;margin:.25rem 0}
+.mk-card .tag.club{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-height:430px){.auc-item{font-size:.62rem}.sat-wrap{margin:.15rem 0}}

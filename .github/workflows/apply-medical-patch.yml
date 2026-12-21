@@ -19,6 +19,7 @@ jobs:
       - name: Decode and apply patch
         run: |
           set -euo pipefail
+          sed -i 's/jxEuehT5Chj/jxEufehT5Chj/' .github/dm-patch.b64.1
           cat .github/dm-patch.b64.0 .github/dm-patch.b64.1 .github/dm-patch.b64.2 | base64 -d | gunzip > /tmp/dm.patch
           git apply --whitespace=nowarn /tmp/dm.patch
           node --check tecnico-futebol/app.js

@@ -171,6 +171,12 @@ const CUP_SHORT = ['Quartas', 'Semi', 'Final'];
 const CUP_PRIZE = 6000000;
 const CUP_PHASE_PRIZE = [1200000, 2200000];
 const INJ_TYPES = ['Lesão muscular', 'Torção no tornozelo', 'Estiramento na coxa', 'Dores no joelho'];
+const INJ_INFO = {
+  'Lesão muscular': { procs: ['Fisioterapia diária', 'Alongamento e mobilidade', 'Retorno gradual ao gramado'] },
+  'Torção no tornozelo': { procs: ['Gelo e imobilização', 'Fisioterapia com carga progressiva', 'Treino de equilíbrio'] },
+  'Estiramento na coxa': { procs: ['Repouso ativo', 'Fisioterapia e massagem', 'Fortalecimento leve'] },
+  'Dores no joelho': { procs: ['Avaliação médica', 'Fortalecimento da musculatura', 'Controle de carga no treino'] },
+};
 const LEAGUE_ROUNDS = 14;
 const FIRST = ['Léo', 'Rafa', 'Caio', 'Dudu', 'Tico', 'Nando', 'Vini', 'Juba', 'Zé', 'Igor', 'Beto', 'Kauã', 'Murilo', 'Davi', 'Tato', 'Ruan', 'Fábio', 'Nino', 'Cadu', 'Yuri', 'Breno', 'Gael', 'Iago', 'Luan', 'Sérgio', 'Hugo', 'Pablo', 'Renan', 'Alan', 'Elias'];
 const LAST = ['Silva', 'Souza', 'Costa', 'Rocha', 'Lima', 'Moraes', 'Pinto', 'Ramos', 'Teixeira', 'Vieira', 'Batista', 'Farias', 'Guedes', 'Nunes', 'Melo', 'Freitas', 'Lopes', 'Campos', 'Pires', 'Mendes', 'Cardoso', 'Tavares', 'Bastos', 'Aragão'];
@@ -275,7 +281,7 @@ function makePlayer(pos, base, spread, opts) {
     mao: pos === 'GOL' ? clamp(b + 1 + randi(-5, 5), 25, 99) : clamp(Math.round(b * 0.35) + randi(-6, 6), 8, 55),
     posg: pos === 'GOL' ? clamp(b + 2 + randi(-4, 4), 25, 99) : clamp(Math.round(b * 0.45) + randi(-6, 6), 8, 60),
     cond: randi(88, 100), morale: randi(68, 90),
-    inj: 0, injType: null, susp: 0,
+    inj: 0, injType: null, injCause: null, injProc: null, injAt: null, injRound: null, injTotal: 0, dmState: null, susp: 0,
     form: 55, pot: 70, contract: randi(1, 4), pos2: null,
     st: emptyStats(), tot: emptyStats(),
   };
@@ -304,6 +310,7 @@ function normalizePlayer(p) {
   if (p.inj == null) p.inj = 0;
   if (p.susp == null) p.susp = 0;
   if (p.injType === undefined) p.injType = null;
+  if (p.dmState === undefined) p.dmState = null;
   p.ovr = overallOf(p);
   return p;
 }
@@ -416,7 +423,114 @@ function teamRatingFor(ids, formation) {
   const factor = 1 + 0.015 * coachSkillLevel('squad');
   return (sum / 11) * factor;
 }
-const isAbsent = (p) => !!(p && ((p.inj || 0) > 0 || (p.susp || 0) > 0));
+const isAbsent = (p) => !!(p && ((p.inj || 0) > 0 || (p.susp || 0) > 0 || p.dmState === 'ready'));
+// ===== Departamento Médico =====
+function dmStateOf(p) {
+  if (!p) return null;
+  if (p.dmState) return p.dmState;
+  return (p.inj || 0) > 0 ? 'treat' : null;
+}
+function dmProcedures(type, weeks) {
+  const info = INJ_INFO[type] || INJ_INFO['Lesão muscular'];
+  const list = info.procs.slice();
+  const lv = S && S.fac ? (S.fac.medical || 0) : 0;
+  if (lv >= 2) list.push('Aparelhos de recuperação do DM nível ' + lv);
+  list.push((weeks || 1) > 2 ? 'Reavaliação médica semanal' : 'Reavaliação médica na volta');
+  return list;
+}
+function markInjury(p, type, weeks, cause) {
+  p.inj = Math.max(p.inj || 0, weeks);
+  p.injType = type;
+  p.injCause = cause || 'Atividades do clube';
+  p.injAt = S.round;
+  p.injRound = S.round;
+  p.injTotal = Math.max(weeks, p.injTotal || 0, p.inj);
+  p.injProc = dmProcedures(type, p.inj);
+  p.dmState = 'pending';
+}
+function completeRecovery(p) {
+  p.inj = 0;
+  p.injType = null;
+  const inDM = p.dmState === 'treat' || p.dmState === 'pending' || p.dmState === 'ready';
+  if (inDM) {
+    p.dmState = 'ready';
+    mail('Departamento Médico', `${p.name} está em forma`, `${p.name} concluiu a recuperação e está em forma. Vá ao Departamento Médico e entregue o jogador novamente ao time.`, true, { link: 'medical' });
+  } else {
+    mail('Departamento Médico', `${p.name} está liberado`, `${p.name} concluiu a recuperação e está à disposição.`, true, { link: 'medical' });
+  }
+}
+function openNextDMDecision() {
+  if (!S || typeof document === 'undefined') return false;
+  const p = S.squad.find((x) => x.dmState === 'pending' && (x.inj || 0) > 0);
+  if (!p) return false;
+  openDMDecision(p.id);
+  return true;
+}
+function openDMDecision(id) {
+  const p = findSquadPlayer(id);
+  if (!p || p.dmState !== 'pending') return;
+  const type = p.injType || 'Lesão';
+  const weeks = p.inj || 1;
+  const procs = (p.injProc && p.injProc.length) ? p.injProc : dmProcedures(type, weeks);
+  const retWeek = S.round + weeks;
+  const canSell = isWindowOpen() && S.squad.length > 14 && !p.loan;
+  const sellNote = p.loan ? 'Jogador emprestado não pode ser vendido.' : !isWindowOpen() ? 'A janela de transferências está fechada: a venda só será possível com a janela aberta.' : S.squad.length <= 14 ? 'Elenco no mínimo de 14 atletas: não é possível vender agora.' : '';
+  openModal(`<h3>🩹 ${esc(p.name)} se lesionou</h3>
+    <div class="m-desc"><span class="pos ${p.pos}">${p.pos}</span> <b>${esc(p.name)}</b> (${p.age} anos, geral ${p.ovr}) sofreu <b>${esc(type.toLowerCase())}</b>.<br>
+    Como aconteceu: ${esc(p.injCause || 'durante as atividades do clube')}.<br>
+    Tempo estimado de recuperação: <b>${weeks} semana(s)</b> de jogo · retorno previsto: semana ${Math.min(retWeek + 1, S.schedule.length)} (${weekDate(retWeek)}).<br>
+    Procedimentos: ${esc(procs.join(', '))}.<br>
+    <span class="small muted">Você decide: mandar para o Departamento Médico (ele fica em recuperação pelo tempo estimado e depois você entrega ele novamente ao time) ou vender o jogador.</span>${sellNote ? `<br><span class="small" style="color:#ffb35c">${esc(sellNote)}</span>` : ''}</div>
+    <div class="m-actions"><button class="btn ghost small" data-action="close-modal">Decidir depois</button><button class="btn danger small" data-action="dm-sell" data-id="${p.id}" ${canSell ? '' : 'disabled'}>💸 Vender</button><button class="btn primary small" data-action="dm-send" data-id="${p.id}">🏥 Departamento Médico</button></div>`);
+}
+function sendToDM(id) {
+  const p = findSquadPlayer(id);
+  if (!p) return;
+  if (!((p.inj || 0) > 0 || p.dmState === 'ready')) { toast('Este jogador não está lesionado.'); return; }
+  if (p.dmState === 'ready') { toast(`${p.name} já está em forma. Entregue ele novamente ao time.`); return; }
+  p.dmState = 'treat';
+  p.dmAt = S.round;
+  if (!p.injCause) p.injCause = 'Lesão registrada pelo clube';
+  if (!p.injType) p.injType = pick(INJ_TYPES);
+  if (!p.injProc) p.injProc = dmProcedures(p.injType, p.inj || 1);
+  if (!p.injTotal) p.injTotal = Math.max(p.inj || 1, 1);
+  if (!p.injRound) p.injRound = S.round;
+  if (!p.injAt) p.injAt = S.round;
+  ensureLineup(); ensureRoles();
+  closeModal();
+  toast(`${p.name} foi para o Departamento Médico (${p.inj} semana(s) de recuperação).`);
+  saveCareer(false);
+  render();
+  openNextDMDecision();
+}
+function returnToSquad(id) {
+  const p = findSquadPlayer(id);
+  if (!p) return;
+  if (p.dmState !== 'ready') { toast('Este jogador ainda não está em forma.'); return; }
+  p.dmState = null;
+  p.injCause = null; p.injProc = null; p.injAt = null; p.injRound = null; p.injTotal = 0;
+  ensureLineup(); ensureRoles();
+  closeModal();
+  mail('Departamento Médico', `${p.name} de volta ao elenco`, `${p.name} está em forma e foi entregue novamente ao time. Ele já está à disposição do técnico.`, true, { link: 'medical' });
+  toast(`${p.name} está em forma e foi entregue novamente ao time.`);
+  saveCareer(false);
+  render();
+}
+function dmSell(id) {
+  const p = findSquadPlayer(id);
+  if (!p) return;
+  if (p.loan) { toast('Jogador emprestado não pode ser vendido. Devolva-o ao clube de origem primeiro.'); return; }
+  if (S.squad.length <= 14) { toast('Elenco muito curto para vender (mínimo de 14 atletas).'); return; }
+  if (!isWindowOpen()) { toast('Janela de transferências fechada. ' + windowText()); return; }
+  openSellConfirm(id);
+}
+function openSellConfirm(id) {
+  const p = findSquadPlayer(id); if (!p) return;
+  if (p.loan) { toast('Jogador emprestado não pode ser vendido. Devolva-o ao clube de origem primeiro.'); return; }
+  if (S.squad.length <= 14) { toast('Elenco muito curto para vender (mínimo de 14 atletas).'); return; }
+  if (!isWindowOpen()) { toast('Janela de transferências fechada. ' + windowText()); return; }
+  confirmModal('Vender jogador', `Vender <b>${esc(p.name)}</b> (${p.pos}, ${p.ovr}) por <b>${money(p.value)}</b>?<br>O dinheiro entra no caixa agora, o salário de ${money(p.wage)}/semana sai da folha e o comprador fica mais forte.${S.lineup.includes(p.id) ? '<br>Ele é titular: a escalação será ajustada.' : ''}${(p.inj || 0) > 0 ? '<br>Ele está lesionado: a lesão continua no clube comprador.' : ''}`, 'Confirmar venda', 'sell-do', p.id, true);
+}
 function autoLineup(squad, formation) {
   const slots = FORMATIONS[formation];
   const used = new Set(); const out = [];
@@ -1234,7 +1348,7 @@ function newSeason() {
   S.market = genMarket(); S.staffMarket = genStaffMarket();
   resetSeasonTrack();
   S.preMatchTalk = null; S.streakLosses = 0;
-  S.squad.forEach((p) => { p.cond = Math.round(clamp(Math.max(p.cond, 80) + 10, 0, 100)); p.morale = Math.round(clamp(p.morale + 8, 55, 90)); p.inj = 0; p.injType = null; p.susp = 0; p.form = 55; });
+  S.squad.forEach((p) => { p.cond = Math.round(clamp(Math.max(p.cond, 80) + 10, 0, 100)); p.morale = Math.round(clamp(p.morale + 8, 55, 90)); p.inj = 0; p.injType = null; p.susp = 0; p.form = 55; p.dmState = null; p.injCause = null; p.injProc = null; p.injAt = null; p.injRound = null; p.injTotal = 0; });
   S.sacked = false;
   S.objective = objectiveFor();
   ensureLineup(); ensureRoles();
@@ -1389,12 +1503,17 @@ function applyTraining() {
     const focusKey = isInd ? indivMap[p.id] : tr.focus;
     const ff = TRAINING[focusKey] || f;
     if ((p.inj || 0) > 0) {
+      if (p.dmState == null) p.dmState = 'treat';
       p.cond = Math.round(clamp(p.cond + 6, 0, 100));
       const healP = (tr.focus === 'recuperacao' ? 0.55 : 0.18) + (medQ - 55) * 0.005 + medLv * 0.035 + (it.label === 'Leve' ? 0.06 : it.label === 'Pesada' ? -0.06 : 0) + coachSkillLevel('medical') * 0.05;
       if (Math.random() < clamp(healP, 0.05, 0.95)) {
         p.inj = Math.max(0, p.inj - 1);
-        if (p.inj === 0) { p.injType = null; healed.push(p.name); }
+        if (p.inj === 0) { completeRecovery(p); healed.push(p.name); }
       }
+      return;
+    }
+    if (p.dmState === 'ready') {
+      p.cond = Math.round(clamp(p.cond + 6, 0, 100));
       return;
     }
     if (ff.gain && Object.keys(ff.gain).length) {
@@ -1419,9 +1538,11 @@ function applyTraining() {
     if (focusKey === 'fisico') risk *= 1.25;
     if (focusKey === 'recuperacao') risk = 0;
     if (Math.random() < Math.max(0, risk)) {
-      const w = randi(1, 3); p.inj = Math.max(p.inj || 0, w); p.injType = pick(INJ_TYPES);
-      injured.push({ name: p.name, weeks: w, type: p.injType });
-      mail('Departamento Médico', `Lesão no treino: ${p.name}`, `${p.name} sofreu ${p.injType.toLowerCase()} durante o treino e fica fora por ${w} semana(s).`, false);
+      const w = randi(1, 3); const type = pick(INJ_TYPES);
+      const cause = isInd ? `Treino individual (${ff.label || focusKey})` : `Treino coletivo (${f.label}, intensidade ${it.label.toLowerCase()})`;
+      markInjury(p, type, w, cause);
+      injured.push({ name: p.name, weeks: w, type });
+      mail('Departamento Médico', `Lesão no treino: ${p.name}`, `${p.name} sofreu ${type.toLowerCase()} durante o treino e deve ficar fora por ${w} semana(s). Escolha: mandar para o Departamento Médico ou vender o jogador.`, false, { link: 'medical' });
     }
     if (isInd) indivDone.push(p.name);
   });
@@ -1441,6 +1562,7 @@ function applyTraining() {
   toast(`Treino de ${f.label.toLowerCase()} concluído.`);
   saveCareer(false);
   render();
+  if (injured.length) openNextDMDecision();
 }
 
 // ===== Comissão técnica e instalações =====
@@ -1800,6 +1922,75 @@ function loanReturnDo(pid) {
   ensureLineup(); ensureRoles();
   saveCareer(false); render();
 }
+function renderMedical() {
+  const lv = S.fac.medical || 0;
+  const med = S.staff ? S.staff.medical : null;
+  const q = med ? med.quality : 0;
+  const pend = S.squad.filter((p) => p.dmState === 'pending' && (p.inj || 0) > 0);
+  const treat = S.squad.filter((p) => (p.inj || 0) > 0 && dmStateOf(p) !== 'pending');
+  const ready = S.squad.filter((p) => p.dmState === 'ready');
+  const procList = (p) => {
+    const type = p.injType || 'Lesão muscular';
+    const weeks = p.inj || 0;
+    const procs = (p.injProc && p.injProc.length) ? p.injProc : dmProcedures(type, weeks);
+    const total = Math.max(p.injTotal || weeks || 1, 1);
+    const pct = dmStateOf(p) === 'treat' ? clamp(1 - weeks / total, 0, 1) : 0;
+    const doneN = Math.floor(procs.length * pct);
+    return procs.map((x, i) => `<li class="${i < doneN ? 'done' : ''}">${i < doneN ? '✅' : '⏳'} ${esc(x)}</li>`).join('');
+  };
+  const typeTag = (p) => {
+    const type = p.injType || 'Lesionado';
+    const weeks = p.inj || 0;
+    return `<span class="tag red">🩹 ${esc(type)} · ${weeks} sem</span>`;
+  };
+  const base = (p) => `<div class="dm-head"><span class="pos ${p.pos}">${p.pos}</span><div class="grow"><div class="dm-name">${esc(p.name)}</div><div class="small muted">${p.age} anos · geral ${p.ovr} · condição ${p.cond}%</div></div><button class="btn small ghost" data-action="player-info" data-id="${p.id}">Ficha</button></div>`;
+  const pendCard = (p) => {
+    const weeks = p.inj || 0;
+    const retWeek = S.round + weeks;
+    const canSell = isWindowOpen() && S.squad.length > 14 && !p.loan;
+    return `<div class="card dm-card">${base(p)}
+      <div class="row wrap" style="gap:.25rem">${typeTag(p)}<span class="tag warn">Aguardando sua decisão</span></div>
+      <div class="dm-meta"><b>Como se lesionou:</b> ${esc(p.injCause || 'Atividades do clube')}<br><b>Tempo estimado:</b> ${weeks} semana(s) de jogo · retorno previsto na semana ${Math.min(retWeek + 1, S.schedule.length)} (${weekDate(retWeek)})<br><b>Procedimentos:</b></div>
+      <ul class="dm-procs">${procList(p)}</ul>
+      <div class="row wrap" style="gap:.3rem;margin-top:.15rem">
+        <button class="btn small primary" data-action="dm-send" data-id="${p.id}">🏥 Mandar ao Departamento Médico</button>
+        <button class="btn small danger" data-action="dm-sell" data-id="${p.id}" ${canSell ? '' : 'disabled'}>💸 Vender jogador</button>
+      </div>
+      ${canSell ? '' : `<div class="small" style="color:#ffb35c">${p.loan ? 'Jogador emprestado não pode ser vendido.' : !isWindowOpen() ? 'Venda disponível só com a janela de transferências aberta.' : 'Elenco no mínimo de 14 atletas: venda indisponível agora.'}</div>`}
+    </div>`;
+  };
+  const treatCard = (p) => {
+    const type = p.injType || 'Lesão muscular';
+    const weeks = p.inj || 0;
+    const total = Math.max(p.injTotal || weeks || 1, 1);
+    const pct = Math.round(100 * clamp(1 - weeks / total, 0, 1));
+    const retWeek = S.round + weeks;
+    return `<div class="card dm-card">${base(p)}
+      <div class="row wrap" style="gap:.25rem">${typeTag(p)}<span class="tag">No departamento médico</span></div>
+      <div class="dm-meta"><b>Como se lesionou:</b> ${esc(p.injCause || 'Atividades do clube')}<br><b>Tempo restante:</b> ${weeks} semana(s) de jogo · retorno previsto na semana ${Math.min(retWeek + 1, S.schedule.length)} (${weekDate(retWeek)})</div>
+      <div class="row" style="gap:.4rem"><span class="bar" style="flex:1"><i style="width:${pct}%;background:#46e0a1"></i></span><span class="small"><b>${pct}%</b></span></div>
+      <div class="dm-meta"><b>Procedimentos para a recuperação:</b></div>
+      <ul class="dm-procs">${procList(p)}</ul>
+    </div>`;
+  };
+  const readyCard = (p) => `<div class="card dm-card">${base(p)}
+      <div class="row wrap" style="gap:.25rem"><span class="tag" style="color:#9ff5cf;border-color:rgba(70,224,161,.4)">✅ Em forma</span><span class="tag">${esc(p.injType || 'Recuperado')} · recuperação concluída</span></div>
+      <div class="dm-meta"><b>${esc(p.name)} está em forma. Deseja entregar novamente no time?</b></div>
+      <div class="row wrap" style="gap:.3rem"><button class="btn small primary" data-action="dm-return" data-id="${p.id}">✅ Entregar novamente ao time</button></div>
+    </div>`;
+  return `${head('Departamento Médico', `DM nível ${lv}/5 · equipe médica ${med ? esc(med.name) + ' (' + q + ')' : 'sem médico'} · ${treat.length} em tratamento · ${pend.length} aguardando decisão · ${ready.length} em forma`, `<button class="btn small ghost" data-action="go" data-screen="staff">Comissão e obras →</button>`)}
+    <div class="tiles" style="margin-bottom:.5rem">
+      <div class="tile"><div class="k">Em tratamento</div><div class="v">${treat.length}</div><div class="s">lesionados no DM</div></div>
+      <div class="tile"><div class="k">Aguardando decisão</div><div class="v">${pend.length}</div><div class="s">DM ou vender</div></div>
+      <div class="tile"><div class="k">Em forma</div><div class="v">${ready.length}</div><div class="s">entregar ao time</div></div>
+      <div class="tile"><div class="k">Departamento</div><div class="v">Nível ${lv}</div><div class="s">recuperação mais rápida</div></div>
+    </div>
+    ${pend.length ? `<div class="section-title">🩹 Aguardando sua decisão</div><div class="grid cols-2">${pend.map(pendCard).join('')}</div>` : ''}
+    ${ready.length ? `<div class="section-title">✅ Em forma · deseja entregar novamente no time?</div><div class="grid cols-2">${ready.map(readyCard).join('')}</div>` : ''}
+    ${treat.length ? `<div class="section-title">🏥 Em tratamento</div><div class="grid cols-2">${treat.map(treatCard).join('')}</div>` : ''}
+    ${(!pend.length && !ready.length && !treat.length) ? `<div class="card"><h3>Nenhum jogador lesionado</h3><div class="small muted" style="line-height:1.45">Quando um jogador se lesionar no treino ou na partida, ele aparece aqui. Você escolhe: mandar para o Departamento Médico ou vender o jogador. No DM ele cumpre o tempo estimado em semanas do jogo; quando terminar, ele fica em forma e você decide se entrega ele novamente ao time.</div><div class="row wrap" style="margin-top:.45rem"><button class="btn small ghost" data-action="go" data-screen="squad">Ver elenco</button><button class="btn small ghost" data-action="go" data-screen="staff">Comissão e obras</button></div></div>` : ''}
+    <div class="card" style="margin-top:.5rem"><div class="small muted" style="line-height:1.45">🩺 O Departamento Médico (nível ${lv}/5) e a equipe médica ${q ? '(' + q + ')' : ''} deixam a recuperação mais rápida nos treinos e reduzem o risco de lesões. O tempo estimado é contado em semanas do jogo: cada rodada jogada desconta uma semana de quem está lesionado. Lesionados e jogadores em forma aguardando retorno não podem jogar até a definição.</div></div>`;
+}
 function sellPlayer(id) {
   closeModal();
   const p = findSquadPlayer(id); if (!p) return;
@@ -1818,12 +2009,14 @@ function sellPlayer(id) {
   S.train.indiv = (S.train.indiv || []).filter((x) => x.pid !== id);
   S.promises = (S.promises || []).filter((x) => x.pid !== id);
   p.clubIdx = buyerIdx; p.ask = null; delete p.demand; p.st = emptyStats(); p.morale = 70;
+  p.dmState = null; p.injCause = null; p.injProc = null; p.injAt = null; p.injRound = null; p.injTotal = 0;
   S.market.unshift(p);
   buyer.strength = clamp(buyer.strength + 0.5, 68, 95);
   mail('Mercado', `Venda concluída: ${p.name}`, `${p.name} (${p.pos}, ${p.ovr}) foi vendido ao ${buyer.name} por ${money(fee)}. O dinheiro entrou no caixa e o salário de ${money(p.wage)}/semana saiu da folha. Ele aparece no mercado do ${buyer.name}.`, true, { link: 'market' });
   ensureLineup(); ensureRoles();
   toast(`${p.name} vendido por ${money(fee)}.`);
   saveCareer(false); render();
+  openNextDMDecision();
 }
 function cleanOffers() { S.offers = (S.offers || []).filter((o) => o.expires >= S.round && findSquadPlayer(o.pid)); }
 function generateOffers() {
@@ -1867,6 +2060,7 @@ function acceptOffer(id) {
   S.train.indiv = (S.train.indiv || []).filter((x) => x.pid !== p.id);
   S.promises = (S.promises || []).filter((x) => x.pid !== p.id);
   p.clubIdx = o.buyerIdx; p.ask = null; delete p.demand; p.st = emptyStats();
+  p.dmState = null; p.injCause = null; p.injProc = null; p.injAt = null; p.injRound = null; p.injTotal = 0;
   S.market.unshift(p);
   buyer.strength = clamp(buyer.strength + 0.5, 68, 95);
   mail('Mercado', `Venda aceita: ${p.name}`, `${p.name} foi vendido ao ${buyer.name} por ${money(o.amount)}. O dinheiro entrou no caixa e o salário de ${money(p.wage)}/semana saiu da folha.`, true, { link: 'market' });
@@ -1990,7 +2184,7 @@ function resolveMsgChoice(msgId, idx) {
 }
 // ===== Navegação e renderização =====
 const NAV = [
-  ['home', '🏠', 'Central'], ['squad', '👥', 'Elenco'], ['lineup', '👕', 'Escalação'], ['tactics', '🎯', 'Tática e treino'],
+  ['home', '🏠', 'Central'], ['squad', '👥', 'Elenco'], ['lineup', '👕', 'Escalação'], ['medical', '🏥', 'Departamento Médico'], ['tactics', '🎯', 'Tática e treino'],
   ['calendar', '📅', 'Calendário'], ['league', '🏆', 'Campeonato'], ['cup', '🏅', 'Copa'], ['market', '🔄', 'Mercado'],
   ['offers', '📨', 'Propostas'], ['staff', '🧑‍🏫', 'Comissão e obras'],   ['club', '🏟️', 'Meu clube'], ['career', '📜', 'Carreira'], ['skills', '🧠', 'Atributos'], ['inbox', '✉️', 'Mensagens'], ['save', '💾', 'Salvar carreira'],
 ];
@@ -2027,6 +2221,7 @@ function render() {
     case 'home': html = renderHome(); break;
     case 'squad': html = renderSquad(); break;
     case 'lineup': html = renderLineup(); break;
+    case 'medical': html = renderMedical(); break;
     case 'tactics': html = renderTactics(); break;
     case 'calendar': html = renderCalendar(); break;
     case 'league': html = renderLeague(); break;
@@ -2214,8 +2409,12 @@ function homeAlertsHTML() {
     if (gaps) push('red', '⚠️', `Escalação com ${gaps} vaga(s) aberta(s).`, 'Corrigir', 'go', 'data-screen="lineup"');
     if (abs.length) push('red', '🚫', `Desfalques na escalação: ${abs.map((p) => esc(p.name) + (p.susp > 0 ? ' (suspenso)' : ' (lesionado)')).join(', ')}.`, 'Ajustar', 'go', 'data-screen="lineup"');
   }
+  const pendDM = S.squad.filter((p) => p.dmState === 'pending' && (p.inj || 0) > 0);
+  if (pendDM.length) push('red', '🩹', `${pendDM.length} jogador(es) lesionado(s) aguardando sua decisão: mandar ao Departamento Médico ou vender (${pendDM.slice(0, 3).map((p) => esc(shortName(p.name))).join(', ')}${pendDM.length > 3 ? ' e mais ' + (pendDM.length - 3) : ''}).`, 'Decidir', 'go', 'data-screen="medical"');
+  const readyDM = S.squad.filter((p) => p.dmState === 'ready');
+  if (readyDM.length) push('gold', '✅', `${readyDM.length} jogador(es) em forma no Departamento Médico: ${readyDM.slice(0, 3).map((p) => esc(shortName(p.name))).join(', ')}. Deseja entregar novamente no time?`, 'Ver DM', 'go', 'data-screen="medical"');
   const inj = S.squad.filter((p) => (p.inj || 0) > 0);
-  if (inj.length) push('red', '🩹', `Lesionados: ${inj.slice(0, 4).map((p) => `${esc(shortName(p.name))} (${p.inj} sem, ${esc((p.injType || '').toLowerCase())})`).join('; ')}${inj.length > 4 ? ' e mais ' + (inj.length - 4) : ''}.`, 'Ver ficha', 'player-info', `data-id="${inj[0].id}"`);
+  if (inj.length) push('red', '🏥', `Departamento Médico: ${inj.slice(0, 4).map((p) => `${esc(shortName(p.name))} (${p.inj} sem, ${esc((p.injType || '').toLowerCase())})`).join('; ')}${inj.length > 4 ? ' e mais ' + (inj.length - 4) : ''}.`, 'Abrir DM', 'go', 'data-screen="medical"');
   const susp = S.squad.filter((p) => (p.susp || 0) > 0);
   if (susp.length) push('red', '🟥', `Suspensos: ${susp.map((p) => esc(shortName(p.name))).join(', ')}.`, 'Ver ficha', 'player-info', `data-id="${susp[0].id}"`);
   const tired = S.squad.filter((p) => p.cond < 60 && !isAbsent(p));
@@ -2368,7 +2567,8 @@ function tableHTML(limit) {
 function statusTags(p) {
   const c = (S.cards && S.cards[p.id]) || null;
   let out = '';
-  if ((p.inj || 0) > 0) out += `<span class="tag red">🩹 ${esc(p.injType || 'Lesionado')} · ${p.inj} sem</span>`;
+  if ((p.inj || 0) > 0) out += `<span class="tag red">${p.dmState === 'pending' ? '🩹 ' + esc(p.injType || 'Lesionado') + ' · aguardando decisão' : '🏥 ' + esc(p.injType || 'Lesionado') + ' · ' + p.inj + ' sem'}</span>`;
+  else if (p.dmState === 'ready') out += '<span class="tag warn">✅ Em forma · entregar ao time</span>';
   if ((p.susp || 0) > 0) out += '<span class="tag red">🟥 Suspenso</span>';
   if (c && c.y) out += `<span class="tag warn">🟨 ${c.y}/3</span>`;
   if (p.cond < 60 && !isAbsent(p)) out += `<span class="tag warn">🔋 Cansado</span>`;
@@ -2395,7 +2595,7 @@ function squadPass(p) {
   const q = ui.squadQuick || 'all';
   if (q === 'xi' && !S.lineup.includes(p.id)) return false;
   if (q === 'bench' && S.lineup.includes(p.id)) return false;
-  if (q === 'inj' && !((p.inj || 0) > 0)) return false;
+  if (q === 'inj' && !((p.inj || 0) > 0 || p.dmState === 'ready')) return false;
   if (q === 'susp' && !((p.susp || 0) > 0)) return false;
   if (q === 'tired' && !(p.cond < 60)) return false;
   if (q === 'unhappy' && !(p.morale < 42)) return false;
@@ -2450,11 +2650,11 @@ function openPlayerInfo(id) {
   const rows = attrList.map((k) => `<div class="attr-row"><span class="an">${ATTR_LABEL[k]}${p.pos === 'GOL' && k === 'pas' ? ' (pés)' : ''}</span><span class="av">${p[k]}</span><span class="bar"><i style="width:${p[k]}%;background:${condColor(p[k])}"></i></span></div>`).join('');
   const st = p.st || emptyStats(), tot = p.tot || emptyStats();
   const avg = st.ratingN ? fmt1(st.ratingSum / st.ratingN) : '-';
-  const status = (p.inj || 0) > 0 ? `<span class="tag red">🩹 ${esc(p.injType || 'Lesionado')} · ${p.inj} semana(s)</span>` : (p.susp || 0) > 0 ? `<span class="tag red">🟥 Suspenso · ${p.susp} jogo(s)</span>` : '<span class="tag">Disponível</span>';
+  const status = (p.inj || 0) > 0 ? `<span class="tag red">${p.dmState === 'pending' ? '🩹 ' + esc(p.injType || 'Lesionado') + ' · aguardando decisão' : '🏥 ' + esc(p.injType || 'Lesionado') + ' · ' + p.inj + ' semana(s) no DM'}</span>` : p.dmState === 'ready' ? '<span class="tag warn">✅ Em forma · aguardando retorno ao time</span>' : (p.susp || 0) > 0 ? `<span class="tag red">🟥 Suspenso · ${p.susp} jogo(s)</span>` : '<span class="tag">Disponível</span>';
   const acts = mine
     ? (p.loan
       ? `<button class="btn small ghost" data-action="compare-start" data-id="${p.id}">⚖ Comparar</button><button class="btn small ghost" data-action="loan-return" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>↩ Devolver ao ${esc((S.teams[p.loan.from] || {}).name || 'clube')}</button>`
-      : `<button class="btn small ghost" data-action="compare-start" data-id="${p.id}">⚖ Comparar</button><button class="btn small ghost" data-action="renew-open" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>📄 Renovar</button><button class="btn small ghost" data-action="loan-out-open" data-id="${p.id}" ${isWindowOpen() && S.squad.length > 15 ? '' : 'disabled'}>📤 Emprestar</button><button class="btn small danger" data-action="sell-confirm" data-id="${p.id}" ${isWindowOpen() && S.squad.length > 14 ? '' : 'disabled'}>Vender</button>`)
+      : `${(p.dmState === 'pending' && (p.inj || 0) > 0) ? `<button class="btn small primary" data-action="dm-send" data-id="${p.id}">🏥 Departamento Médico</button>` : p.dmState === 'ready' ? `<button class="btn small primary" data-action="dm-return" data-id="${p.id}">✅ Entregar novamente ao time</button>` : ''}<button class="btn small ghost" data-action="compare-start" data-id="${p.id}">⚖ Comparar</button><button class="btn small ghost" data-action="renew-open" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>📄 Renovar</button><button class="btn small ghost" data-action="loan-out-open" data-id="${p.id}" ${isWindowOpen() && S.squad.length > 15 ? '' : 'disabled'}>📤 Emprestar</button><button class="btn small danger" data-action="sell-confirm" data-id="${p.id}" ${isWindowOpen() && S.squad.length > 14 ? '' : 'disabled'}>Vender</button>`)
     : `<button class="btn small ghost" data-action="buy" data-id="${p.id}">Negociar contratação</button>${p.clubIdx != null ? `<button class="btn small ghost" data-action="loan" data-id="${p.id}" ${isWindowOpen() && S.squad.length < 22 ? '' : 'disabled'}>Empréstimo</button>` : ''}`;
   openModal(`<div class="row"><span class="pos ${p.pos}">${p.pos}</span><div class="grow"><div class="strong" style="font-size:1rem">${esc(p.name)}</div><div class="small muted">${p.age} anos · pé ${p.foot === 'E' ? 'esquerdo' : 'direito'}${p.pos2 ? ` · também ${p.pos2}` : ''} · Geral <b class="gold">${p.ovr}</b> · Potencial <b>${p.pot}</b></div></div></div>
     <div class="row wrap" style="gap:.3rem;margin:.35rem 0">${status}<span class="tag">Condição ${p.cond}%</span><span class="tag">Moral ${p.morale}%</span><span class="tag ${p.morale < 42 ? 'red' : ''}">Forma ${formLabel(p.form)}</span></div>
@@ -3749,8 +3949,9 @@ function userInjury(m) {
   const p = findSquadPlayer(chosen.id);
   if (!p) return;
   const weeks = randi(1, 3);
-  p.inj = Math.max(p.inj || 0, weeks);
-  p.injType = pick(INJ_TYPES);
+  const oppName = (S.teams[m.oppIdx] || {}).name || 'adversário';
+  const half = m.minute <= 45 ? '1º tempo' : '2º tempo';
+  markInjury(p, pick(INJ_TYPES), weeks, `Partida contra ${oppName} (${half})`);
   p.cond = clamp(p.cond - 15, 18, 100);
   m.newInj.push(p.id);
   m.injList.push({ name: p.name, weeks, type: p.injType });
@@ -4149,6 +4350,7 @@ function finishMatch() {
   ui.screen = 'result';
   ui.sameScreen = false;
   render();
+  if (S && S.squad.some((p) => p.dmState === 'pending' && (p.inj || 0) > 0)) openNextDMDecision();
 }
 // ===== Consequências da partida =====
 function simCupTie(fx) {
@@ -4282,9 +4484,10 @@ function applyAfterMatch(m) {
       p.cond = Math.round(clamp(p.cond + randi(8, 14) + 6, 0, 100));
       p.form = clamp(p.form + (55 - p.form) * 0.05, 5, 100);
     }
-    if ((p.inj || 0) > 0 && !newInj.includes(p.id)) {
+    if ((p.inj || 0) > 0 && !newInj.includes(p.id) && p.injRound !== S.round) {
+      if (p.dmState == null) p.dmState = 'treat';
       p.inj--;
-      if (p.inj <= 0) { p.inj = 0; p.injType = null; mail('Departamento Médico', `${p.name} está liberado`, `${p.name} concluiu a recuperação e está à disposição.`, true); }
+      if (p.inj <= 0) completeRecovery(p);
     }
   });
   perf.sort((x, y) => y.rating - x.rating);
@@ -4700,11 +4903,12 @@ const handlers = {
   'loan-out-do': (el) => loanOutDo(el.dataset.id),
   'loan-return': (el) => loanReturn(el.dataset.id),
   'loan-return-do': (el) => loanReturnDo(el.dataset.id),
-  'sell-confirm': (el) => {
-    const p = findSquadPlayer(el.dataset.id); if (!p) return;
-    confirmModal('Vender jogador', `Vender <b>${esc(p.name)}</b> (${p.pos}, ${p.ovr}) por <b>${money(p.value)}</b>?<br>O dinheiro entra no caixa agora, o salário de ${money(p.wage)}/semana sai da folha e o comprador fica mais forte.${S.lineup.includes(p.id) ? '<br>Ele é titular: a escalação será ajustada.' : ''}`, 'Confirmar venda', 'sell-do', p.id, true);
-  },
+  'sell-confirm': (el) => openSellConfirm(el.dataset.id),
   'sell-do': (el) => sellPlayer(el.dataset.id),
+  'dm-send': (el) => sendToDM(el.dataset.id),
+  'dm-sell': (el) => dmSell(el.dataset.id),
+  'dm-return': (el) => returnToSquad(el.dataset.id),
+  'dm-decide': (el) => openDMDecision(el.dataset.id),
   'renew-open': (el) => openRenew(el.dataset.id),
   'renew-pct': (el) => { if (ui.renew) { ui.renew.pct = +el.dataset.id; openModal(renewHTML()); } },
   'renew-years': (el) => { if (ui.renew) { ui.renew.years = +el.dataset.id; openModal(renewHTML()); } },
@@ -4850,5 +5054,6 @@ window.__jogo = {
   showHalftime, halfContinue, matchGoal, doShot, doCorner, doFoul, doPenalty, doOffside, doLost, tick,
   METAS, metaContext, metaStatus, metaProgress, claimMeta, metaKey, settleSeasonMetas, userMatchLog, readyMetasCount, trackDeal, cupSemiReached, TALKS, resolveMsgChoice, mail,
   awardCoachXp, coachLevelReq, coachSkillLevel, buySkill,
+  sendToDM, returnToSquad, dmSell, openDMDecision, openNextDMDecision, dmProcedures, dmStateOf, markInjury, completeRecovery,
 };
 })();

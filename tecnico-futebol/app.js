@@ -216,7 +216,8 @@ const ui = {
   nc: { name: 'STRITFC27', coach: 'Professor', age: 38, color: 'azul', diff: 'normal', step: 'country', country: null, leagueId: null, teamName: null },
   selSlot: null,
   squadFilter: 'TODOS', squadSort: 'pos', squadQ: '',
-  marketTab: 'buy', marketPos: 'TODOS', marketSort: 'ovr', marketAge: 'todas', marketCountry: 'todos',
+  marketTab: 'buy', marketPos: 'TODOS', marketSort: 'ovr', marketAge: 'todas', marketCountry: 'todos', marketQ: '', soundOn: true,
+  clubView: null,
   leagueRound: null, arrival: null,
   compare: null, comparePid: null,
   nego: null, renew: null,
@@ -232,9 +233,82 @@ function toast(msg) {
   if (!t) return;
   t.textContent = msg;
   t.hidden = false;
+  try {
+    const s = String(msg || '');
+    if (/recus|insuficiente|fechada|não está|não pode|cheio|curto|desistiu|apenas|não foi|indispon|faltam/i.test(s)) sfx.play('error');
+    else if (/vendido|contrata|chega|salv|assinad|venceu|reforço|emprest|cheg|volta/i.test(s)) sfx.play('notify');
+  } catch (e) {}
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
 }
+// ===== Sons do jogo (WebAudio, sem arquivos) =====
+const sfx = (() => {
+  let ctx = null, enabled = true;
+  try { enabled = localStorage.getItem('stritfc27_sound') !== 'off'; } catch (e) {}
+  function ac() {
+    if (!enabled) return null;
+    try {
+      if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ctx = new C(); }
+      if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
+      return ctx;
+    } catch (e) { return null; }
+  }
+  function tone(freq, dur, type, gain, slideTo, delay) {
+    const c = ac(); if (!c) return;
+    try {
+      const t0 = c.currentTime + (delay || 0);
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, t0);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain || 0.08), t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + dur + 0.04);
+    } catch (e) {}
+  }
+  function noise(dur, gain, freq, delay) {
+    const c = ac(); if (!c) return;
+    try {
+      const t0 = c.currentTime + (delay || 0);
+      const n = Math.max(1, Math.floor(c.sampleRate * dur));
+      const buf = c.createBuffer(1, n, c.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 1.4);
+      const s = c.createBufferSource(); s.buffer = buf;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq || 700; f.Q.value = 0.7;
+      const g = c.createGain(); g.gain.value = gain || 0.1;
+      s.connect(f); f.connect(g); g.connect(c.destination); s.start(t0);
+    } catch (e) {}
+  }
+  function play(kind) {
+    if (!enabled) return;
+    switch (kind) {
+      case 'click': tone(620, .045, 'triangle', .03); break;
+      case 'whistle': tone(2100, .16, 'square', .05, 1900); tone(2100, .16, 'square', .05, 1900, .22); break;
+      case 'fulltime': tone(2050, .18, 'square', .055, 1880); tone(2050, .18, 'square', .055, 1880, .24); tone(2000, .5, 'square', .06, 1700, .5); break;
+      case 'goal': noise(.9, .16, 700); [523, 659, 784, 1047].forEach((f, i) => tone(f, .22, 'triangle', .1, null, i * .11)); break;
+      case 'goalOpp': noise(.6, .09, 500); tone(330, .3, 'sawtooth', .05, 220, .05); break;
+      case 'card': tone(180, .2, 'square', .06, 140); break;
+      case 'win': [523, 659, 784, 1047].forEach((f, i) => tone(f, .28, 'triangle', .09, null, i * .12)); break;
+      case 'lose': [392, 330, 262].forEach((f, i) => tone(f, .3, 'sine', .07, null, i * .16)); break;
+      case 'draw': tone(440, .2, 'sine', .06); tone(440, .2, 'sine', .06, null, .22); break;
+      case 'deal': [784, 988, 1319].forEach((f, i) => tone(f, .18, 'triangle', .08, null, i * .08)); break;
+      case 'money': tone(1047, .12, 'sine', .07); tone(1319, .2, 'sine', .07, null, .1); break;
+      case 'injury': tone(440, .25, 'sawtooth', .07, 220); tone(220, .35, 'sine', .06, 150, .18); break;
+      case 'error': tone(200, .18, 'square', .06, 150); break;
+      case 'notify': tone(880, .07, 'sine', .045); tone(1175, .1, 'sine', .045, null, .08); break;
+      default: break;
+    }
+  }
+  function toggle() {
+    enabled = !enabled;
+    try { localStorage.setItem('stritfc27_sound', enabled ? 'on' : 'off'); } catch (e) {}
+    if (enabled) play('notify');
+    return enabled;
+  }
+  return { play, toggle, get enabled() { return enabled; } };
+})();
 function openModal(html, cls) { const mc = $('#modal-card'); mc.className = 'modal-card' + (cls ? ' ' + cls : ''); mc.innerHTML = html; mc.scrollTop = 0; $('#modal').hidden = false; }
 function closeModal() { $('#modal').hidden = true; }
 function confirmModal(title, desc, okLabel, action, id, danger, extra) {
@@ -388,8 +462,9 @@ function playerClub(p) {
     return { name: t.name, country: S.country || '', league: S.leagueName || '', teamIdx: p.clubIdx, strength: t.strength, c1: t.c1, c2: t.c2 };
   }
   if (p.wClub && p.wClub.name) {
-    const cc = clubColors(p.wClub.name);
-    return { name: p.wClub.name, country: p.wClub.country || '', league: p.wClub.league || '', teamIdx: null, strength: p.wClub.strength || 75, c1: cc.c1, c2: cc.c2 };
+    const w = (S && S.world) ? S.world[p.wClub.name] : null;
+    const cc = w ? { c1: w.c1, c2: w.c2 } : clubColors(p.wClub.name);
+    return { name: p.wClub.name, country: p.wClub.country || (w && w.country) || '', league: p.wClub.league || (w && w.league) || '', teamIdx: null, strength: (w && w.strength) || p.wClub.strength || 75, c1: cc.c1, c2: cc.c2 };
   }
   return null;
 }
@@ -438,14 +513,7 @@ function makeFreeAgentPlayer(pos) {
 function genWorldMarketPlayers(opts) {
   const ctx = marketCtx(opts);
   const cat = clubCatalog();
-  const out = []; const used = new Set();
-  const add = (p) => {
-    if (!p) return null;
-    let n = p.name, k = 0;
-    while (used.has(n) && k++ < 12) n = p.name + ' ' + pick(['Júnior', 'Filho', 'Neto', 'II']);
-    if (n !== p.name) p.name = n;
-    used.add(p.name); out.push(p); return p;
-  };
+  const out = []; const seen = new Set();
   if (cat) {
     for (const country of Object.keys(cat)) {
       const clubs = [];
@@ -455,41 +523,54 @@ function genWorldMarketPlayers(opts) {
       }
       shuffle(clubs);
       const take = Math.min(clubs.length, 3);
-      for (let i = 0; i < take; i++) add(marketPlayerFromClub(clubs[i]));
+      for (let i = 0; i < take; i++) {
+        const it = clubs[i];
+        const meta = catalogTeamMeta(it.country, it.league, it.team);
+        const ps = Array.isArray(it.team.players) ? it.team.players : [];
+        if (!ps.length) continue;
+        const ranked = ps.map((pl, idx) => ({ pl, idx, h: hashStr(it.team.name + '|sell|' + idx + '|' + (pl.name || '')) })).sort((x, y) => x.h - y.h).slice(0, 3);
+        ranked.forEach(({ pl, idx }) => {
+          if (!pl || !pl.name) return;
+          const p = materializeWorldPlayer(meta, pl, idx);
+          if (!p || seen.has(p.id)) return;
+          if (S && ((S.squad || []).some((x) => x.id === p.id) || (S.loanOut || []).some((x) => x.id === p.id))) return;
+          p.ask = null; delete p.demand; p.freeAgent = false; p.listed = true;
+          seen.add(p.id); out.push(p);
+        });
+      }
     }
   }
-  for (let i = 0; i < 12; i++) add(makeFreeAgentPlayer(MARKET_POS[(i * 3 + (ctx.season || 1)) % MARKET_POS.length]));
+  for (let i = 0; i < 12; i++) {
+    const f = makeFreeAgentPlayer(MARKET_POS[(i * 3 + (ctx.season || 1)) % MARKET_POS.length]);
+    if (!seen.has(f.id)) { seen.add(f.id); out.push(f); }
+  }
   return out;
 }
 function genMarket(opts) {
   const ctx = marketCtx(opts);
-  const out = []; const used = new Set();
-  const add = (p) => {
-    if (!p) return null;
-    let n = p.name, k = 0;
-    while (used.has(n) && k++ < 12) n = p.name + ' ' + pick(['Júnior', 'Filho', 'Neto', 'II']);
-    if (n !== p.name) p.name = n;
-    used.add(p.name); out.push(p); return p;
-  };
-  const cat = clubCatalog();
-  const userLeague = (cat && ctx.country && ctx.leagueId) ? (cat[ctx.country] || []).find((l) => l.id === ctx.leagueId) : null;
-  const teams = [];
-  if (S && S.teams && S.teams.length > 1) { for (let i = 1; i < S.teams.length; i++) teams.push({ i, t: S.teams[i] }); }
-  else { for (let i = 1; i <= 7; i++) teams.push({ i, t: { name: null, strength: 75 } }); }
-  teams.forEach(({ i, t }) => {
-    const n = randi(1, 2);
-    for (let k = 0; k < n; k++) {
-      const base = (t.strength || 74) + randi(-3, 2);
-      const to = (userLeague && t.name) ? (userLeague.teams || []).find((x) => x.name === t.name) : null;
-      let p = (to && Math.random() < 0.8) ? pickCatalogPlayer(to, base) : null;
-      if (!p) p = makePlayer(MARKET_POS[(out.length + k) % MARKET_POS.length], base, 4, { age: randi(18, 33) });
-      p.clubIdx = i; delete p.wClub; delete p.freeAgent; p.ask = null; delete p.demand;
-      p.contract = randi(1, 5);
-      p.st = emptyStats(); p.tot = emptyStats();
-      add(p);
+  const out = []; const seen = new Set();
+  if (S && Array.isArray(S.teams) && S.teams.length > 1) {
+    ensureAllAiSquads();
+    for (let i = 1; i < S.teams.length; i++) {
+      const t = S.teams[i];
+      const sq = Array.isArray(t.squad) ? t.squad : [];
+      if (!sq.length) continue;
+      const listed = sq.filter((p) => p.listed);
+      const pool = listed.length >= 2 ? listed : sq.slice().sort((a, b) => b.ovr - a.ovr);
+      pool.slice(0, 3).forEach((p) => {
+        if (seen.has(p.id)) return;
+        p.clubIdx = i; delete p.wClub; delete p.freeAgent; p.ask = null; delete p.demand;
+        if (p.contract == null) p.contract = randi(1, 4);
+        p.st = p.st || emptyStats(); p.tot = p.tot || emptyStats();
+        seen.add(p.id); out.push(p);
+      });
     }
+  }
+  genWorldMarketPlayers(ctx).forEach((p) => {
+    if (!p || seen.has(p.id)) return;
+    if (S && ((S.squad || []).some((x) => x.id === p.id) || (S.loanOut || []).some((x) => x.id === p.id))) return;
+    seen.add(p.id); out.push(p);
   });
-  genWorldMarketPlayers(ctx).forEach(add);
   return out;
 }
 function genNames() {
@@ -511,6 +592,548 @@ function genStaffMarket() {
   return out;
 }
 
+// ===== Clubes do mundo: elencos, mercado e autonomia dos clubes (v8) =====
+function seededRng(seed) {
+  let x = (seed >>> 0) || 1;
+  return function () { x ^= x << 13; x >>>= 0; x ^= x >> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
+}
+function seededPick(rng, arr) { return arr[Math.floor(rng() * arr.length) % arr.length]; }
+function seededInt(rng, a, b) { return a + Math.floor(rng() * (b - a + 1)); }
+function makeSeededPlayer(pos, base, seed, opts) {
+  opts = opts || {};
+  const rng = seededRng(seed);
+  const off = ATTR_OFF[pos] || ATTR_OFF.MEI;
+  const sp = opts.spread == null ? 3 : opts.spread;
+  const b = base + seededInt(rng, -sp, sp);
+  const age = opts.age != null ? opts.age : seededInt(rng, 18, 34);
+  const name = opts.name || (seededPick(rng, FIRST) + ' ' + seededPick(rng, LAST));
+  const r = (n) => Math.round((rng() * 2 - 1) * n);
+  const p = {
+    id: opts.id || ('c' + hashStr(name + '|' + pos + '|' + seed + '|' + age).toString(36)),
+    name, pos, age, foot: rng() < 0.72 ? 'D' : 'E',
+    vel: clamp(b + off.vel + r(3), 25, 99), fin: clamp(b + off.fin + r(4), 15, 99), pas: clamp(b + off.pas + r(3), 20, 99),
+    def: clamp(b + off.def + r(4), 15, 99), fis: clamp(b + off.fis + r(3), 25, 99),
+    ref: pos === 'GOL' ? clamp(b + 4 + r(3), 25, 99) : clamp(Math.round(b * 0.35) + r(5), 8, 55),
+    mao: pos === 'GOL' ? clamp(b + 1 + r(4), 25, 99) : clamp(Math.round(b * 0.35) + r(5), 8, 55),
+    posg: pos === 'GOL' ? clamp(b + 2 + r(3), 25, 99) : clamp(Math.round(b * 0.45) + r(5), 8, 60),
+    cond: seededInt(rng, 86, 100), morale: seededInt(rng, 68, 90),
+    inj: 0, injType: null, injCause: null, injProc: null, injAt: null, injRound: null, injTotal: 0, dmState: null, susp: 0,
+    form: 55, pot: 70, contract: opts.contract != null ? opts.contract : seededInt(rng, 1, 5), pos2: null,
+    st: emptyStats(), tot: emptyStats(),
+  };
+  p.ovr = overallOf(p);
+  const room = age <= 20 ? seededInt(rng, 6, 20) : age <= 23 ? seededInt(rng, 3, 13) : age <= 26 ? seededInt(rng, 0, 8) : age <= 29 ? seededInt(rng, 0, 4) : 0;
+  p.pot = clamp(p.ovr + room, p.ovr, 96);
+  p.pos2 = p.pos !== 'GOL' && rng() < 0.38 ? seededPick(rng, NEAR_POS[p.pos] || []) : null;
+  p.value = valueOf(p); p.wage = wageOf(p);
+  return p;
+}
+function catalogClub(name) {
+  const cat = clubCatalog(); if (!cat || !name) return null;
+  for (const country of Object.keys(cat)) {
+    for (const lg of (cat[country] || [])) {
+      for (const tm of (lg.teams || [])) {
+        if (tm.name === name) return { name: tm.name, country, league: lg, leagueId: lg.id || '', leagueName: lg.name || '', team: tm, strength: worldClubStrength(tm.name, lg.id), players: Array.isArray(tm.players) ? tm.players : [] };
+      }
+    }
+  }
+  return null;
+}
+function posFromCatalog(raw) {
+  const r = String(raw || 'M').toUpperCase();
+  if (r === 'G' || r === 'GOL' || r === 'GK') return 'GOL';
+  if (r === 'D' || r === 'DEF' || r === 'ZAG') return 'ZAG';
+  if (r === 'F' || r === 'ATA' || r === 'ST') return 'ATA';
+  return 'MEI';
+}
+function catalogPlayerId(clubName, pl, idx) { return 'c' + hashStr(clubName + '|' + (pl.name || '') + '|' + idx).toString(36); }
+function catalogEntryToPlayer(meta, pl, idx) {
+  let pos = posFromCatalog(pl.pos);
+  if (pos === 'ZAG' && (hashStr(meta.name + '|' + (pl.name || '') + '|z') % 2) === 0) pos = 'LAT';
+  const age = (typeof pl.age === 'number' && pl.age >= 15 && pl.age <= 40) ? pl.age : 19 + (hashStr(meta.name + '|' + (pl.name || '') + '|a') % 14);
+  const base = clamp((meta.strength || 75) - 1 + ((hashStr(meta.name + '|' + (pl.name || '') + '|b') % 7) - 3), 48, 92);
+  const id = catalogPlayerId(meta.name, pl, idx);
+  return makeSeededPlayer(pos, base, hashStr(meta.name + '|' + (pl.name || '') + '|' + idx), { name: pl.name, age, id, spread: 2, contract: 1 + (hashStr(meta.name + '|' + (pl.name || '') + '|c') % 5) });
+}
+function attachToClubMeta(p, meta, teamIdx) {
+  if (!p) return p;
+  p.freeAgent = false; p.ask = null; delete p.demand;
+  if (teamIdx != null) { p.clubIdx = teamIdx; delete p.wClub; }
+  else { p.clubIdx = null; p.wClub = { name: meta.name, country: meta.country || '', league: meta.league || '', leagueId: meta.leagueId || '', strength: meta.strength || 75 }; }
+  return p;
+}
+function genClubSquad(teamName, strength, opts) {
+  opts = opts || {};
+  const c = catalogClub(teamName);
+  const meta = { name: teamName, country: opts.country != null ? opts.country : (c ? c.country : ''), league: opts.league != null ? opts.league : (c ? c.leagueName : ''), leagueId: opts.leagueId != null ? opts.leagueId : (c ? c.leagueId : ''), strength: strength || (c ? c.strength : 75) };
+  const squad = []; const usedNames = new Set();
+  const add = (p) => {
+    if (!p) return;
+    let n = p.name, k = 0;
+    while (usedNames.has(n) && k++ < 12) n = p.name + ' ' + ['Júnior', 'Filho', 'Neto', 'II'][k % 4];
+    if (n !== p.name) p.name = n;
+    usedNames.add(p.name);
+    attachToClubMeta(p, meta, opts.teamIdx);
+    squad.push(p);
+  };
+  const seenIds = new Set();
+  if (c && c.players.length) c.players.forEach((pl, idx) => {
+    if (!pl || !pl.name) return;
+    const id = catalogPlayerId(teamName, pl, idx);
+    if (seenIds.has(id)) return; seenIds.add(id);
+    add(catalogEntryToPlayer(meta, pl, idx));
+  });
+  const template = SQUAD_TEMPLATE;
+  while (squad.length < 18) {
+    const pos = template[squad.length % template.length];
+    const seed = hashStr(teamName + '|academy|' + squad.length + '|' + (strength || 75));
+    add(makeSeededPlayer(pos, (strength || meta.strength) - 2, seed, { age: 18 + (seed % 9), contract: 2 + (seed % 3) }));
+  }
+  squad.forEach((p, idx) => { p.listed = (hashStr(teamName + '|listed|' + p.name + '|' + idx) % 100) < 24; });
+  if (squad.length > 18 && squad.filter((p) => p.listed).length < 2) squad.slice().sort((a, b) => a.ovr - b.ovr).slice(0, 2).forEach((p) => { p.listed = true; });
+  if (squad.length <= 18) squad.forEach((p) => { p.listed = false; });
+  const cash = Math.round((clamp(meta.strength || 75, 60, 92) * 1.9 + 4 + (hashStr(teamName + '|cash') % 18)) * 1000000 / 100000) * 100000;
+  return { name: teamName, country: meta.country, league: meta.league, leagueId: meta.leagueId, strength: Math.round(clamp(strength || meta.strength || 75, 60, 95)), cash, c1: opts.c1 || clubColors(teamName).c1, c2: opts.c2 || clubColors(teamName).c2, squad };
+}
+function aiPickLineup(club) {
+  const formation = FORMATIONS[club && club.formation] ? club.formation : '4-4-2';
+  const slots = FORMATIONS[formation];
+  const squad = ((club && club.squad) || []).filter((p) => p && !(p.inj > 0) && !(p.susp > 0) && !p.loan);
+  const used = new Set();
+  const roundSeed = S ? (S.round || 0) : 0;
+  const scoreOf = (p, pos, i) => {
+    const aff = affinity(p, pos);
+    const cond = 0.86 + 0.14 * ((p.cond == null ? 90 : p.cond) / 100);
+    const rot = ((hashStr((club.name || '') + '|' + roundSeed + '|' + i + '|' + p.name) % 11) - 5) * 0.32;
+    return p.ovr * aff * cond + rot;
+  };
+  const xi = slots.map((s, i) => {
+    const avail = squad.filter((p) => !used.has(p.id)).sort((a, b) => scoreOf(b, s.pos, i) - scoreOf(a, s.pos, i));
+    if (!avail.length) return null;
+    used.add(avail[0].id);
+    return avail[0];
+  });
+  return { formation, ids: xi.map((p) => (p ? p.id : null)), ovr: Math.round(xi.reduce((acc, p) => acc + (p ? p.ovr : 50), 0) / 11) };
+}
+function clubStrengthFromSquad(club) {
+  const arr = ((club && club.squad) || []).filter((p) => p && !p.loan).map((p) => p.ovr).sort((a, b) => b - a);
+  if (arr.length < 11) return club && club.strength != null ? club.strength : 75;
+  return Math.round(clamp(arr.slice(0, 11).reduce((a, b) => a + b, 0) / 11, 60, 95));
+}
+function ensureAiTeamSquad(team, idx) {
+  if (!team || idx === 0) return team;
+  if (!Array.isArray(team.squad) || !team.squad.length) {
+    const sq = genClubSquad(team.name, team.strength, { country: S ? (S.country || '') : '', league: S ? (S.leagueName || '') : '', teamIdx: idx, c1: team.c1, c2: team.c2 });
+    team.squad = sq.squad; team.cash = sq.cash;
+    if (!FORMATIONS[team.formation]) team.formation = idx % 2 ? '4-3-3' : '4-4-2';
+    team.lineup = aiPickLineup(team).ids;
+  } else {
+    team.squad.forEach((p) => { if (!p) return; normalizePlayer(p); p.clubIdx = idx; delete p.wClub; });
+  }
+  if (team.cash == null) team.cash = Math.round((clamp(team.strength || 75, 60, 92) * 1.9 + 4) * 1000000);
+  if (!FORMATIONS[team.formation]) team.formation = '4-4-2';
+  return team;
+}
+function ensureAllAiSquads() {
+  if (!S || !Array.isArray(S.teams)) return;
+  for (let i = 1; i < S.teams.length; i++) ensureAiTeamSquad(S.teams[i], i);
+}
+function ensureWorldClub(name, meta) {
+  if (!S || !name) return null;
+  if (!S.world || typeof S.world !== 'object') S.world = {};
+  meta = meta || {};
+  if (S.world[name]) {
+    const ex = S.world[name];
+    if (!Array.isArray(ex.squad)) ex.squad = [];
+    if (meta.league && !ex.league) ex.league = meta.league;
+    if (meta.country && !ex.country) ex.country = meta.country;
+    if (meta.leagueId && !ex.leagueId) ex.leagueId = meta.leagueId;
+    return ex;
+  }
+  const c = catalogClub(name);
+  const cc = clubColors(name);
+  const strength = clamp(meta.strength || (c ? c.strength : worldClubStrength(name, meta.leagueId || '')), 60, 95);
+  const country = meta.country || (c ? c.country : '');
+  const league = meta.league || (c ? c.leagueName : '');
+  const leagueId = meta.leagueId || (c ? c.leagueId : '');
+  const cm = { name, country, league, leagueId, strength };
+  const mkt = new Map((S.market || []).map((p) => [p.id, p]));
+  const owned = new Set([].concat(S.squad || [], S.loanOut || []).map((p) => p.id));
+  const squad = []; const usedNames = new Set(); const seenIds = new Set();
+  const add = (p) => {
+    if (!p || seenIds.has(p.id)) return;
+    let n = p.name, k = 0;
+    while (usedNames.has(n) && k++ < 12) n = p.name + ' ' + ['Júnior', 'Filho', 'Neto', 'II'][k % 4];
+    if (n !== p.name) p.name = n;
+    usedNames.add(p.name); seenIds.add(p.id);
+    attachToClubMeta(p, cm, null);
+    squad.push(p);
+  };
+  const mkFromCatalog = (pl, idx) => {
+    const id = catalogPlayerId(name, pl, idx);
+    if (owned.has(id)) return null;
+    const existing = mkt.get(id);
+    if (existing) return existing;
+    return catalogEntryToPlayer(cm, pl, idx);
+  };
+  if (c && c.players.length) c.players.forEach((pl, idx) => { if (pl && pl.name) add(mkFromCatalog(pl, idx)); });
+  const template = SQUAD_TEMPLATE;
+  while (squad.length < 18) {
+    const pos = template[squad.length % template.length];
+    const seed = hashStr(name + '|squad|' + squad.length + '|' + strength);
+    add(makeSeededPlayer(pos, strength - 2, seed, { age: 18 + (seed % 9), contract: 2 + (seed % 3) }));
+  }
+  const fresh = new Set(squad.filter((p) => !mkt.has(p.id)).map((p) => p.id));
+  squad.forEach((p, idx) => { if (fresh.has(p.id) || p.listed == null) p.listed = (hashStr(name + '|listed|' + p.name + '|' + idx) % 100) < 24; });
+  if (squad.length > 18 && squad.filter((p) => p.listed).length < 2) squad.slice().sort((a, b) => a.ovr - b.ovr).slice(0, 2).forEach((p) => { p.listed = true; });
+  const cash = Math.round((clamp(strength, 60, 92) * 1.9 + 4 + (hashStr(name + '|cash') % 18)) * 1000000 / 100000) * 100000;
+  const club = { name, country, league, leagueId, strength, cash, c1: cc.c1, c2: cc.c2, squad, isWorld: true, formation: ['4-4-2', '4-3-3', '4-2-3-1', '3-5-2'][hashStr(name + '|form') % 4] };
+  S.world[name] = club;
+  club.lineup = aiPickLineup(club).ids;
+  return club;
+}
+function catalogTeamMeta(country, lg, tm) {
+  return { name: tm.name, country, league: lg.name || '', leagueId: lg.id || '', strength: worldClubStrength(tm.name, lg.id) };
+}
+function materializeWorldPlayer(meta, pl, idx) {
+  const id = catalogPlayerId(meta.name, pl, idx);
+  if ((S.squad || []).some((p) => p.id === id) || (S.loanOut || []).some((p) => p.id === id)) return null;
+  const inMkt = (S.market || []).find((p) => p.id === id);
+  if (inMkt) return inMkt;
+  if (S.world && S.world[meta.name] && Array.isArray(S.world[meta.name].squad)) {
+    const inClub = S.world[meta.name].squad.find((p) => p.id === id);
+    if (inClub) return inClub;
+  }
+  const p = catalogEntryToPlayer(meta, pl, idx);
+  attachToClubMeta(p, meta, null);
+  return p;
+}
+function ensureMarketSearch(q) {
+  if (!S) return;
+  const term = String(q || '').trim().toLowerCase();
+  if (term.length < 2) return;
+  if (!Array.isArray(S.market)) S.market = [];
+  const existing = new Set(S.market.map((p) => p.id));
+  const owned = new Set([].concat(S.squad || [], S.loanOut || []).map((p) => p.id));
+  let added = 0;
+  const push = (p) => {
+    if (!p || existing.has(p.id) || owned.has(p.id)) return;
+    p.ask = null; delete p.demand;
+    S.market.push(p); existing.add(p.id); added++;
+  };
+  for (let i = 1; i < (S.teams || []).length && added < 90; i++) {
+    const t = S.teams[i];
+    (t.squad || []).forEach((p) => { if (added < 90 && (p.name || '').toLowerCase().includes(term)) push(p); });
+  }
+  const cat = clubCatalog();
+  if (cat) {
+    for (const country of Object.keys(cat)) {
+      if (added >= 90) break;
+      for (const lg of (cat[country] || [])) {
+        if (added >= 90) break;
+        const teamMatch = (lg.name || '').toLowerCase().includes(term);
+        for (const tm of (lg.teams || [])) {
+          if (added >= 90) break;
+          if (S.teams[0] && tm.name === S.teams[0].name) continue;
+          const meta = catalogTeamMeta(country, lg, tm);
+          const loaded = S.world && S.world[tm.name];
+          if (loaded && Array.isArray(loaded.squad) && loaded.squad.length) {
+            const tMatch = (tm.name || '').toLowerCase().includes(term) || teamMatch;
+            loaded.squad.forEach((p) => {
+              if (added < 90 && (p.name || '').toLowerCase().includes(term)) push(p);
+            });
+            if (tMatch) loaded.squad.slice().sort((a, b) => (b.listed ? 1 : 0) - (a.listed ? 1 : 0) || b.ovr - a.ovr).slice(0, 8).forEach(push);
+            continue;
+          }
+          const tMatch = (tm.name || '').toLowerCase().includes(term) || teamMatch;
+          const ps = Array.isArray(tm.players) ? tm.players : [];
+          ps.forEach((pl, idx) => {
+            if (added >= 90 || !pl || !pl.name) return;
+            if ((pl.name || '').toLowerCase().includes(term)) { const p = materializeWorldPlayer(meta, pl, idx); if (p) push(p); }
+          });
+          if (tMatch) {
+            const idxs = ps.map((pl, idx) => ({ pl, idx, h: hashStr(tm.name + '|' + idx + '|' + (pl.name || '')) })).sort((x, y) => y.h - x.h).slice(0, 8);
+            idxs.forEach(({ pl, idx }) => { if (added < 90 && pl && pl.name) { const p = materializeWorldPlayer(meta, pl, idx); if (p) { p.listed = true; push(p); } } });
+          }
+        }
+      }
+    }
+  }
+}
+function ensureCareerWorld() {
+  if (!S) return;
+  if (!S.world || typeof S.world !== 'object') S.world = {};
+  ensureAllAiSquads();
+  if ((S.marketWorldVersion || 0) < 3) {
+    S.market = (S.market || []).filter((p) => p && (p.clubIdx != null ? p.clubIdx !== 0 : !p.wClub));
+    S.marketWorldVersion = 3;
+    const extra = genWorldMarketPlayers({ country: S.country, leagueId: S.leagueId, season: S.season || 1 });
+    const ids = new Set(S.market.map((p) => p.id));
+    extra.forEach((p) => { if (p && !ids.has(p.id) && !(S.squad || []).some((x) => x.id === p.id)) { ids.add(p.id); S.market.push(p); } });
+  }
+  (S.market || []).forEach((p) => {
+    if (p && p.clubIdx != null && p.clubIdx > 0 && S.teams[p.clubIdx]) {
+      const t = S.teams[p.clubIdx];
+      if (Array.isArray(t.squad) && !t.squad.some((x) => x.id === p.id)) t.squad.push(p);
+    }
+  });
+}
+function removePlayerFromClubSquad(p) {
+  if (!p || !S) return;
+  if (p.clubIdx != null && p.clubIdx > 0 && S.teams && S.teams[p.clubIdx]) {
+    const t = S.teams[p.clubIdx];
+    if (Array.isArray(t.squad)) t.squad = t.squad.filter((x) => x.id !== p.id);
+  }
+  if (p.wClub && p.wClub.name && S.world && S.world[p.wClub.name]) {
+    const w = S.world[p.wClub.name];
+    if (Array.isArray(w.squad)) w.squad = w.squad.filter((x) => x.id !== p.id);
+  }
+}
+function addPlayerToClubSquad(p, club) {
+  if (!p || !club || !S) return;
+  let sq = null;
+  if (club.teamIdx != null && S.teams[club.teamIdx]) sq = S.teams[club.teamIdx].squad;
+  else if (club.name && S.world && S.world[club.name]) sq = S.world[club.name].squad;
+  else if (club.name) {
+    const w = ensureWorldClub(club.name, club);
+    sq = w ? w.squad : null;
+  }
+  if (Array.isArray(sq) && !sq.some((x) => x.id === p.id)) sq.push(p);
+}
+function findClubForPlayer(p) {
+  if (!p) return null;
+  if (p.clubIdx != null && p.clubIdx > 0 && S.teams && S.teams[p.clubIdx]) return { kind: 'ai', idx: p.clubIdx, club: S.teams[p.clubIdx] };
+  if (p.wClub && p.wClub.name) return { kind: 'world', name: p.wClub.name, club: ensureWorldClub(p.wClub.name, { name: p.wClub.name, country: p.wClub.country || '', league: p.wClub.league || '', leagueId: p.wClub.leagueId || '', strength: p.wClub.strength || 75 }) };
+  return null;
+}
+function sellerSaleVerdict(p, club) {
+  if (!p || !club) return { ok: true, premium: 0 };
+  const contract = p.contract || 1;
+  const lastRound = S ? (S.schedule ? S.schedule.length : 22) : 22;
+  const midSeason = S ? (S.round >= 2 && S.round < lastRound - 1 && !S.seasonOver) : false;
+  const strength = club.strength || 75;
+  const keyPlayer = p.ovr >= strength + 1 || (p.pot >= 85 && p.ovr >= strength - 1);
+  if (p.listed) return { ok: true, premium: -0.08, listed: true };
+  if (midSeason && contract >= 3 && keyPlayer) return { ok: false, reason: 'essential', contract, premium: 0 };
+  if (midSeason && contract >= 2 && p.ovr >= strength + 4) return { ok: false, reason: 'essential', contract, premium: 0 };
+  let premium = 0;
+  if (midSeason && contract >= 3) premium = 0.35;
+  else if (midSeason && contract === 2) premium = 0.18;
+  if (contract <= 1) premium -= 0.12;
+  return { ok: true, premium, reason: '' };
+}
+function openClubProfile(kind, key) {
+  if (!S) return;
+  let club = null;
+  if (kind === 'ai') {
+    const idx = +key;
+    if (!S.teams[idx] || idx === 0) return;
+    ensureAiTeamSquad(S.teams[idx], idx);
+    club = S.teams[idx];
+  } else {
+    club = ensureWorldClub(key, { name: key });
+  }
+  if (!club) return;
+  club.lineup = aiPickLineup(club).ids;
+  ui.clubView = { kind, key, q: '' };
+  openModal(clubProfileHTML());
+}
+function clubProfileHTML() {
+  const cv = ui.clubView; if (!cv) return '';
+  const isAi = cv.kind === 'ai';
+  const club = isAi ? S.teams[+cv.key] : (S.world && S.world[cv.key]);
+  if (!club) return '<h3>Clube</h3><div class="m-desc">Clube não encontrado.</div>';
+  const cc = { c1: club.c1 || clubColors(club.name).c1, c2: club.c2 || clubColors(club.name).c2 };
+  const sq = (club.squad || []).slice().sort((a, b) => (POS_ORDER[a.pos] - POS_ORDER[b.pos]) || (b.ovr - a.ovr));
+  const line = aiPickLineup(club);
+  const xiSet = new Set(line.ids.filter(Boolean));
+  const q = (cv.q || '').trim().toLowerCase();
+  const shown = q ? sq.filter((p) => (p.name || '').toLowerCase().includes(q) || (p.pos || '').toLowerCase() === q) : sq;
+  const canDeal = isWindowOpen() && S.squad.length < 80;
+  const busyWhy = !isWindowOpen() ? 'Janela fechada' : S.squad.length >= 80 ? 'Elenco cheio' : '';
+  const rows = shown.map((p) => {
+    const listed = p.listed ? '<span class="tag warn">À venda</span>' : '';
+    const starter = xiSet.has(p.id) ? '<span class="tag">Titular</span>' : '';
+    return `<div class="cp-row">
+      <button type="button" class="ov ${ovClass(p.ovr)}" style="border:none" data-action="player-info" data-id="${p.id}">${p.ovr}</button>
+      <span class="grow"><span class="nm">${esc(p.name)}</span><span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span><span class="tag">Contrato ${p.contract || 1} ano(s)</span>${starter}${listed}</span></span>
+      <span class="val">${money(p.value)}</span>
+      <span class="cp-acts">
+        <button class="btn small ghost" data-action="player-info" data-id="${p.id}">Ficha</button>
+        <button class="btn small primary" data-action="buy" data-id="${p.id}" ${canDeal ? '' : 'disabled'}>${busyWhy || (p.listed ? 'Contratar' : 'Ofertar compra')}</button>
+        <button class="btn small ghost" data-action="loan" data-id="${p.id}" ${canDeal ? '' : 'disabled'}>Empréstimo</button>
+      </span>
+    </div>`;
+  }).join('');
+  return `<div class="cp-head">
+      <span class="crest" style="width:2.6rem;height:2.6rem;font-size:.8rem;${crestStyle(club.name, cc.c1, cc.c2)}">${esc(abbrOf(club.name))}</span>
+      <div class="grow"><h3 style="margin:0">${esc(club.name)}</h3><div class="small muted">${club.country ? flagOf(club.country) + ' ' + esc(club.country) + ' · ' : ''}${esc(club.league || '')}</div></div>
+      <div class="right"><div class="small muted">Força do elenco</div><div class="strong gold">${club.strength}</div></div>
+    </div>
+    <div class="cp-stats">
+      <div class="cp-stat"><span class="k">Caixa do clube</span><span class="v gold">${money(club.cash == null ? 0 : club.cash)}</span></div>
+      <div class="cp-stat"><span class="k">Jogadores</span><span class="v">${sq.length}</span></div>
+      <div class="cp-stat"><span class="k">Formação</span><span class="v">${esc(line.formation)}</span></div>
+      <div class="cp-stat"><span class="k">Força do XI provável</span><span class="v">${line.ovr}</span></div>
+    </div>
+    <div class="small muted" style="margin:.35rem 0">O clube cuida do próprio elenco: contrata, vende, lista jogadores e muda a escalação ao longo da temporada. Jogadores importantes com contrato longo costumam recusar venda no meio da temporada; você pode tentar de novo no fim da temporada ou quando o contrato estiver acabando. Empréstimos valem até o fim da temporada.</div>
+    <div class="row wrap" style="gap:.3rem;margin-bottom:.35rem">
+      <input class="inp" id="cp-q" type="search" placeholder="Buscar jogador do clube..." value="${esc(cv.q || '')}" data-inp="club-q" autocomplete="off">
+      <span class="small muted">${shown.length} de ${sq.length} jogadores</span>
+      <span class="spacer"></span>
+      <button class="btn small ghost" data-action="close-modal">Fechar</button>
+    </div>
+    ${!isWindowOpen() ? `<div class="alert red" style="margin-bottom:.4rem"><span class="ai">🔄</span><span class="grow">A janela está fechada. Você pode ver o elenco, mas compras e empréstimos só abrem nas semanas 1–2 e 9–11.</span></div>` : ''}
+    <div class="sq-grid" style="max-height:52vh;overflow:auto">${rows || '<div class="card small muted">Nenhum jogador encontrado.</div>'}</div>`;
+}
+function wNameOf(p) { return (playerClub(p) || {}).name || 'outro clube'; }
+function refreshWorldClubStrength(club) {
+  if (!club) return;
+  club.strength = clubStrengthFromSquad(club);
+  (club.squad || []).forEach((p) => { if (p.wClub && p.wClub.name === club.name) p.wClub.strength = club.strength; });
+  club.lineup = aiPickLineup(club).ids;
+}
+function aiWeeklyActivity() {
+  if (!S) return;
+  ensureAllAiSquads();
+  const news = [];
+  const windowOpen = isWindowOpen();
+  for (let i = 1; i < S.teams.length; i++) {
+    const t = S.teams[i];
+    const sq = t.squad || [];
+    const xi = new Set((t.lineup || aiPickLineup(t).ids || []).filter(Boolean));
+    sq.forEach((p) => {
+      if (!p) return;
+      if (p.inj > 0) { p.inj = Math.max(0, p.inj - 1); if (p.inj === 0) p.injType = null; }
+      if (p.susp > 0 && !xi.has(p.id)) p.susp = Math.max(0, p.susp - 1);
+      if (xi.has(p.id)) p.cond = clamp((p.cond || 90) - randi(10, 18), 35, 100);
+      else p.cond = clamp((p.cond || 90) + randi(8, 15), 45, 100);
+      p.form = clamp((p.form || 55) + randi(-4, 4), 20, 95);
+    });
+    t.formation = pick(FORM_KEYS);
+    t.lineup = aiPickLineup(t).ids;
+    if (sq.length > 18 && sq.filter((p) => p.listed).length === 0) {
+      const cand = sq.filter((p) => !p.loan && p.age >= 21).sort((a, b) => (a.ovr - b.ovr));
+      if (cand.length) cand[randi(0, Math.min(cand.length - 1, 4))].listed = true;
+    }
+  }
+  if (windowOpen) {
+    const movers = [];
+    for (let i = 1; i < S.teams.length; i++) {
+      const t = S.teams[i];
+      const sq = t.squad || [];
+      if (sq.length < 16) {
+        for (let k = 0; k < 16 - sq.length; k++) {
+          const pos = pick(['GOL', 'ZAG', 'LAT', 'MEI', 'ATA']);
+          const np = makeSeededPlayer(pos, clamp((t.strength || 72) - 4, 50, 85), hashStr(t.name + '|fill|' + S.season + '|' + S.round + '|' + k), { age: randi(18, 23), contract: 3 });
+          attachToClubMeta(np, { name: t.name, country: S.country || '', league: S.leagueName || '', strength: t.strength || 72 }, i);
+          np.listed = false; sq.push(np);
+        }
+        movers.push(`${t.name} completou o elenco com jovens da base`);
+      }
+      const needBuy = sq.length < 24 || (t.cash > 18000000 && Math.random() < 0.6);
+      if (needBuy) {
+        const targets = [];
+        for (let j = 1; j < S.teams.length; j++) {
+          if (j === i) continue;
+          const ot = S.teams[j];
+          (ot.squad || []).forEach((p) => { if (p.listed && !p.loan) targets.push({ p, kind: 'ai', idx: j, club: ot, price: Math.round(p.value * 1.05) }); });
+        }
+        (S.market || []).forEach((p) => {
+          if (p.wClub && p.wClub.name && p.listed && !p.loan) {
+            const w = S.world && S.world[p.wClub.name];
+            if (!w || !Array.isArray(w.squad) || !w.squad.some((x) => x.id === p.id)) return;
+            targets.push({ p, kind: 'world', club: w, price: Math.round(p.value * 1.1) });
+          }
+        });
+        const afford = targets.filter((x) => x.p.ovr >= (t.strength || 72) - 2 && x.p.ovr <= (t.strength || 72) + 5 && x.price <= (t.cash || 0) && x.price <= Math.max(4000000, (t.cash || 0) * 0.45));
+        if (afford.length && Math.random() < 0.7) {
+          const pickT = pick(afford);
+          const p = pickT.p;
+          let fromName = '';
+          if (pickT.kind === 'ai') {
+            const ot = pickT.club;
+            fromName = ot.name;
+            ot.squad = (ot.squad || []).filter((x) => x.id !== p.id);
+            t.cash -= pickT.price; ot.cash = (ot.cash || 0) + pickT.price;
+            ot.strength = clubStrengthFromSquad(ot); ot.lineup = aiPickLineup(ot).ids;
+          } else {
+            const w = pickT.club;
+            fromName = w.name;
+            w.squad = w.squad.filter((x) => x.id !== p.id); w.cash = (w.cash || 0) + pickT.price;
+            t.cash -= pickT.price;
+            refreshWorldClubStrength(w);
+          }
+          p.loan = null; delete p.loan; p.listed = false; delete p.wClub; p.clubIdx = i; p.ask = null; delete p.demand; p.contract = p.contract || randi(2, 4);
+          S.market = (S.market || []).filter((x) => x.id !== p.id);
+          t.squad.push(p); t.strength = clubStrengthFromSquad(t); t.lineup = aiPickLineup(t).ids;
+          movers.push(`${t.name} contratou ${p.name} (${p.pos}, ${p.ovr}) de ${fromName} por ${money(pickT.price)}`);
+        } else if (sq.length < 20 && Math.random() < 0.45) {
+          const pos = pick(['GOL', 'ZAG', 'LAT', 'MEI', 'ATA']);
+          const seed = hashStr(t.name + '|sign|' + S.season + '|' + S.round + '|' + sq.length);
+          const np = makeSeededPlayer(pos, clamp((t.strength || 72) - 3, 50, 84), seed, { age: randi(19, 27), contract: randi(2, 4), spread: 4 });
+          attachToClubMeta(np, { name: t.name, country: S.country || '', league: S.leagueName || '', strength: t.strength || 72 }, i);
+          np.listed = false;
+          const fee = Math.min(t.cash || 0, Math.round(np.value * 0.5 / 10000) * 10000);
+          t.cash = (t.cash || 0) - fee;
+          sq.push(np); t.strength = clubStrengthFromSquad(t); t.lineup = aiPickLineup(t).ids;
+          movers.push(`${t.name} contratou ${np.name} (${np.pos}, ${np.ovr}) por ${money(fee)}`);
+        }
+      }
+    }
+    const wkeys = Object.keys(S.world || {});
+    if (wkeys.length) {
+      const wk = pick(wkeys); const w = S.world[wk];
+      if (w && Array.isArray(w.squad)) {
+        const listed = w.squad.filter((p) => p.listed && !p.loan);
+        if (listed.length < 2) { const c = w.squad.filter((p) => !p.loan).sort((a, b) => a.ovr - b.ovr); if (c.length) { const p = pick(c.slice(0, Math.min(6, c.length))); if (!p.listed) { p.listed = true; if (!S.market.some((x) => x.id === p.id)) S.market.push(p); } } }
+        if (w.squad.length < 16) {
+          const pos = pick(['GOL', 'ZAG', 'LAT', 'MEI', 'ATA']);
+          const np = makeSeededPlayer(pos, clamp((w.strength || 72) - 3, 50, 86), hashStr(wk + '|wfill|' + S.season + '|' + S.round), { age: randi(19, 26), contract: 3 });
+          attachToClubMeta(np, w, null); np.listed = true; w.squad.push(np); S.market.push(np); refreshWorldClubStrength(w);
+        }
+      }
+    }
+    if (movers.length) {
+      const txt = movers.slice(0, 3).map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join('. ') + '.';
+      mail('Mercado', 'Movimentação dos clubes', txt, false, { link: 'league' });
+    }
+  }
+}
+function aiSeasonTransition() {
+  if (!S) return;
+  ensureAllAiSquads();
+  for (let i = 1; i < S.teams.length; i++) {
+    const t = S.teams[i];
+    const next = [];
+    (t.squad || []).forEach((p) => {
+      if (!p) return;
+      p.age = (p.age || 24) + 1;
+      if (p.age >= 36) return;
+      let d = 0;
+      if (p.age <= 23 && p.ovr < p.pot) d = randi(0, 2);
+      else if (p.age >= 31) d = -randi(0, 2);
+      if (d) { const attrs = attrsFor(p); const k = pick(attrs); p[k] = clamp(p[k] + d, 15, 99); refreshPlayer(p); }
+      if (p.contract != null) p.contract = Math.max(0, p.contract - 1);
+      if (p.contract <= 0 && !p.loan) return;
+      p.cond = randi(88, 100); p.inj = 0; p.injType = null; p.susp = 0; p.form = 55; p.morale = randi(68, 86);
+      next.push(p);
+    });
+    t.squad = next;
+    while (t.squad.length < 18) {
+      const pos = SQUAD_TEMPLATE[t.squad.length % SQUAD_TEMPLATE.length];
+      const np = makeSeededPlayer(pos, clamp((t.strength || 72) - 3, 50, 84), hashStr(t.name + '|youth|' + S.season + '|' + t.squad.length), { age: randi(17, 20), contract: 3, spread: 4 });
+      attachToClubMeta(np, { name: t.name, country: S.country || '', league: S.leagueName || '', strength: t.strength || 72 }, i);
+      np.listed = false; t.squad.push(np);
+    }
+    t.squad.forEach((p, idx) => { if (p.loan) return; p.listed = (idx % 4 === 3) || (p.contract != null && p.contract <= 1); if (p.contract == null) p.contract = 2; });
+    t.cash = Math.round(((t.cash || 20000000) + 6000000 + (hashStr(t.name + '|cash|' + S.season) % 6) * 1500000) / 100000) * 100000;
+    t.formation = pick(FORM_KEYS);
+    t.strength = clubStrengthFromSquad(t);
+    t.lineup = aiPickLineup(t).ids;
+  }
+  S.world = {};
+}
 // ===== Escalação =====
 function affinity(p, slotPos) {
   if (p.pos === slotPos) return 1;
@@ -564,6 +1187,7 @@ function markInjury(p, type, weeks, cause) {
   p.injTotal = Math.max(weeks, p.injTotal || 0, p.inj);
   p.injProc = dmProcedures(type, p.inj);
   p.dmState = 'pending';
+  try { sfx.play('injury'); } catch (e) {}
 }
 function completeRecovery(p) {
   p.inj = 0;
@@ -689,7 +1313,25 @@ function ensureLineup() {
 }
 function benchIds() { return S.squad.filter((p) => !S.lineup.includes(p.id)).map((p) => p.id); }
 function findSquadPlayer(id) { return S.squad.find((p) => p.id === id) || null; }
-function findAnyPlayer(id) { return S.squad.find((p) => p.id === id) || (S.market || []).find((p) => p.id === id) || null; }
+function findAnyPlayer(id) {
+  if (!id || !S) return null;
+  const mine = S.squad.find((p) => p.id === id); if (mine) return mine;
+  const mk = (S.market || []).find((p) => p.id === id); if (mk) return mk;
+  for (let i = 1; i < (S.teams || []).length; i++) { const t = S.teams[i]; const p = (t.squad || []).find((x) => x.id === id); if (p) return p; }
+  if (S.world) for (const k of Object.keys(S.world)) { const p = ((S.world[k] && S.world[k].squad) || []).find((x) => x.id === id); if (p) return p; }
+  return null;
+}
+function findMarketPlayer(id) {
+  if (!S) return null;
+  let p = (S.market || []).find((x) => x.id === id);
+  if (!p) {
+    p = findAnyPlayer(id);
+    if (p && !(S.squad || []).some((x) => x.id === id) && !(S.loanOut || []).some((x) => x.id === id)) { if (!Array.isArray(S.market)) S.market = []; S.market.unshift(p); }
+  }
+  return p || null;
+}
+function loanOriginName(p) { if (!p || !p.loan) return 'clube'; if (p.loan.fromName) return p.loan.fromName; const t = S.teams[p.loan.from]; return t ? t.name : 'clube'; }
+function loanClubOf(l) { if (!l) return null; if (l.sellerIdx != null) return S.teams[l.sellerIdx] || null; if (l.worldName) return ensureWorldClub(l.worldName, l.sellerMeta || { name: l.worldName }); return null; }
 function ensureRoles() {
   const slots = FORMATIONS[S.formation];
   if (!S.roles) S.roles = {};
@@ -1056,6 +1698,29 @@ function hydrate(o) {
   if (o.leagueId === undefined) o.leagueId = null;
   if (o.leagueName === undefined) o.leagueName = null;
   if (o.leagueRounds === undefined) o.leagueRounds = 14;
+  if (!o.world || typeof o.world !== 'object') o.world = {};
+  Object.keys(o.world).forEach((k) => { const w = o.world[k]; if (w && Array.isArray(w.squad)) w.squad = w.squad.map(normalizePlayer); });
+  for (let i = 1; i < (o.teams || []).length; i++) {
+    const t = o.teams[i];
+    if (!t) continue;
+    if (!Array.isArray(t.squad) || !t.squad.length) {
+      const sq = genClubSquad(t.name, t.strength, { country: o.country || '', league: o.leagueName || '', teamIdx: i, c1: t.c1, c2: t.c2 });
+      t.squad = sq.squad; t.cash = sq.cash;
+      if (!FORMATIONS[t.formation]) t.formation = i % 2 ? '4-3-3' : '4-4-2';
+      t.lineup = aiPickLineup(t).ids;
+    } else {
+      t.squad = t.squad.map(normalizePlayer);
+      t.squad.forEach((p) => { p.clubIdx = i; delete p.wClub; });
+    }
+    if (t.cash == null) t.cash = Math.round((clamp(t.strength || 75, 60, 92) * 1.9 + 4) * 1000000);
+    if (!FORMATIONS[t.formation]) t.formation = '4-4-2';
+  }
+  if (o.marketWorldVersion === undefined) o.marketWorldVersion = 2;
+  if ((o.marketWorldVersion || 0) < 3) {
+    const prevS = S;
+    try { S = o; ensureCareerWorld(); } catch (e) {}
+    finally { S = prevS; }
+  }
   return o;
 }
 function saveCareer(showMsg) {
@@ -1075,6 +1740,7 @@ function loadSlot(n) {
   const o = readSlot(n);
   if (!o) { toast('Espaço vazio.'); return false; }
   S = hydrate(o); ui.slot = n;
+  ensureCareerWorld();
   ensureLineup(); ensureRoles(); syncPlan();
   go('home');
   toast('Carreira carregada.');
@@ -1365,7 +2031,9 @@ function startCareer() {
   };
   S.tactics = S.plans.principal;
   S.objective = objectiveFor();
-  S.market = genMarket(); S.marketWorldVersion = 2;
+  S.world = {}; S.market = []; S.marketWorldVersion = 3;
+  ensureAllAiSquads();
+  S.market = genMarket();
   ensureLineup(); ensureRoles();
   mail('Diretoria', 'Bem-vindo ao comando!', `${coach}, você é o novo técnico do ${realName}. Objetivo da diretoria: ${objectiveText()}. A janela de transferências está aberta nas duas primeiras semanas.`, false);
   mail('Comissão Técnica', 'Semana de trabalho', 'Monte a escalação, escolha o plano de jogo e organize o treino da semana antes da primeira partida. Confira também a comissão e as instalações em Meu clube.', false);
@@ -1411,10 +2079,20 @@ function seasonTransition() {
   }
   if (loanEnd.length) {
     const parts = loanEnd.map((p) => {
-      const fromIdx = p.loan.from;
-      delete p.loan; p.clubIdx = fromIdx; p.ask = null; delete p.demand; delete p.wClub; delete p.freeAgent; clearArrival(p); p.st = emptyStats();
+      const fromIdx = p.loan.from != null ? p.loan.from : null;
+      const fromWorld = p.loan.fromWorld || null;
+      const club = fromWorld ? ensureWorldClub(fromWorld, { name: fromWorld }) : (S.teams[fromIdx] || null);
+      const nm = club ? club.name : (p.loan.fromName || 'o clube de origem');
+      delete p.loan; p.ask = null; delete p.demand; delete p.freeAgent; clearArrival(p); p.st = emptyStats();
+      if (fromWorld) { p.clubIdx = null; p.wClub = { name: fromWorld, country: (club && club.country) || '', league: (club && club.league) || '', strength: (club && club.strength) || 75 }; }
+      else { p.clubIdx = fromIdx; delete p.wClub; }
+      if (club) {
+        if (Array.isArray(club.squad) && !club.squad.some((x) => x.id === p.id)) club.squad.push(p);
+        if (fromWorld) refreshWorldClubStrength(club);
+        else { club.strength = clubStrengthFromSquad(club); club.lineup = aiPickLineup(club).ids; }
+      }
       S.market.unshift(p);
-      return `${p.name} voltou para ${(S.teams[fromIdx] || {}).name || 'o clube de origem'}`;
+      return `${p.name} voltou para ${nm}`;
     });
     notes.push(`Fim de empréstimo: ${parts.join('; ')}.`);
   }
@@ -1428,6 +2106,9 @@ function seasonTransition() {
       return;
     }
     if ((S.season + 1) > (lo.until || S.season)) {
+      const buyerIdx = p.loanOut && p.loanOut.toIdx != null ? p.loanOut.toIdx : null;
+      const bt = buyerIdx != null ? S.teams[buyerIdx] : null;
+      if (bt && Array.isArray(bt.squad)) { bt.squad = bt.squad.filter((x) => x.id !== p.id); bt.strength = clubStrengthFromSquad(bt); bt.lineup = aiPickLineup(bt).ids; }
       delete p.loanOut; delete p.loan; p.clubIdx = null; p.ask = null; delete p.demand; delete p.listed; delete p.wClub; delete p.freeAgent; clearArrival(p);
       p.morale = clamp(p.morale + 5, 55, 90);
       S.squad.push(p);
@@ -1469,7 +2150,9 @@ function newSeason() {
   S.fixtures = makeLeagueFixtures();
   S.round = 0; S.season++; S.seasonOver = false; S.champ = null; S.resultsByRound = []; S.goals = {}; S.lastResult = null; S.trainedRound = -1; S.trainReport = null;
   S.schedule = buildSchedule(); S.cup = makeCup(); S.offers = []; S.cards = {}; S.scorers = emptyScorers(); S.jobOffers = []; S.promises = []; S.seasonSummary = null; S.unbeaten = 0;
-  S.market = genMarket(); S.staffMarket = genStaffMarket(); S.marketWorldVersion = 2;
+  aiSeasonTransition();
+  S.world = {}; S.market = []; S.marketWorldVersion = 3;
+  S.market = genMarket(); S.staffMarket = genStaffMarket();
   resetSeasonTrack();
   S.preMatchTalk = null; S.streakLosses = 0;
   S.squad.forEach((p) => { p.cond = Math.round(clamp(Math.max(p.cond, 80) + 10, 0, 100)); p.morale = Math.round(clamp(p.morale + 8, 55, 90)); p.inj = 0; p.injType = null; p.susp = 0; p.form = 55; p.dmState = null; p.injCause = null; p.injProc = null; p.injAt = null; p.injRound = null; p.injTotal = 0; p.arrivalPending = false; p.arriveAt = null; p.integrationMode = null; p.integration = 100; p.arrivedAt = null; p.arrivedFrom = null; });
@@ -1860,10 +2543,11 @@ function progressIntegration(p, gained) {
 }
 
 // ===== Mercado e contratos =====
-function computeAsk(p, seller) {
+function computeAsk(p, seller, premium) {
   const club = (seller && typeof seller === 'object') ? seller : ((S.teams[seller] && typeof seller !== 'object') ? S.teams[seller] : null);
   const strength = club && club.strength != null ? club.strength : 75;
-  const f = 1.0 + Math.random() * 0.25 + (club ? (strength - 75) * 0.004 : 0);
+  const prem = premium != null ? premium : (() => { const v = sellerSaleVerdict(p, club || {}); return v.ok ? (v.premium || 0) : 0; })();
+  const f = 1.0 + Math.random() * 0.25 + (club ? (strength - 75) * 0.004 : 0) + prem;
   return Math.max(300000, Math.round(p.value * f / 10000) * 10000);
 }
 function negoSeller(n) {
@@ -1928,12 +2612,24 @@ function rivalInterestFor(p, club) {
 const AUCTION_FACTORS = [0.72, 0.83, 0.93, 1.0];
 function auctionRound10k(v) { return Math.max(10000, Math.round((+v || 0) / 10000) * 10000); }
 function openNego(pid) {
-  const p = (S.market || []).find((x) => x.id === pid); if (!p) return;
+  let p = (S.market || []).find((x) => x.id === pid);
+  if (!p) p = findMarketPlayer(pid);
+  if (!p) { toast('Jogador não encontrado. Abra o clube ou busque pelo nome no mercado.'); return; }
   if (!isWindowOpen()) { toast('Janela de transferências fechada. ' + windowText()); return; }
   if (S.squad.length >= 80) { toast('Elenco cheio (máximo 80 atletas). Veja uma venda ou troca antes.'); return; }
   const club = playerClub(p);
   if (club && club.teamIdx === 0) { toast('Jogador não está mais disponível.'); return; }
+  if (!club) p.freeAgent = true;
   const free = !club;
+  if (!free) {
+    const verdict = sellerSaleVerdict(p, club);
+    if (!verdict.ok) {
+      ui.nego = { pid, stage: 'refused', p: { id: p.id, name: p.name, pos: p.pos, age: p.age, ovr: p.ovr, pot: p.pot }, seller: club, refusal: verdict, years: p.contract || 1, demand: 0, ask: 0 };
+      openModal(negoHTML());
+      return;
+    }
+    p.ask = null;
+  }
   const ask = free ? 0 : (p.ask || (p.ask = computeAsk(p, club)));
   const demand = p.demand || (p.demand = wageDemand(p, 'buy'));
   ui.nego = { pid, stage: free ? 'wage' : 'fee', ask, counter: null, fee: 0, free, sellerIdx: club && club.teamIdx != null ? club.teamIdx : null, seller: club || null, demand, pct: 100, years: 3, bonusPct: 8, refused: 0, swap: null, auction: null };
@@ -1978,10 +2674,18 @@ function auctionBid(amount) {
       a.winRival = { name: win.name, country: win.country || '', league: win.league || '', teamIdx: win.teamIdx != null ? win.teamIdx : null, strength: win.strength || 75 };
       a.winBid = win.bid || a.topRival;
       n.stage = 'auctionLost';
+      const prevRef = findClubForPlayer(p);
+      if (prevRef) { removePlayerFromClubSquad(p); if (prevRef.kind === 'world') refreshWorldClubStrength(prevRef.club); else { prevRef.club.strength = clubStrengthFromSquad(prevRef.club); prevRef.club.lineup = aiPickLineup(prevRef.club).ids; } }
       S.market = S.market.filter((x) => x.id !== p.id);
       setClubInMarket(p, a.winRival);
-      p.contract = randi(2, 5); p.st = emptyStats(); p.morale = 75; refreshPlayer(p);
-      if (a.winRival.teamIdx != null && S.teams[a.winRival.teamIdx]) S.teams[a.winRival.teamIdx].strength = clamp(S.teams[a.winRival.teamIdx].strength + 0.5, 68, 95);
+      p.contract = randi(2, 5); p.st = emptyStats(); p.morale = 75; p.listed = false; refreshPlayer(p);
+      const winRef = findClubForPlayer(p);
+      if (winRef) {
+        addPlayerToClubSquad(p, winRef.kind === 'ai' ? { name: winRef.club.name, teamIdx: winRef.idx } : { name: winRef.club.name, country: winRef.club.country, league: winRef.club.league });
+        winRef.club.cash = Math.max(0, (winRef.club.cash || 0) - (a.winBid || 0));
+        if (winRef.kind === 'ai') { winRef.club.strength = clamp(winRef.club.strength + 0.5, 68, 95); winRef.club.lineup = aiPickLineup(winRef.club).ids; }
+        else refreshWorldClubStrength(winRef.club);
+      }
       mail('Mercado', `Disputa perdida: ${p.name}`, `${a.winRival.name}${a.winRival.league ? ' (' + a.winRival.league + ')' : ''} ofereceu ${money(a.winBid)} e levou ${p.name} (${p.pos}, ${p.ovr})${a.sellerName ? ' do ' + a.sellerName : ''}. O jogador não está mais no mercado.`, false, { link: 'market' });
       saveCareer(false);
     }
@@ -2022,6 +2726,17 @@ function negoSatisfaction(p, n) {
 }
 function negoHTML() {
   const n = ui.nego; if (!n) return '';
+  if (n.stage === 'refused') {
+    const pl = n.p || {}; const club = n.seller || {};
+    const yrs = n.years || 3;
+    const reasonTxt = n.refusal && n.refusal.reason === 'essential'
+      ? `<b>${esc(club.name || 'O clube')}</b> recusou vender <b>${esc(pl.name || 'o jogador')}</b> agora: ele é peça importante do elenco e ainda tem <b>${yrs} ano(s) de contrato</b>. No meio da temporada o clube não abre mão dele nem por um valor alto.<br><br>Você pode pedir um <b>empréstimo</b> ou tentar comprar de novo no <b>fim da temporada</b>, ou quando o contrato estiver no último ano.`
+      : `<b>${esc(club.name || 'O clube')}</b> não quer vender <b>${esc(pl.name || 'o jogador')}</b> agora. Tente novamente mais tarde ou peça um empréstimo.`;
+    return `<h3>Venda recusada</h3>
+      <div class="nego-head"><span class="pill pos-${pl.pos || 'MEI'}">${pl.pos || ''}</span><div class="grow"><b>${esc(pl.name || 'Jogador')}</b><div class="small muted">${pl.age || '-'} anos · geral ${pl.ovr || '-'}/potencial ${pl.pot || '-'} · clube: ${esc(sellerLabel(club))}</div></div></div>
+      <div class="m-desc">${reasonTxt}</div>
+      <div class="m-actions"><button class="btn primary small" data-action="loan" data-id="${pl.id}">Pedir empréstimo</button><button class="btn ghost small" data-action="nego-cancel">Fechar</button></div>`;
+  }
   if (n.stage === 'auctionLost') {
     const a = n.auction || {}; const pl = a.player || {}; const wr = a.winRival || {};
     return `<h3>Disputa encerrada</h3><div class="m-desc"><b>${esc(wr.name || 'Clube rival')}</b>${wr.league ? ' (' + esc(wr.league) + ')' : ''} deu o maior lance na disputa: <b>${money(a.winBid || 0)}</b>, contra ${money(a.userBid || 0)} seus.<br>O rival levou <b>${esc(pl.name || 'o jogador')}</b> (${esc(pl.pos || '')}, geral ${pl.ovr || '-'}). O jogador não está mais no mercado.</div><div class="m-actions"><button class="btn primary small" data-action="nego-cancel">Ver outros jogadores</button></div>`;
@@ -2094,7 +2809,7 @@ function negoOffer(pct) {
   const n = ui.nego; if (!n || n.stage !== 'fee') return;
   const p = findAnyPlayer(n.pid); if (!p) return;
   const offer = Math.round(n.ask * pct / 100 / 10000) * 10000;
-  const floor = Math.round(p.value * 0.92 / 10000) * 10000;
+  const floor = Math.round(p.value * 0.78 / 10000) * 10000;
   if (offer >= floor) {
     n.offer = offer; n.counter = Math.max(offer, Math.round((offer + n.ask) / 2 / 10000) * 10000); n.stage = 'counter';
     openModal(negoHTML());
@@ -2125,7 +2840,7 @@ function negoTry() {
 function negoConfirm() {
   const n = ui.nego; if (!n || n.stage !== 'confirm') return;
   closeModal();
-  const p = (S.market || []).find((x) => x.id === n.pid); if (!p) { toast('Jogador não está mais disponível.'); ui.nego = null; return; }
+  const p = findMarketPlayer(n.pid); if (!p) { toast('Jogador não está mais disponível.'); ui.nego = null; return; }
   const swapP = n.swap ? findSquadPlayer(n.swap.qid) : null;
   if (n.swap && !swapP) { toast('O jogador da troca não está mais no elenco.'); ui.nego = null; return; }
   const bonus = n.bonus != null ? n.bonus : signingBonus();
@@ -2150,22 +2865,28 @@ function negoConfirm() {
   const tw = travelWeeksFor(p, seller);
   const arriveWeek = S.round + tw;
   const fromInfo = (seller && seller.name) ? { name: seller.name, country: seller.country || '', league: seller.league || '' } : null;
+  const sRef = findClubForPlayer(p);
+  if (sRef) {
+    const sclub = sRef.club;
+    removePlayerFromClubSquad(p);
+    if (swapP) addPlayerToClubSquad(swapP, sRef.kind === 'ai' ? { name: sclub.name, teamIdx: sRef.idx } : { name: sclub.name, country: sclub.country || '', league: sclub.league || '' });
+    sclub.cash = (sclub.cash || 0) + n.fee;
+    if (sRef.kind === 'ai') { sclub.strength = clubStrengthFromSquad(sclub); sclub.lineup = aiPickLineup(sclub).ids; }
+    else refreshWorldClubStrength(sclub);
+    swapInClubName = sclub.name;
+  }
   p.wage = n.acceptedWage; p.contract = n.years; p.clubIdx = null; delete p.wClub; delete p.freeAgent; delete p.ask; delete p.demand; delete p.loan;
   p.morale = clamp(n.sat ? 50 + n.sat.score * 0.4 : 72, 55, 92); p.cond = clamp(p.cond, 70, 100); p.form = 55;
   p.arriveAt = arriveWeek; p.arrivalPending = true; p.integration = 10; p.integrationMode = 'travel'; p.arrivedAt = null; p.arrivedFrom = fromInfo; p.arrivalFee = n.fee; p.arrivalBonus = bonus;
   S.market = S.market.filter((x) => x.id !== p.id);
   S.squad.push(p);
-  if (fromClub) {
-    let d = -0.5;
-    if (swapP) d += (swapP.ovr - p.ovr) * 0.3;
-    fromClub.strength = clamp(fromClub.strength + d, 68, 95);
-    swapInClubName = fromClub.name;
-  }
+  if (fromClub) swapInClubName = fromClub.name;
   const dealTxt = swapP ? `Em troca, o ${swapInClubName || (seller && seller.name) || 'clube'} recebeu ${swapFromClubName} (${swapP.pos}, ${swapP.ovr})${n.fee > 0 ? ' e ' + money(n.fee) : ''}. ${swapFromClubName} saiu do seu elenco, o salário dele saiu da folha e ele aparece no mercado do clube.` : '';
   mail('Mercado', swapP ? `Troca concluída: ${p.name} por ${swapFromClubName}` : `Contratação concluída: ${p.name}`, `${p.name} (${p.pos}, ${p.ovr}) assinou por ${n.years} ano(s). Custo: ${n.fee > 0 ? money(n.fee) + (swapP ? ' em dinheiro + ' : ' de taxa + ') : ''}${money(bonus)} de luvas. Salário de ${money(p.wage)}/semana entra na folha a partir de agora.${fromInfo ? ' Veio do ' + sellerLabel(fromInfo) + '.' : ' É agente livre.'}${dealTxt}${fromClub && !swapP ? ' O ' + fromClub.name + ' recebeu o dinheiro e perdeu força no elenco.' : ''} Chegada estimada: ${tw} semana(s) de viagem — semana ${Math.min(arriveWeek + 1, S.schedule.length)} (${weekDate(arriveWeek)}). Ao chegar, o jogador será apresentado em coletiva de imprensa.`, true, { link: 'squad' });
   unlockAch('janela');
   trackDeal();
   ui.nego = null;
+  sfx.play('deal');
   toast(swapP ? `${p.name} chega em troca de ${swapFromClubName}! Viagem: ${tw} semana(s).` : `${p.name} é o novo reforço do ${S.teams[0].name}! Chega em ${tw} semana(s).`);
   ensureLineup(); ensureRoles();
   saveCareer(false); render();
@@ -2215,23 +2936,26 @@ function loanFeeOf(p, club) {
   return Math.max(100000, Math.round(base / 50000) * 50000);
 }
 function openLoan(pid) {
-  const p = (S.market || []).find((x) => x.id === pid); if (!p) return;
+  let p = (S.market || []).find((x) => x.id === pid);
+  if (!p) p = findMarketPlayer(pid);
+  if (!p) { toast('Jogador não encontrado. Abra o clube ou busque pelo nome no mercado.'); return; }
   if (!isWindowOpen()) { toast('Janela de transferências fechada. ' + windowText()); return; }
   if (S.squad.length >= 80) { toast('Elenco cheio (máximo 80 atletas). Veja uma venda, empréstimo ou troca antes.'); return; }
   const pClub = playerClub(p);
   if (!pClub) { toast('Jogador é agente livre: negocie a contratação dele.'); return; }
-  if (pClub.teamIdx == null) { toast('Empréstimos estão disponíveis só para clubes da sua liga. Negocie a contratação do jogador.'); return; }
-  const sellerIdx = pClub.teamIdx;
-  if (sellerIdx === 0) { toast('Jogador não está mais disponível.'); return; }
-  const club = S.teams[sellerIdx];
+  if (pClub.teamIdx === 0) { toast('Jogador não está mais disponível.'); return; }
+  const sellerIdx = pClub.teamIdx != null ? pClub.teamIdx : null;
+  const worldName = pClub.teamIdx == null ? pClub.name : null;
+  const club = sellerIdx != null ? S.teams[sellerIdx] : ensureWorldClub(worldName, { name: pClub.name, country: pClub.country || '', league: pClub.league || '', strength: pClub.strength || 75 });
+  if (!club) { toast('Clube de origem não encontrado.'); return; }
   const ask = loanFeeOf(p, club);
-  ui.loan = { pid, sellerIdx, base: ask, fee: ask, share: loanMinShare(p, club), discounted: false };
+  ui.loan = { pid, sellerIdx, worldName, sellerMeta: pClub, base: ask, fee: ask, share: loanMinShare(p, club), discounted: false };
   openModal(loanHTML());
 }
 function loanHTML() {
   const l = ui.loan; if (!l) return '';
   const p = findAnyPlayer(l.pid); if (!p) return '<h3>Empréstimo</h3><div class="m-desc">Jogador não encontrado.</div>';
-  const club = S.teams[l.sellerIdx] || {};
+  const club = loanClubOf(l) || {};
   const minShare = loanMinShare(p, club);
   const share = clamp(+l.share || 0, 0, 100);
   const mine = Math.round(p.wage * share / 100);
@@ -2241,7 +2965,7 @@ function loanHTML() {
 }
 function loanDiscount() {
   const l = ui.loan; if (!l || l.discounted) return;
-  const p = findAnyPlayer(l.pid); const club = S.teams[l.sellerIdx];
+  const p = findAnyPlayer(l.pid); const club = loanClubOf(l);
   l.discounted = true;
   if (p && club && p.ovr <= club.strength) { l.fee = Math.max(100000, Math.round(l.base * 0.7 / 10000) * 10000); toast(`O ${club.name} aceitou reduzir a taxa em 30%.`); }
   else { l.fee = l.base; toast(`O ${club ? club.name : 'clube'} recusou o desconto: o jogador é importante para o time.`); }
@@ -2249,24 +2973,33 @@ function loanDiscount() {
 }
 function loanConfirm() {
   const l = ui.loan; if (!l) return;
-  const p = (S.market || []).find((x) => x.id === l.pid); if (!p) { toast('Jogador não está mais disponível.'); ui.loan = null; closeModal(); return; }
-  const club = S.teams[l.sellerIdx];
+  const p = findMarketPlayer(l.pid); if (!p) { toast('Jogador não está mais disponível.'); ui.loan = null; closeModal(); return; }
+  const club = loanClubOf(l);
   if (!isWindowOpen()) { toast('Janela de transferências fechada. ' + windowText()); closeModal(); return; }
   if (S.squad.length >= 80) { toast('Elenco cheio (máximo 80 atletas).'); return; }
   if (l.share < loanMinShare(p, club)) { toast(`O ${club.name} só aceita com ${loanMinShare(p, club)}% ou mais do salário.`); return; }
   if (S.cash < l.fee) { toast('Caixa insuficiente. Faltam ' + money(l.fee - S.cash) + '.'); return; }
   closeModal();
   if (l.fee > 0) fin('Empréstimo: ' + p.name + ' (taxa)', -l.fee, 'transferencia');
-  p.loan = { from: l.sellerIdx, until: S.season, wagePct: l.share, fee: l.fee };
+  const originRef = findClubForPlayer(p);
+  const originName = club ? club.name : (l.worldName || 'clube');
+  if (originRef) {
+    removePlayerFromClubSquad(p);
+    originRef.club.cash = (originRef.club.cash || 0) + l.fee;
+    if (originRef.kind === 'ai') { originRef.club.strength = clubStrengthFromSquad(originRef.club); originRef.club.lineup = aiPickLineup(originRef.club).ids; }
+    else refreshWorldClubStrength(originRef.club);
+  }
+  p.loan = { from: l.sellerIdx != null ? l.sellerIdx : null, fromWorld: l.worldName || null, fromName: originName, until: S.season, wagePct: l.share, fee: l.fee };
   p.clubIdx = null; delete p.wClub; delete p.freeAgent; delete p.ask; delete p.demand; delete p.loanOut; clearArrival(p);
   p.st = emptyStats(); p.cond = clamp(p.cond, 70, 100); p.morale = 70; p.form = 55;
   S.market = S.market.filter((x) => x.id !== p.id);
   S.squad.push(p);
-  club.strength = clamp(club.strength - 0.4, 68, 95);
+  if (club && !originRef) club.strength = clamp(club.strength - 0.4, 68, 95);
   mail('Mercado', `Empréstimo fechado: ${p.name}`, `${p.name} (${p.pos}, ${p.ovr}) chega por empréstimo do ${club.name} até o fim da temporada ${S.season}. Taxa: ${money(l.fee)}. Você paga ${l.share}% do salário (${money(wageCost(p))}/semana) e o ${club.name} paga o restante. Ele não pode ser vendido nem renovado e volta ao clube de origem no fim da temporada.`, true, { link: 'squad' });
   unlockAch('janela');
   trackDeal();
   ui.loan = null;
+  sfx.play('deal');
   toast(`${p.name} chega por empréstimo do ${club.name}!`);
   ensureLineup(); ensureRoles();
   saveCareer(false); render();
@@ -2302,6 +3035,8 @@ function loanOutDo(pid) {
   S.loanOut = S.loanOut || [];
   S.loanOut.push(p);
   buyer.strength = clamp(buyer.strength + 0.4, 68, 95);
+  if (Array.isArray(buyer.squad) && !buyer.squad.some((x) => x.id === p.id)) buyer.squad.push(p);
+  buyer.lineup = aiPickLineup(buyer).ids;
   mail('Mercado', `Empréstimo: ${p.name}`, `${p.name} (${p.pos}, ${p.ovr}) foi emprestado ao ${buyer.name} até o fim da temporada ${S.season}. Taxa recebida: ${money(lo.fee)}. O salário de ${money(p.wage)}/semana sai da sua folha e ele volta ao elenco no fim da temporada.`, true, { link: 'market' });
   toast(`${p.name} emprestado ao ${buyer.name}.`);
   ensureLineup(); ensureRoles();
@@ -2311,7 +3046,7 @@ function loanReturn(pid) {
   const p = findSquadPlayer(pid); if (!p || !p.loan) return;
   if (!isWindowOpen()) { toast('Devoluções só podem ser feitas com a janela aberta. ' + windowText()); return; }
   if (S.squad.length - 1 < 14) { toast('Elenco muito curto para devolver o jogador (mínimo de 14 atletas).'); return; }
-  const club = S.teams[p.loan.from] || null;
+  const club = p.loan.fromWorld ? ensureWorldClub(p.loan.fromWorld, { name: p.loan.fromWorld }) : (S.teams[p.loan.from] || null);
   confirmModal('Devolver ao clube de origem', `Devolver <b>${esc(p.name)}</b> ao <b>${esc(club ? club.name : 'clube de origem')}</b> antes do fim do empréstimo?<br>A taxa paga não é devolvida. A sua parte do salário (${money(wageCost(p))}/semana) sai da folha.${S.lineup.includes(p.id) ? '<br>Ele é titular: a escalação será ajustada.' : ''}`, 'Devolver jogador', 'loan-return-do', p.id, true);
 }
 function loanReturnDo(pid) {
@@ -2319,12 +3054,19 @@ function loanReturnDo(pid) {
   const p = findSquadPlayer(pid); if (!p || !p.loan) return;
   if (!isWindowOpen()) { toast('Devoluções só podem ser feitas com a janela aberta. ' + windowText()); return; }
   if (S.squad.length - 1 < 14) { toast('Elenco muito curto para devolver o jogador (mínimo de 14 atletas).'); return; }
-  const fromIdx = p.loan.from;
-  const club = S.teams[fromIdx] || null;
+  const fromIdx = p.loan.from != null ? p.loan.from : null;
+  const fromWorld = p.loan.fromWorld || null;
+  const club = fromWorld ? ensureWorldClub(fromWorld, { name: fromWorld }) : (S.teams[fromIdx] || null);
   removeFromSquad(p);
-  delete p.loan; p.clubIdx = fromIdx; p.ask = null; delete p.demand; delete p.wClub; delete p.freeAgent; clearArrival(p); p.st = emptyStats();
+  delete p.loan; p.ask = null; delete p.demand; delete p.freeAgent; clearArrival(p); p.st = emptyStats();
+  if (fromWorld) { p.clubIdx = null; p.wClub = { name: fromWorld, country: (club && club.country) || '', league: (club && club.league) || '', strength: (club && club.strength) || 75 }; }
+  else { p.clubIdx = fromIdx; delete p.wClub; }
+  if (club) {
+    if (Array.isArray(club.squad) && !club.squad.some((x) => x.id === p.id)) club.squad.push(p);
+    if (fromWorld) refreshWorldClubStrength(club);
+    else { club.strength = clubStrengthFromSquad(club); club.lineup = aiPickLineup(club).ids; }
+  }
   S.market.unshift(p);
-  if (club) club.strength = clamp(club.strength + 0.4, 68, 95);
   mail('Mercado', `Empréstimo encerrado: ${p.name}`, `${p.name} foi devolvido ao ${club ? club.name : 'clube de origem'} antes do fim do empréstimo. A sua parte do salário saiu da sua folha.`, true, { link: 'market' });
   toast(`${p.name} devolvido ao ${club ? club.name : 'clube de origem'}.`);
   ensureLineup(); ensureRoles();
@@ -2471,8 +3213,14 @@ function acceptOffer(id) {
   setClubInMarket(p, { teamIdx: o.buyerIdx });
   p.st = emptyStats();
   p.dmState = null; p.injCause = null; p.injProc = null; p.injAt = null; p.injRound = null; p.injTotal = 0;
+  p.listed = false;
   S.market.unshift(p);
-  buyer.strength = clamp(buyer.strength + 0.5, 68, 95);
+  ensureAiTeamSquad(buyer, o.buyerIdx);
+  if (Array.isArray(buyer.squad) && !buyer.squad.some((x) => x.id === p.id)) buyer.squad.push(p);
+  buyer.cash = Math.max(0, (buyer.cash || 0) - o.amount);
+  buyer.strength = clubStrengthFromSquad(buyer);
+  buyer.lineup = aiPickLineup(buyer).ids;
+  sfx.play('money');
   mail('Mercado', `Venda aceita: ${p.name}`, `${p.name} foi vendido ao ${buyer.name} por ${money(o.amount)}. O dinheiro entrou no caixa e o salário de ${money(p.wage)}/semana saiu da folha.`, true, { link: 'market' });
   ensureLineup(); ensureRoles();
   toast(`${p.name} vendido ao ${buyer.name} por ${money(o.amount)}.`);
@@ -2662,6 +3410,8 @@ function renderTop() {
   const b = $('#tb-badge');
   b.textContent = unread > 9 ? '9+' : String(unread);
   b.classList.toggle('show', unread > 0);
+  const sb = document.getElementById('tb-sound');
+  if (sb) { sb.textContent = sfx.enabled ? '🔊' : '🔇'; sb.setAttribute('aria-label', sfx.enabled ? 'Som ligado' : 'Som desligado'); }
 }
 function renderNav() {
   const u = S.teams[0];
@@ -2975,7 +3725,7 @@ function tableHTML(limit) {
     list = me && !top.includes(me) ? [...top, me] : top;
   }
   const sg = (r) => { const d = r.gf - r.ga; return (d > 0 ? '+' : '') + d; };
-  return `<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Time</th><th>P</th><th>V</th><th>E</th><th>D</th><th>GF</th><th>GC</th><th>SG</th><th>Pts</th></tr></thead><tbody>${list.map((s) => `<tr class="${s.team.isUser ? 'me' : ''}"><td>${s.pos}</td><td><span class="tn"><span class="crest" style="width:1.25rem;height:1.25rem;font-size:.44rem;${crestStyle(s.team.name,s.team.c1,s.team.c2)}">${esc(s.team.abbr)}</span><span>${esc(s.team.name)}</span></span></td><td>${s.row.p}</td><td>${s.row.w}</td><td>${s.row.d}</td><td>${s.row.l}</td><td>${s.row.gf}</td><td>${s.row.ga}</td><td>${sg(s.row)}</td><td><b>${pts(s.row)}</b></td></tr>`).join('')}</tbody></table></div>
+  return `<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Time</th><th>P</th><th>V</th><th>E</th><th>D</th><th>GF</th><th>GC</th><th>SG</th><th>Pts</th></tr></thead><tbody>${list.map((s) => `<tr class="${s.team.isUser ? 'me' : ''}"><td>${s.pos}</td><td><span class="tn">${s.team.isUser ? `<span class="crest" style="width:1.25rem;height:1.25rem;font-size:.44rem;${crestStyle(s.team.name,s.team.c1,s.team.c2)}">${esc(s.team.abbr)}</span><span>${esc(s.team.name)}</span>` : `<button type="button" class="crest crest-link" style="width:1.25rem;height:1.25rem;font-size:.44rem;${crestStyle(s.team.name,s.team.c1,s.team.c2)}" data-action="club-open" data-kind="ai" data-id="${s.idx}" title="Ver clube">${esc(s.team.abbr)}</button><button type="button" class="nm nm-link" data-action="club-open" data-kind="ai" data-id="${s.idx}" title="Ver clube">${esc(s.team.name)}</button>`}</span></td><td>${s.row.p}</td><td>${s.row.w}</td><td>${s.row.d}</td><td>${s.row.l}</td><td>${s.row.gf}</td><td>${s.row.ga}</td><td>${sg(s.row)}</td><td><b>${pts(s.row)}</b></td></tr>`).join('')}</tbody></table></div>
     <div class="small muted" style="margin-top:.3rem">Critérios de desempate: pontos, vitórias, saldo de gols, gols marcados, ordem alfabética.</div>`;
 }
 function statusTags(p) {
@@ -3075,7 +3825,7 @@ function openPlayerInfo(id) {
   const status = (p.inj || 0) > 0 ? `<span class="tag red">${p.dmState === 'pending' ? '🩹 ' + esc(p.injType || 'Lesionado') + ' · aguardando decisão' : '🏥 ' + esc(p.injType || 'Lesionado') + ' · ' + p.inj + ' semana(s) no DM'}</span>` : p.dmState === 'ready' ? '<span class="tag warn">✅ Em forma · aguardando retorno ao time</span>' : (p.susp || 0) > 0 ? `<span class="tag red">🟥 Suspenso · ${p.susp} jogo(s)</span>` : arrSt ? (arrSt.key === 'travel' ? `<span class="tag warn">✈️ Em viagem · chega em ${arrSt.weeks} semana(s)</span>` : arrSt.key === 'arrived' ? '<span class="tag warn">🏟️ Chegou ao clube · coletiva pendente</span>' : `<span class="tag">🏋️ Treino de entrosamento · ${arrSt.pct}%</span>`) : '<span class="tag">Disponível</span>';
   const acts = mine
     ? (p.loan
-      ? `<button class="btn small ghost" data-action="compare-start" data-id="${p.id}">⚖ Comparar</button><button class="btn small ghost" data-action="loan-return" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>↩ Devolver ao ${esc((S.teams[p.loan.from] || {}).name || 'clube')}</button>`
+      ? `<button class="btn small ghost" data-action="compare-start" data-id="${p.id}">⚖ Comparar</button><button class="btn small ghost" data-action="loan-return" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>↩ Devolver ao ${esc(loanOriginName(p))}</button>`
       : `${(p.dmState === 'pending' && (p.inj || 0) > 0) ? `<button class="btn small primary" data-action="dm-send" data-id="${p.id}">🏥 Departamento Médico</button>` : p.dmState === 'ready' ? `<button class="btn small primary" data-action="dm-return" data-id="${p.id}">✅ Entregar novamente ao time</button>` : ''}${p.arrivalPending && S.round >= (p.arriveAt || 0) ? `<button class="btn small primary" data-action="arrival-open" data-id="${p.id}">🏟️ Coletiva de imprensa</button>` : ''}<button class="btn small ghost" data-action="compare-start" data-id="${p.id}">⚖ Comparar</button><button class="btn small ghost" data-action="renew-open" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>📄 Renovar</button><button class="btn small ghost" data-action="loan-out-open" data-id="${p.id}" ${isWindowOpen() && S.squad.length > 15 ? '' : 'disabled'}>📤 Emprestar</button><button class="btn small danger" data-action="sell-confirm" data-id="${p.id}" ${isWindowOpen() && S.squad.length > 14 ? '' : 'disabled'}>Vender</button>`)
     : `<button class="btn small ghost" data-action="buy" data-id="${p.id}">${isFreeAgent(p) ? 'Negociar contrato' : 'Negociar contratação'}</button>${pClub && pClub.teamIdx != null ? `<button class="btn small ghost" data-action="loan" data-id="${p.id}" ${isWindowOpen() && S.squad.length < 80 ? '' : 'disabled'}>Empréstimo</button>` : ''}`;
   openModal(`<div class="row"><span class="pos ${p.pos}">${p.pos}</span><div class="grow"><div class="strong" style="font-size:1rem">${esc(p.name)}</div><div class="small muted">${p.age} anos · pé ${p.foot === 'E' ? 'esquerdo' : 'direito'}${p.pos2 ? ` · também ${p.pos2}` : ''} · Geral <b class="gold">${p.ovr}</b> · Potencial <b>${p.pot}</b></div></div></div>
@@ -3085,7 +3835,7 @@ function openPlayerInfo(id) {
       <div class="kv"><span class="k">Salário</span><span class="v">${p.loan ? `${money(wageCost(p))}/sem (você paga ${p.loan.wagePct}% de ${money(p.wage)})` : `${money(p.wage)}/sem`}</span></div>
       <div class="kv"><span class="k">Contrato</span><span class="v">${p.loan ? `Empréstimo até o fim da temporada ${p.loan.until}` : `${p.contract} temporada(s)`}</span></div>
       <div class="kv"><span class="k">Valor de mercado</span><span class="v">${money(p.value)}</span></div>
-      <div class="kv"><span class="k">Clube</span><span class="v">${p.loan ? `Empréstimo do ${esc((S.teams[p.loan.from] || {}).name || 'clube')}` : (mine ? S.teams[0].name : pClub ? esc(sellerLabel(pClub)) : 'Agente livre')}</span></div>
+      <div class="kv"><span class="k">Clube</span><span class="v">${p.loan ? `Empréstimo do ${esc(loanOriginName(p))}` : (mine ? S.teams[0].name : pClub ? esc(sellerLabel(pClub)) : 'Agente livre')}</span></div>
       <div class="small muted" style="margin-top:.15rem">Temporada ${S.season}: ${st.apps} jogos · ${st.mins} min · ${st.goals} gols · ${st.assists} assist. · ${st.yc}🟨 ${st.rc}🟥 · nota média ${avg}</div>
       <div class="small muted">Carreira: ${tot.apps} jogos · ${tot.goals} gols · ${tot.assists} assist. · ${tot.yc}🟨 ${tot.rc}🟥</div>
       <div class="row wrap" style="gap:.3rem;margin-top:.2rem">${mine ? `<span class="tag">Amarelos no campeonato: ${c.y || 0}/3</span>` : ''}</div>
@@ -3301,11 +4051,11 @@ function fixtureRowHTML(fx, res) {
   const me = fx.home === 0 || fx.away === 0;
   const r = res ? res.find((x) => x.homeId === fx.home && x.awayId === fx.away) : null;
   return `<div class="lrow ${me ? 'me' : ''}">
-    <span class="crest" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(h.name,h.c1,h.c2)}">${esc(h.abbr)}</span>
-    <span class="grow"><span class="nm" style="text-align:right">${esc(h.name)}</span></span>
+    ${fx.home === 0 ? `<span class="crest" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(h.name,h.c1,h.c2)}">${esc(h.abbr)}</span>` : `<button type="button" class="crest crest-link" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(h.name,h.c1,h.c2)}" data-action="club-open" data-kind="ai" data-id="${fx.home}" title="Ver clube">${esc(h.abbr)}</button>`}
+    <span class="grow">${fx.home === 0 ? `<span class="nm" style="text-align:right">${esc(h.name)}</span>` : `<button type="button" class="nm nm-link" style="text-align:right;width:100%" data-action="club-open" data-kind="ai" data-id="${fx.home}" title="Ver clube">${esc(h.name)}</button>`}</span>
     <span class="pill-score">${r ? `${r.hg} × ${r.ag}` : 'vs'}</span>
-    <span class="grow"><span class="nm">${esc(a.name)}</span></span>
-    <span class="crest" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(a.name,a.c1,a.c2)}">${esc(a.abbr)}</span>
+    <span class="grow">${fx.away === 0 ? `<span class="nm">${esc(a.name)}</span>` : `<button type="button" class="nm nm-link" data-action="club-open" data-kind="ai" data-id="${fx.away}" title="Ver clube">${esc(a.name)}</button>`}</span>
+    ${fx.away === 0 ? `<span class="crest" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(a.name,a.c1,a.c2)}">${esc(a.abbr)}</span>` : `<button type="button" class="crest crest-link" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(a.name,a.c1,a.c2)}" data-action="club-open" data-kind="ai" data-id="${fx.away}" title="Ver clube">${esc(a.abbr)}</button>`}
   </div>`;
 }
 function cupRowHTML(fx, res) {
@@ -3315,11 +4065,11 @@ function cupRowHTML(fx, res) {
   const r = Array.isArray(res) ? res.find((x) => x.homeId === fx.home && x.awayId === fx.away) : null;
   const score = r ? `${r.hg}${r.pen ? ` (${r.pen[0]})` : ''} × ${r.pen ? `(${r.pen[1]}) ` : ''}${r.ag}` : 'vs';
   return `<div class="lrow ${me ? 'me' : ''}">
-    <span class="crest" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(h.name,h.c1,h.c2)}">${esc(h.abbr)}</span>
-    <span class="grow"><span class="nm" style="text-align:right">${esc(h.name)}</span></span>
+    ${fx.home === 0 ? `<span class="crest" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(h.name,h.c1,h.c2)}">${esc(h.abbr)}</span>` : `<button type="button" class="crest crest-link" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(h.name,h.c1,h.c2)}" data-action="club-open" data-kind="ai" data-id="${fx.home}" title="Ver clube">${esc(h.abbr)}</button>`}
+    <span class="grow">${fx.home === 0 ? `<span class="nm" style="text-align:right">${esc(h.name)}</span>` : `<button type="button" class="nm nm-link" style="text-align:right;width:100%" data-action="club-open" data-kind="ai" data-id="${fx.home}" title="Ver clube">${esc(h.name)}</button>`}</span>
     <span class="pill-score">${score}</span>
-    <span class="grow"><span class="nm">${esc(a.name)}</span></span>
-    <span class="crest" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(a.name,a.c1,a.c2)}">${esc(a.abbr)}</span>
+    <span class="grow">${fx.away === 0 ? `<span class="nm">${esc(a.name)}</span>` : `<button type="button" class="nm nm-link" data-action="club-open" data-kind="ai" data-id="${fx.away}" title="Ver clube">${esc(a.name)}</button>`}</span>
+    ${fx.away === 0 ? `<span class="crest" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(a.name,a.c1,a.c2)}">${esc(a.abbr)}</span>` : `<button type="button" class="crest crest-link" style="width:1.35rem;height:1.35rem;font-size:.44rem;${crestStyle(a.name,a.c1,a.c2)}" data-action="club-open" data-kind="ai" data-id="${fx.away}" title="Ver clube">${esc(a.abbr)}</button>`}
   </div>`;
 }
 function cupStatusShort() {
@@ -3486,18 +4236,20 @@ function renderMarket() {
   let body = '';
   if (ui.marketTab === 'buy') {
     const positions = ['TODOS', 'GOL', 'ZAG', 'LAT', 'MEI', 'ATA'];
+    ensureMarketSearch(ui.marketQ);
     const list = S.market.filter(marketPass).sort(marketSortFn);
     const ages = [['todas', 'Qualquer idade'], ['u21', 'Até 21'], ['21-25', '21 a 25'], ['26-29', '26 a 29'], ['30', '30 ou mais']];
     const sorts = [['ovr', 'Geral'], ['pot', 'Potencial'], ['age', 'Idade'], ['value', 'Valor'], ['wage', 'Salário'], ['contract', 'Contrato'], ['club', 'Clube']];
     const countries = Array.from(new Set(S.market.map((p) => { const c = playerClub(p); return c && c.country ? c.country : null; }).filter(Boolean))).sort((a, b) => a.localeCompare(b));
     const cf = ui.marketCountry || 'todos';
     body = `<div class="sq-tools">
-        <input class="inp" id="mk-q" type="search" placeholder="Buscar jogador..." value="${esc(ui.marketQ || '')}" data-inp="market-q" autocomplete="off">
+        <input class="inp" id="mk-q" type="search" placeholder="Buscar jogador no mundo inteiro pelo nome..." value="${esc(ui.marketQ || '')}" data-inp="market-q" autocomplete="off">
         <select class="sel" data-inp="market-age">${ages.map(([k, l]) => `<option value="${k}" ${ui.marketAge === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select class="sel" data-inp="market-country"><option value="todos" ${cf === 'todos' ? 'selected' : ''}>Todos os países</option><option value="livre" ${cf === 'livre' ? 'selected' : ''}>Agentes livres</option>${countries.map((c) => `<option value="${esc(c)}" ${cf === c ? 'selected' : ''}>${flagOf(c)} ${esc(c)}</option>`).join('')}</select>
         <select class="sel" data-inp="market-sort">${sorts.map(([k, l]) => `<option value="${k}" ${ui.marketSort === k ? 'selected' : ''}>Ordenar: ${l}</option>`).join('')}</select>
       </div>
       <div class="chips" style="margin-bottom:.45rem">${positions.map((p) => `<button class="chip ${ui.marketPos === p ? 'on' : ''}" data-action="market-pos" data-v="${p}">${p === 'TODOS' ? 'Todas' : p}</button>`).join('')}</div>
+      <div class="small muted" style="margin-bottom:.4rem">A busca procura em todos os clubes do jogo, inclusive elencos que ainda não estão listados. Você também pode clicar no escudo de qualquer time no Campeonato ou na Copa para ver o elenco, o caixa do clube e pedir compra ou empréstimo.</div>
       <div class="sq-grid">${list.length ? list.map((p) => {
         const club = playerClub(p);
         const ask = p.ask || null;
@@ -3512,7 +4264,7 @@ function renderMarket() {
   } else if (ui.marketTab === 'loan') {
     const ins = S.squad.filter((p) => p.loan);
     const outs = S.loanOut || [];
-    const cardIn = (p) => { const c = S.teams[p.loan.from]; return `<div class="pcard mk-card" style="cursor:default;flex-wrap:wrap"><button type="button" class="ov ${ovClass(p.ovr)}" style="border:none" data-action="player-info" data-id="${p.id}">${p.ovr}</button><div class="grow"><span class="nm">${esc(p.name)}</span><span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span>${S.lineup.includes(p.id) ? '<span class="tag">Titular</span>' : ''}<span class="tag warn">🤝 Empréstimo</span></span><span class="cond">${money(wageCost(p))}/sem (${p.loan.wagePct}% do salário cheio de ${money(p.wage)}) · do ${esc(c ? c.name : 'clube')} · taxa ${money(p.loan.fee || 0)}</span></div><div class="right"><div class="val">empréstimo</div><div class="small muted">${p.loan.until > S.season ? 'volta ao fim da temp. ' + p.loan.until : 'volta no fim desta temporada'}</div></div><button class="btn small ghost" data-action="loan-return" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>Devolver</button></div>`; };
+    const cardIn = (p) => { const c = { name: loanOriginName(p) }; return `<div class="pcard mk-card" style="cursor:default;flex-wrap:wrap"><button type="button" class="ov ${ovClass(p.ovr)}" style="border:none" data-action="player-info" data-id="${p.id}">${p.ovr}</button><div class="grow"><span class="nm">${esc(p.name)}</span><span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span>${S.lineup.includes(p.id) ? '<span class="tag">Titular</span>' : ''}<span class="tag warn">🤝 Empréstimo</span></span><span class="cond">${money(wageCost(p))}/sem (${p.loan.wagePct}% do salário cheio de ${money(p.wage)}) · do ${esc(c ? c.name : 'clube')} · taxa ${money(p.loan.fee || 0)}</span></div><div class="right"><div class="val">empréstimo</div><div class="small muted">${p.loan.until > S.season ? 'volta ao fim da temp. ' + p.loan.until : 'volta no fim desta temporada'}</div></div><button class="btn small ghost" data-action="loan-return" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>Devolver</button></div>`; };
     const cardOut = (p) => { const c = S.teams[p.loanOut.toIdx]; return `<div class="pcard mk-card" style="cursor:default;flex-wrap:wrap"><span class="ov ${ovClass(p.ovr)}">${p.ovr}</span><div class="grow"><span class="nm">${esc(p.name)}</span><span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span><span class="tag warn">📤 Emprestado</span></span><span class="cond">no ${esc(c ? c.name : 'clube')} · taxa recebida ${money(p.loanOut.fee || 0)} · salário de ${money(p.wage)}/sem fora da sua folha · contrato ${p.contract} temp.</span></div><div class="right"><div class="val">${money(p.value)}</div><div class="small muted">volta no fim da temporada</div></div></div>`; };
     body = `<div class="card"><h3>Como funcionam os empréstimos</h3><div class="small muted" style="line-height:1.45">Para receber alguém emprestado, abra a aba Contratar e toque em Empréstimo (ou na ficha do jogador). O clube de origem cobra uma taxa e exige uma parte mínima do salário; o empréstimo dura até o fim da temporada. Para ceder um jogador seu, use a aba Vender e renovar e toque em Emprestar: você recebe uma taxa, o salário sai da folha e ele volta no fim da temporada. Jogador emprestado a você não pode ser vendido nem renovado, e você pode devolvê-lo com a janela aberta.</div></div>
       <div class="section-title">Emprestados ao seu clube (${ins.length})</div>
@@ -3527,7 +4279,7 @@ function renderMarket() {
       <div class="mk-acts">${p.loan ? `<button class="btn small ghost" data-action="loan-return" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>Devolver</button>` : `<button class="btn small ghost" data-action="renew-open" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>Renovar</button><button class="btn small ghost" data-action="loan-out-open" data-id="${p.id}" ${isWindowOpen() && S.squad.length > 15 ? '' : 'disabled'}>Emprestar</button><button class="btn small" data-action="sell-confirm" data-id="${p.id}" ${S.squad.length > 14 && isWindowOpen() ? '' : 'disabled'}>Vender</button>`}</div>
     </div>`).join('')}</div>`;
   }
-  return `${head('Mercado', `Mercado mundial · ${S.market.length} jogadores · caixa: <b class="gold">${money(S.cash)}</b> · elenco: ${S.squad.length}/80 · folha: ${money(wageBill())}/sem`)}
+  return `${head('Mercado', `Mercado mundial · ${S.market.length} jogadores listados · busque qualquer jogador do mundo · caixa: <b class="gold">${money(S.cash)}</b> · elenco: ${S.squad.length}/80 · folha: ${money(wageBill())}/sem`)}
     ${win}${tabs}${body}`;
 }
 function renderOffers() {
@@ -4098,6 +4850,7 @@ function startMatch() {
   }
   const oppIdx = fx.home === 0 ? fx.away : fx.home;
   const userIsHome = fx.home === 0;
+  sfx.play('whistle');
   const ids = S.lineup.slice();
   const bench = S.squad.filter((p) => !ids.includes(p.id) && !isAbsent(p)).map((p) => p.id);
   const opp = S.teams[oppIdx];
@@ -4306,6 +5059,7 @@ function doSubIn(id) {
 }
 // ===== Partida: cartões, lesões e ações do motor =====
 function userCard(m, direct) {
+  sfx.play('card');
   const slots = FORMATIONS[S.formation];
   const cands = [];
   m.onField.forEach((id, i) => {
@@ -4344,6 +5098,7 @@ function userCard(m, direct) {
   } else addEvent(m.minute, `🟨 Cartão amarelo para ${p.name}.`, 'card');
 }
 function oppCard(m, direct) {
+  sfx.play('card');
   const names = m.oppNames || [];
   if (!names.length) return;
   const pool = [8, 9, 10, 5, 6, 7, 1, 2, 3, 4].filter((i) => names[i] && !(m.oppOut || []).includes(i));
@@ -4487,6 +5242,7 @@ function pickOppShooter(m) {
   return names[pick(arr)];
 }
 function matchGoal(m, side, scorer, pid, assist) {
+  sfx.play(side === 'user' ? 'goal' : 'goalOpp');
   if (side === 'user') m.userScore++; else m.oppScore++;
   m.justScored = true;
   const team = side === 'user' ? S.teams[0] : S.teams[m.oppIdx];
@@ -4744,6 +5500,7 @@ function tick() {
 function showHalftime() {
   const m = M;
   if (!m || m.ended) return;
+  sfx.play('whistle');
   m.halfShown = true;
   const u = S.teams[0], opp = S.teams[m.oppIdx];
   const poss = Math.round(m.poss);
@@ -4780,6 +5537,7 @@ function finishMatch() {
   clearTimeout(m.timer);
   clearTimeout(showFlash._t);
   applyAfterMatch(m);
+  try { sfx.play(m.userScore > m.oppScore ? 'win' : m.userScore < m.oppScore ? 'lose' : 'draw'); } catch (e) {}
   M = null;
   ui.screen = 'result';
   ui.sameScreen = false;
@@ -4983,6 +5741,7 @@ function applyAfterMatch(m) {
   if (net > 0) { S.track.posWeeks = (S.track.posWeeks || 0) + 1; if (S.track.posWeeks > S.track.bestPosWeeks) S.track.bestPosWeeks = S.track.posWeeks; } else S.track.posWeeks = 0;
   // ===== avanço do tempo =====
   S.round = playedWeek + 1;
+  aiWeeklyActivity();
   if (userLost) S.streakLosses = (S.streakLosses || 0) + 1; else S.streakLosses = 0;
   const rec = { p: 0, w: 0, d: 0, l: 0 };
   const agg = (r) => { if (r.userWon) r.w++; else if (r.userLost) r.l++; else r.d++; };
@@ -5300,7 +6059,9 @@ const handlers = {
   'squad-filter': (el) => { ui.squadFilter = el.dataset.v; render(); },
   'squad-quick': (el) => { ui.squadQuick = el.dataset.v; ui.screen = 'squad'; render(); },
   'player-info': (el) => openPlayerInfo(el.dataset.id),
-  'close-modal': () => closeModal(),
+  'close-modal': () => { ui.clubView = null; closeModal(); },
+  'club-open': (el) => openClubProfile(el.dataset.kind, el.dataset.id),
+  'sound-toggle': () => { sfx.toggle(); renderTop(); },
   'compare-start': (el) => { ui.compare = el.dataset.id; comparePickList(el.dataset.id); },
   'compare-pick': (el) => { if (ui.compare) openCompare(ui.compare, el.dataset.id); },
   'formation': (el) => changeFormation(el.dataset.v),
@@ -5462,7 +6223,7 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const fn = handlers[el.dataset.action];
-  if (fn) fn(el, e);
+  if (fn) { if (el.dataset.action !== 'sound-toggle') sfx.play('click'); fn(el, e); }
 });
 document.addEventListener('input', (e) => {
   const el = e.target.closest('[data-inp]');
@@ -5470,6 +6231,7 @@ document.addEventListener('input', (e) => {
   const k = el.dataset.inp;
   if (k === 'squad-q') { ui.squadQ = el.value; ui.focusId = 'sq-q'; render(); }
   else if (k === 'market-q') { ui.marketQ = el.value; ui.focusId = 'mk-q'; render(); }
+  else if (k === 'club-q') { if (ui.clubView) { ui.clubView.q = el.value; openModal(clubProfileHTML()); const inp = document.getElementById('cp-q'); if (inp) { inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {} } } }
 });
 document.addEventListener('change', (e) => {
   const el = e.target.closest('[data-inp]');
@@ -5502,5 +6264,6 @@ window.__jogo = {
   sendToDM, returnToSquad, dmSell, openDMDecision, openNextDMDecision, dmProcedures, dmStateOf, markInjury, completeRecovery,
   genMarket, genWorldMarketPlayers, playerClub, isFreeAgent, isDisputed, rivalInterestFor, auctionBid, negoSatisfaction, negoSeller,
   openArrivalModal, openNextArrival, arrivalAnswer, arrivalPlan, arrivalStatus, progressIntegration, travelWeeksFor, isAbsent, setClubInMarket, clearArrival, renderMarket,
+  openClubProfile, clubProfileHTML, ensureWorldClub, ensureCareerWorld, ensureMarketSearch, sellerSaleVerdict, aiWeeklyActivity, aiSeasonTransition, sfx, findAnyPlayer,
 };
 })();

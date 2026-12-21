@@ -1,0 +1,24 @@
+name: Restore app.js from previous commit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore app.js
+        run: |
+          git checkout d7a1ffd438dc16ae2e5e5f2e4d8923a029164f88 -- tecnico-futebol/app.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tecnico-futebol/app.js
+          git commit -m "Restore app.js from previous commit"
+          git push

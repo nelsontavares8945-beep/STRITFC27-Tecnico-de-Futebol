@@ -1,0 +1,37 @@
+name: Apply medical department patch
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/dm-patch.b64.0'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Decode and apply patch
+        run: |
+          set -euo pipefail
+          cat .github/dm-patch.b64.0 .github/dm-patch.b64.1 .github/dm-patch.b64.2 | base64 -d | gunzip > /tmp/dm.patch
+          git apply --whitespace=nowarn /tmp/dm.patch
+          node --check tecnico-futebol/app.js
+          rm -f .github/dm-patch.b64.0 .github/dm-patch.b64.1 .github/dm-patch.b64.2 .github/workflows/apply-medical-patch.yml
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Departamento Médico: decisão ao se lesionar (DM ou vender), recuperação por semanas e retorno ao time"
+            git push
+          fi

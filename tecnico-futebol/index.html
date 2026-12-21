@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050810">
+<title>STRITFC27 — Técnico de Futebol</title>
+<link rel="stylesheet" href="styles.css?v=14">
+</head>
+<body>
+
+<div id="rotate"><div><div class="rot-ico">📱</div><h2>Vire o telefone</h2><p>O jogo foi feito para a tela na horizontal.</p></div></div>
+
+<div id="landing" class="landing"></div>
+
+<div id="shell" hidden>
+  <header class="topbar">
+    <button class="icon-btn" type="button" data-action="menu" aria-label="Abrir menu">☰</button>
+    <span class="brand-mini">STRITFC27</span>
+    <span class="tb-club" id="tb-club"></span>
+    <span class="spacer"></span>
+    <span class="tb-cash" id="tb-cash"></span>
+    <button class="icon-btn tb-mail" type="button" data-action="go" data-screen="inbox" aria-label="Mensagens">✉<span class="dot-badge" id="tb-badge"></span></button>
+  </header>
+  <aside class="drawer" id="drawer" aria-label="Menu do jogo"></aside>
+  <div class="scrim" id="scrim" data-action="close-drawer"></div>
+  <main class="view" id="view"></main>
+</div>
+
+<div class="modal" id="modal" hidden><div class="modal-card" id="modal-card"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="catalog.js"></script>
+<script src="catalog-sfc.js"></script>
+<script src="real-rosters.js"></script>
+<script src="crest-data.js"></script>
+<script src="crest-data-extra.js"></script>
+<script src="app.js?v=14"></script>
+</body>
+</html>

@@ -252,6 +252,7 @@ const ui = {
   staffRole: 'assistant',
   ledgerAll: false,
   calOpen: {},
+  navGroup: null,
 };
 
 // ===== Toast e modal =====
@@ -5528,12 +5529,22 @@ const NAV = [
   ['dressing', '🏟️', 'Vestiário'], ['rivals', '⚔️', 'Rivalidades'], ['offers', '📨', 'Propostas'], ['staff', '🧑‍🏫', 'Comissão e obras'],   ['club', '🏟️', 'Meu clube'], ['career', '📜', 'Carreira'], ['skills', '🧠', 'Atributos'], ['inbox', '✉️', 'Mensagens'], ['save', '💾', 'Salvar carreira'],
   ['contracts', '📝', 'Contratos'], ['finance', '💰', 'Finanças'],
 ];
+const NAV_GROUPS = [
+  { key:'main', label:'Principal', items:[['home','🏠','Central'], ['missions','📋','Missões'], ['inbox','✉️','Mensagens']] },
+  { key:'squad', label:'Elenco', items:[['squad','👥','Elenco'], ['lineup','👕','Escalação'], ['medical','🏥','DM'], ['contracts','📝','Contratos']] },
+  { key:'tactics', label:'Tática', items:[['tactics','🎯','Tática e treino'], ['skills','🧠','Atributos'], ['stats','📊','Estatísticas']] },
+  { key:'comps', label:'Competições', items:[['calendar','📅','Calendário'], ['league','🏆','Campeonato'], ['cup','🏅','Copa'], ['continental','🌎','Continental']] },
+  { key:'market', label:'Mercado', items:[['market','🔄','Mercado'], ['youth','🌱','Base'], ['scout','🔭','Olheiros'], ['offers','📨','Propostas']] },
+  { key:'club', label:'Clube', items:[['club','🏟️','Meu clube'], ['finance','💰','Finanças'], ['staff','🧑‍🏫','Comissão'], ['fans','🎟️','Torcida'], ['sponsors','🤝','Patrocínios'], ['dressing','🏟️','Vestiário'], ['rivals','⚔️','Rivalidades']] },
+  { key:'career', label:'Carreira', items:[['career','📜','Carreira'], ['save','💾','Salvar']] },
+];
 function go(screen) {
   ui.screen = screen;
   ui.sameScreen = false;
   ui.selSlot = null;
   ui.comparePid = null;
   closeDrawer();
+  ui.navGroup = null;
   render();
 }
 function openDrawer() { $('#drawer').classList.add('open'); $('#scrim').classList.add('show'); }
@@ -5612,12 +5623,27 @@ function renderTop() {
   if (sb) { sb.textContent = sfx.enabled ? '🔊' : '🔇'; sb.setAttribute('aria-label', sfx.enabled ? 'Som ligado' : 'Som desligado'); }
 }
 function renderNav() {
-  const u = S.teams[0];
   const unread = S.inbox.filter((m) => !m.read).length;
-  $('#drawer').innerHTML = `
-    <div class="drawer-head"><span class="crest big" style="${crestStyle(u.name,u.c1,u.c2)}">${esc(u.abbr)}</span><div><div class="drawer-title">${esc(u.name)}</div><div class="drawer-sub">Técnico: ${esc(S.coach)} · ${esc(objectiveText())}</div></div></div>
-    ${NAV.map(([k, ic, lb]) => { const cnt = k === 'inbox' ? unread : k === 'offers' ? S.offers.length : k === 'missions' ? (claimableMissionsCount() + (dailyCanClaim() ? 1 : 0)) : 0; return `<button type="button" class="dn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${ic}</span>${lb}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('')}
-    <div class="drawer-foot">STRITFC27 · Temporada ${S.season} · Semana ${Math.min(S.round + 1, S.schedule.length)} de ${S.schedule.length}<br>Dificuldade: ${esc(DIFFS[S.difficulty].label)} · Reputação ${S.rep}</div>`;
+  const cntFor = (k) => (k === 'inbox' ? unread : k === 'offers' ? S.offers.length : k === 'missions' ? (claimableMissionsCount() + (dailyCanClaim() ? 1 : 0)) : 0);
+  const tn = document.getElementById('topnav');
+  if (tn) {
+    tn.innerHTML = NAV_GROUPS.map((g) => {
+      const active = g.items.some(([k]) => ui.screen === k);
+      return `<button type="button" class="tn-group ${active ? 'on' : ''} ${ui.navGroup === g.key ? 'open' : ''}" data-action="nav-group" data-group="${g.key}">${esc(g.label)} ▾</button>`;
+    }).join('');
+  }
+  const dd = document.getElementById('nav-dropdown');
+  if (dd) {
+    if (!ui.navGroup) { dd.hidden = true; dd.innerHTML = ''; }
+    else {
+      const g = NAV_GROUPS.find((x) => x.key === ui.navGroup);
+      dd.hidden = false;
+      dd.innerHTML = g.items.map(([k, ic, lb]) => {
+        const cnt = cntFor(k);
+        return `<button type="button" class="tn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${ic}</span>${esc(lb)}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
+      }).join('');
+    }
+  }
 }
 function slotLabel(sl) {
   return `${sl.club} · ${sl.coach} · Temporada ${sl.season} · Semana ${Math.min(sl.round + 1, sl.schedLen)} de ${sl.schedLen}${sl.seasonOver ? ' · encerrada' : ''}`;
@@ -5873,7 +5899,7 @@ function renderHome() {
         <div class="row">
           <span class="crest xl" style="${crestStyle(u.name,u.c1,u.c2)}">${esc(u.abbr)}</span>
           <div style="flex:1;min-width:0"><div class="strong" style="font-size:1.05rem">${esc(u.name)}</div><div class="small muted">${pos}º lugar · ${pts(S.table[0])} pontos · meta: ${esc(OBJECTIVES[S.objective].text.toLowerCase())}</div></div>
-          <button class="btn small ghost" data-action="menu">☰ Menu</button>
+
         </div>
         <div class="tiles home-tiles" style="margin-top:.55rem">
           <div class="tile"><div class="k">Caixa</div><div class="v ${S.cash < 0 ? 'red' : 'gold'}">${money(S.cash)}</div><div class="s">folha ${money(wageBill())}/sem</div></div>
@@ -5886,24 +5912,6 @@ function renderHome() {
       ${hero}
     </div>
     <div class="card" style="margin-top:.55rem;border-color:rgba(90,170,255,.25)"><div class="row"><span class="grow"><b>💡 Dica</b><div class="small muted">${esc(DAILY_TIPS[Math.floor(Math.random() * DAILY_TIPS.length)])}</div></span></div></div>
-    <div class="section-title">Acesso rápido</div>
-    <div class="quick-grid">
-      <button class="quick" data-action="go" data-screen="squad"><span class="qi">👥</span>Elenco<span class="qs">${S.squad.length} jogadores</span></button>
-      <button class="quick" data-action="go" data-screen="lineup"><span class="qi">👕</span>Escalação<span class="qs">${esc(S.formation)} · ${fmt1(rating)}</span></button>
-      <button class="quick" data-action="go" data-screen="tactics"><span class="qi">🎯</span>Tática e treino<span class="qs">${esc(STYLES[curPlan().style].label)}</span></button>
-      <button class="quick" data-action="go" data-screen="market"><span class="qi">🔄</span>Mercado<span class="qs">${isWindowOpen() ? 'janela aberta' : 'janela fechada'}</span></button>
-      <button class="quick" data-action="go" data-screen="offers"><span class="qi">📨</span>Propostas<span class="qs">${S.offers.length ? S.offers.length + ' aguardando resposta' : 'nenhuma agora'}</span></button>
-      <button class="quick" data-action="go" data-screen="staff"><span class="qi">🧑‍🏫</span>Comissão e obras<span class="qs">${STAFF_KEYS.length} cargos · 4 instalações</span></button>
-      <button class="quick" data-action="go" data-screen="calendar"><span class="qi">📅</span>Calendário<span class="qs">${S.schedule.length} semanas</span></button>
-      <button class="quick" data-action="go" data-screen="league"><span class="qi">🏆</span>Campeonato<span class="qs">tabela e artilharia</span></button>
-      <button class="quick" data-action="go" data-screen="cup"><span class="qi">🏅</span>Copa<span class="qs">${cupStatusShort()}</span></button>
-      <button class="quick" data-action="go" data-screen="youth"><span class="qi">🌱</span>Categorias de base<span class="qs">${(S.youth || []).length} jovem(ns) · peneira</span></button>
-      <button class="quick" data-action="go" data-screen="scout"><span class="qi">🔭</span>Olheiros<span class="qs">${(S.scoutMissions || []).length ? 'missão em andamento' : 'enviar olheiro'}</span></button>
-      <button class="quick" data-action="go" data-screen="fans"><span class="qi">🎟️</span>Torcida e sócios<span class="qs">${(S.fans && S.fans.members ? Number(S.fans.members).toLocaleString('pt-BR') : 0)} sócios · torcida ${Math.round(S.fanHappiness == null ? 60 : S.fanHappiness)}%</span></button>
-      <button class="quick" data-action="go" data-screen="sponsors"><span class="qi">🤝</span>Patrocínios<span class="qs">${money(sponsorWeeklyTotal())}/sem</span></button>
-      <button class="quick" data-action="go" data-screen="missions"><span class="qi">📋</span>Central de missões<span class="qs">${claimableMissionsCount()} pronta(s) · bônus diário</span></button>
-      <button class="quick" data-action="go" data-screen="career"><span class="qi">📜</span>Carreira<span class="qs">rep ${S.rep} · ${S.coachRecord.seasons} temp.</span></button>
-    </div>
     <div class="grid cols-2" style="margin-top:.55rem">
       <div class="card">
         <h3>Classificação</h3>
@@ -8676,6 +8684,7 @@ function trainPeriod(v) { if (!PERIODS[v]) return; S.train.period = v; saveCaree
 const handlers = {
   'menu': () => openDrawer(),
   'close-drawer': () => closeDrawer(),
+  'nav-group': (el) => { const g = el.dataset.group; ui.navGroup = (ui.navGroup === g) ? null : g; renderNav(); },
   'go': (el) => { if (ui.screen === 'match' && M && !M.ended) { closeDrawer(); toast('Termine a partida antes de sair.'); return; } ui.leagueRound = null; go(el.dataset.screen); },
   'alerts-toggle': () => { ui.alertsAll = !ui.alertsAll; render(); },
   'claim-daily': () => claimDaily(),
@@ -8943,10 +8952,13 @@ handlers['nego-pct'] = (el) => { if (ui.nego) { ui.nego.pct = +el.dataset.id; op
 handlers['nego-years'] = (el) => { if (ui.nego) { ui.nego.years = +el.dataset.id; openModal(negoHTML()); } };
 handlers['player-raise-do'] = () => { if (ui.raisePid) { doRaiseAccept(ui.raisePid); ui.raisePid = null; closeModal(); } };
 document.addEventListener('click', (e) => {
+  const inside = !!(e.target.closest('#topnav') || e.target.closest('#nav-dropdown'));
   const el = e.target.closest('[data-action]');
-  if (!el || el.disabled) return;
-  const fn = handlers[el.dataset.action];
-  if (fn) { if (el.dataset.action !== 'sound-toggle') sfx.play('click'); fn(el, e); }
+  if (el && !el.disabled) {
+    const fn = handlers[el.dataset.action];
+    if (fn) { if (el.dataset.action !== 'sound-toggle') sfx.play('click'); fn(el, e); }
+  }
+  if (!inside && ui.navGroup) { ui.navGroup = null; renderNav(); }
 });
 document.addEventListener('input', (e) => {
   const el = e.target.closest('[data-inp]');
@@ -8968,7 +8980,7 @@ document.addEventListener('change', (e) => {
   else if (k === 'dev-focus') { const pp = findSquadPlayer(el.dataset.pid); if (pp) { pp.devFocus = el.value || null; saveCareer(false); toast(pp.devFocus ? `Foco de ${shortName(pp.name)}: ${ATTR_LABEL[pp.devFocus]}.` : `Foco de desenvolvimento de ${shortName(pp.name)} removido.`); render(); } }
 });
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); if (ui.navGroup) { ui.navGroup = null; renderNav(); } } });
 
 // ===== Início =====
 render();

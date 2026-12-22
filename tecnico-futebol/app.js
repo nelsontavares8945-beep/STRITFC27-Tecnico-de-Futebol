@@ -2085,6 +2085,20 @@ function hydrate(o) {
   if (o.oppStudy === undefined) o.oppStudy = null;
   if (typeof o.classicWins !== 'number') o.classicWins = 0;
   if (typeof o.oppStudies !== 'number') o.oppStudies = 0;
+  // v32: contratos, academia e finanças
+  if (!o.contracts || typeof o.contracts !== 'object') o.contracts = { renewals: 0, releases: 0, lastRenewRound: -1 };
+  if (typeof o.contracts.renewals !== 'number') o.contracts.renewals = 0;
+  if (typeof o.contracts.releases !== 'number') o.contracts.releases = 0;
+  if (typeof o.contracts.lastRenewRound !== 'number') o.contracts.lastRenewRound = -1;
+  if (!o.academy || typeof o.academy !== 'object') o.academy = { level: 1, trained: 0, promoted: 0, lastPromoRound: -1 };
+  if (typeof o.academy.level !== 'number') o.academy.level = 1;
+  if (typeof o.academy.trained !== 'number') o.academy.trained = 0;
+  if (typeof o.academy.promoted !== 'number') o.academy.promoted = 0;
+  if (typeof o.academy.lastPromoRound !== 'number') o.academy.lastPromoRound = -1;
+  if (!o.finance || typeof o.finance !== 'object') o.finance = { ledger: [] };
+  if (!Array.isArray(o.finance.ledger)) o.finance.ledger = [];
+  if (typeof o.finance.debt !== 'number') o.finance.debt = 0;
+  if (typeof o.finance.creditRating !== 'number') o.finance.creditRating = 60;
   return o;
 }
 function saveCareer(showMsg) {
@@ -2478,9 +2492,10 @@ function startCareer() {
     plans: defaultPlans(), plan: 'principal', tactics: null, roles: {}, captain: null, takers: { pen: null, fk: null, corner: null }, fit: 55,
     train: { focus: 'fisico', focuses: ['fisico'], intensity: 'media', period: 'manutencao', indiv: [] }, trainedRound: -1, trainReport: null,
     staff, staffMarket: genStaffMarket(), fac: { training: 1, medical: 1, youth: 1, analysis: 1, goleiros: 1 }, works: null,
-    finance: { ledger: [] }, rep: 34, unbeaten: 0,
+    finance: { ledger: [], debt: 0, creditRating: 60 }, rep: 34, unbeaten: 0,
     fanHappiness: 60, ticketPrice: 100, sponsorDeal: null, bankLoan: 0, favorites: [], gamePlans: {}, theme: 'dark', tutorialDone: false, merchRevenue: 0,
     dressing: { cohesion: 60, leaders: [], conflicts: [], talks: 0, lastTalkRound: -1, classicWins: 0 }, rivalries: {}, oppStudy: null, classicWins: 0, oppStudies: 0,
+    contracts: { renewals: 0, releases: 0, lastRenewRound: -1 }, academy: { level: 1, trained: 0, promoted: 0, lastPromoRound: -1 },
     weeklyChallenge: null, challenges: [], division: 1, prevCupChamp: null, superCupPending: false, continental: null, lastUndo: null,
     coachRecord: { seasons: 0, matches: 0, w: 0, d: 0, l: 0, leagueTitles: 0, cupTitles: 0, clubs: [{ name: realName, from: 1, to: null }] },
     history: [], ach: [], jobOffers: [], sacked: false, promises: [], retired: [], seasonSummary: null,
@@ -2541,6 +2556,7 @@ function seasonTransition() {
   if (leaving.length) {
     notes.push(`Saíram em fim de contrato: ${leaving.map((p) => `${p.name} (${p.pos}, ${p.ovr})`).join(', ')}.`);
     leaving.forEach((p) => { setClubInMarket(p, { teamIdx: 1 }); S.market.unshift(p); });
+    ensureContracts(); S.contracts.releases = (S.contracts.releases || 0) + leaving.length;
   }
   if (loanEnd.length) {
     const parts = loanEnd.map((p) => {
@@ -3849,7 +3865,8 @@ function renewOffer() {
   if (wage < need) { r.refused = 1; r.need = need; openModal(renewHTML()); return; }
   closeModal();
   p.wage = wage; p.contract = r.years; p.morale = clamp(p.morale + 10, 10, 100);
-  mail('Diretoria', `Contrato renovado: ${p.name}`, `${p.name} renovou por ${r.years} ano(s) com salário de ${money(wage)}/semana. A folha semanal passou a ser ${money(wageBill())}.`, true, { link: 'squad' });
+  ensureContracts(); S.contracts.renewals = (S.contracts.renewals || 0) + 1; S.contracts.lastRenewRound = S.round;
+  mail('Diretoria', `Contrato renovado: ${p.name}`, `${p.name} renovou por ${r.years} ano(s) com salário de ${money(wage)}/semana. A folha semanal passou a ser ${money(wageBill())}.`, true, { link: 'contracts' });
   ui.renew = null;
   toast(`${p.name} renovou até o fim da temporada +${r.years}.`);
   saveCareer(false); render();
@@ -5049,6 +5066,26 @@ function ensureDressing() {
   if (typeof d.classicWins !== 'number') d.classicWins = 0;
   return d;
 }
+function ensureContracts() {
+  if (!S) return null;
+  if (!S.contracts || typeof S.contracts !== 'object') S.contracts = { renewals: 0, releases: 0, lastRenewRound: -1 };
+  const c = S.contracts;
+  if (typeof c.renewals !== 'number') c.renewals = 0;
+  if (typeof c.releases !== 'number') c.releases = 0;
+  if (typeof c.lastRenewRound !== 'number') c.lastRenewRound = -1;
+  return c;
+}
+function ensureFinanceState() {
+  if (!S) return null;
+  if (!S.finance || typeof S.finance !== 'object') S.finance = { ledger: [], debt: 0, creditRating: 60 };
+  const f = S.finance;
+  if (!Array.isArray(f.ledger)) f.ledger = [];
+  if (typeof f.debt !== 'number') f.debt = 0;
+  if (typeof f.creditRating !== 'number') f.creditRating = 60;
+  f.creditRating = clamp(f.creditRating, 0, 100);
+  if (typeof S.bankLoan !== 'number') S.bankLoan = 0;
+  return f;
+}
 function dressingFactor() {
   ensureDressing();
   const d = S.dressing;
@@ -5257,6 +5294,7 @@ const NAV = [
   ['home', '🏠', 'Central'], ['missions', '📋', 'Missões'], ['squad', '👥', 'Elenco'], ['lineup', '👕', 'Escalação'], ['medical', '🏥', 'Departamento Médico'], ['tactics', '🎯', 'Tática e treino'], ['stats', '📊', 'Estatísticas'],
   ['calendar', '📅', 'Calendário'], ['league', '🏆', 'Campeonato'], ['cup', '🏅', 'Copa'], ['continental', '🌎', 'Continental'], ['market', '🔄', 'Mercado'], ['youth', '🌱', 'Categorias de base'], ['scout', '🔭', 'Olheiros'], ['fans', '🎟️', 'Torcida e sócios'], ['sponsors', '🤝', 'Patrocínios'],
   ['dressing', '🏟️', 'Vestiário'], ['rivals', '⚔️', 'Rivalidades'], ['offers', '📨', 'Propostas'], ['staff', '🧑‍🏫', 'Comissão e obras'],   ['club', '🏟️', 'Meu clube'], ['career', '📜', 'Carreira'], ['skills', '🧠', 'Atributos'], ['inbox', '✉️', 'Mensagens'], ['save', '💾', 'Salvar carreira'],
+  ['contracts', '📝', 'Contratos'], ['finance', '💰', 'Finanças'],
 ];
 function go(screen) {
   ui.screen = screen;
@@ -5278,7 +5316,7 @@ function render() {
     return;
   }
   try { ensureMissions(); } catch (e) {}
-  try { ensureYouth(); ensureScout(); ensureFansState(); ensureSponsorsState(); ensureDressing(); ensureRivalries(); ensureOppStudy(); } catch (e) {}
+  try { ensureYouth(); ensureScout(); ensureFansState(); ensureSponsorsState(); ensureDressing(); ensureRivalries(); ensureOppStudy(); ensureContracts(); ensureFinanceState(); } catch (e) {}
   landing.style.display = 'none';
   shell.hidden = false;
   shell.classList.toggle('in-match', ui.screen === 'match');
@@ -5315,6 +5353,8 @@ function render() {
     case 'stats': html = renderStats(); break;
     case 'inbox': html = renderInbox(); break;
     case 'save': html = renderSave(); break;
+    case 'contracts': html = renderContracts(); break;
+    case 'finance': html = renderFinance(); break;
     case 'prematch': html = renderPrematch(); break;
     case 'result': html = renderResult(); break;
     case 'summary': html = renderSummary(); break;
@@ -8705,6 +8745,62 @@ setInterval(() => { try { if (S && !ui.landingForm) saveCareer(false); } catch (
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); if (S) { saveCareer(true); } else toast('Nenhuma carreira ativa.'); }
 });
+function renderContracts() {
+  ensureContracts();
+  const list = (S.squad || []).slice().sort((a, b) => (a.contract || 0) - (b.contract || 0));
+  const expiring = list.filter((p) => (p.contract || 0) <= 1);
+  const tiles = `
+    <div class="tiles" style="margin-bottom:.5rem">
+      <div class="tile"><div class="k">Elenco</div><div class="v">${list.length}</div><div class="s">jogadores com contrato</div></div>
+      <div class="tile"><div class="k">Terminando</div><div class="v red">${expiring.length}</div><div class="s">contrato em 1 temporada ou menos</div></div>
+      <div class="tile"><div class="k">Renovações</div><div class="v">${S.contracts.renewals || 0}</div><div class="s">na carreira</div></div>
+      <div class="tile"><div class="k">Folha semanal</div><div class="v">${money(wageBill())}</div><div class="s">salários + comissão</div></div>
+    </div>`;
+  const cards = list.map((p) => `
+    <div class="card">
+      <div class="row"><span class="pos ${p.pos}">${p.pos}</span><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.age} anos · geral ${p.ovr} · contrato: ${p.contract || 0} temporada(s) · salário ${money(p.wage)}/sem · valor ${money(p.value)}</div></div></div>
+      <div class="row wrap" style="margin-top:.35rem;gap:.3rem">
+        <button class="btn small ${isWindowOpen() ? 'primary' : ''}" data-action="renew-open" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>Renovar contrato</button>
+        <button class="btn small ghost" data-action="player-info" data-id="${p.id}">Ficha</button>
+      </div>
+      ${!isWindowOpen() ? '<div class="small" style="color:#ffb35c;margin-top:.25rem">Renovações só com a janela de transferências aberta.</div>' : ''}
+    </div>`).join('');
+  return `${head('Contratos', `Contratos e renovações · ${expiring.length} terminando · janela ${isWindowOpen() ? 'aberta' : 'fechada'}`, `<button class="btn small ghost" data-action="go" data-screen="squad">Elenco →</button>`)}
+    ${tiles}
+    <div class="card" style="margin-bottom:.5rem"><div class="small muted" style="line-height:1.45">Contratos terminam no fim da temporada. Jogadores que chegam a zero saem de graça e vão para o mercado. Renove antes da janela fechar para não perder atletas importantes. A renovação exige acordo salarial e pode durar de 2 a 5 anos.</div></div>
+    <div class="grid cols-2">${cards || '<div class="card small muted">Elenco vazio.</div>'}</div>`;
+}
+function renderFinance() {
+  ensureFinanceState();
+  const f = S.finance;
+  const ledger = (f.ledger || []).slice(-18).reverse();
+  const wage = wageBill();
+  const net = (S.cash || 0) - (S.bankLoan || 0) - (f.debt || 0);
+  const tiles = `
+    <div class="tiles" style="margin-bottom:.5rem">
+      <div class="tile"><div class="k">Caixa</div><div class="v">${money(S.cash)}</div><div class="s">disponível</div></div>
+      <div class="tile"><div class="k">Folha semanal</div><div class="v">${money(wage)}</div><div class="s">salários + comissão</div></div>
+      <div class="tile"><div class="k">Empréstimo</div><div class="v">${money(S.bankLoan || 0)}</div><div class="s">dívida bancária</div></div>
+      <div class="tile"><div class="k">Patrimônio líquido</div><div class="v">${money(net)}</div><div class="s">caixa menos dívidas</div></div>
+    </div>`;
+  const rows = ledger.map((e) => `<tr><td class="small">${esc(e.desc || e.type || 'Movimentação')}</td><td class="small ${ (e.amount || 0) >= 0 ? 'pos' : 'neg' }">${money(e.amount || 0)}</td></tr>`).join('');
+  return `${head('Finanças', `Caixa ${money(S.cash)} · crédito ${f.creditRating || 60}/100 · dívida ${money((S.bankLoan || 0) + (f.debt || 0))}`, `<button class="btn small ghost" data-action="go" data-screen="club">Meu clube →</button>`)}
+    ${tiles}
+    <div class="card" style="margin-bottom:.5rem">
+      <h3>Empréstimo bancário</h3>
+      <div class="small muted" style="line-height:1.45;margin-bottom:.35rem">Pegue empréstimo para acelerar obras ou contratações. Pague quando tiver caixa. Juros não são cobrados nesta versão, mas a dívida afeta o patrimônio líquido.</div>
+      <div class="row wrap" style="gap:.3rem">
+        <button class="btn small" data-action="bank-borrow" data-id="5000000">Pegar R$ 5 milhões</button>
+        <button class="btn small" data-action="bank-borrow" data-id="10000000">Pegar R$ 10 milhões</button>
+        <button class="btn small gold" data-action="bank-repay">Pagar tudo o que puder</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Últimas movimentações</h3>
+      ${ledger.length ? `<table class="tbl"><tbody>${rows}</tbody></table>` : '<div class="small muted">Nenhuma movimentação registrada ainda.</div>'}
+    </div>`;
+}
+
 window.__jogo = {
   get S() { return S; }, get M() { return M; }, ui,
   startCareer, continueCareer, newSeason, startMatch, tick, finishMatch, applyTraining, buyPlayer: openNego, sellPlayer, render, go,

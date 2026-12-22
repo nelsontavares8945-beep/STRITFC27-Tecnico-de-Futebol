@@ -1347,6 +1347,7 @@ function dmProcedures(type, weeks) {
   return list;
 }
 function markInjury(p, type, weeks, cause) {
+  try { const med = ensureMedicalState(); if (med) med.injuryHistory = (med.injuryHistory || 0) + 1; } catch (e) {}
   p.inj = Math.max(p.inj || 0, weeks);
   p.injType = type;
   p.injCause = cause || 'Atividades do clube';
@@ -2961,6 +2962,7 @@ function applyTraining() { snapshotUndo('Treino aplicado');
   try { noteWeekTraining(evolved.length); } catch (e) {}
   let youthRes = null, scoutRes = [];
   try { youthRes = developYouth(); } catch (e) {}
+  try { updateAcademyWeekly(youthRes && youthRes.count ? youthRes.count : 0); } catch (e) {}
   try { scoutRes = advanceScoutMissions(); } catch (e) {}
   S.trainReport = { week: S.round + 1, focus: fKeys[0], focuses: fKeys.slice(), focusLabel: fLabel, intensity: tr.intensity, period: tr.period, evolved: evolved.slice(0, 8), evolvedInfo: evolved.slice(0, 8).map((n) => ({ name: n, attrs: (evolvedAttr[n] || []).filter((v, i, arr) => arr.indexOf(v) === i) })), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ, synergy: staffSynergyBonus(), goal: goalRes };
   if (S.trainReport) {
@@ -5180,6 +5182,57 @@ function dressingResolveConflict(idx) {
   toast('🤝 Conflito resolvido.');
   saveCareer(false); render();
 }
+function updateAcademyWeekly(youthGainCount) {
+  if (!S) return;
+  const a = ensureAcademyState();
+  if (!a) return;
+  const lv = facLevel('youth');
+  const scoutQ = staffQ('scout');
+  const funding = lv * 20000 + Math.round(scoutQ * 500);
+  a.budget = (a.budget || 0) + funding;
+  a.trained = (a.trained || 0) + (youthGainCount || 0);
+  a.gems = (S.youth || []).filter((p) => p && ((p.gem) || ((p.pot || 0) - (p.ovr || 0)) >= 24)).length;
+  if (a.trained >= a.level * 10 && a.level < 5) {
+    a.level = Math.min(5, a.level + 1);
+    mail('Categorias de base', 'Base evoluiu', `O trabalho da base elevou o nível da academia para ${a.level}. Novos talentos chegam com mais qualidade.`, true, { link: 'youth' });
+  }
+  if (a.gems > 0 && (S.round || 0) % 4 === 0) mail('Categorias de base', 'Joias na base', `A base tem ${a.gems} joia(s) em desenvolvimento. Considere promover quem já tem idade e nível.`, true, { link: 'youth' });
+}
+function updateMedicalWeekly() {
+  if (!S) return;
+  const m = ensureMedicalState();
+  if (!m) return;
+  const medLv = S.fac.medical || 0;
+  const medQ = staffQ('medical');
+  const trainingInt = (S.train && S.train.intensity) ? S.train.intensity : 'media';
+  const intensityFactor = trainingInt === 'pesada' ? 1.35 : trainingInt === 'leve' ? 0.75 : 1;
+  const risk = clamp(45 - medLv * 7 - (medQ - 55) * 0.5, 5, 70) * intensityFactor;
+  m.injuryRisk = Math.round(clamp(risk, 0, 100));
+  const treated = S.squad.filter((p) => (p.inj || 0) > 0 && (p.dmState === 'treat' || p.dmState === 'pending'));
+  const total = Math.max(1, treated.length);
+  const healedCount = treated.filter((p) => (p.inj || 0) <= 1).length;
+  m.rehabProgress = Math.round(clamp((healedCount / total) * 100, 0, 100));
+  m.medicalBudget = (m.medicalBudget || 0) + medLv * 15000 + Math.round(medQ * 200);
+  if (m.injuryRisk >= 60 && (S.round || 0) % 3 === 0) mail('Departamento Médico', 'Alerta de lesões', `O risco de lesão está em ${m.injuryRisk}%. Considere treino mais leve, mais recuperação e melhor equipe médica.`, false, { link: 'medical' });
+}
+function updateFinanceWeekly(income, prize, wage, upk) {
+  if (!S) return;
+  const f = ensureFinanceState();
+  if (!f) return;
+  const med = ensureMedicalState();
+  const acad = ensureAcademyState();
+  const revenue = (income || 0) + (prize || 0);
+  const expenses = (wage || 0) + (upk || 0) + (med ? medLvCost() : 0) + (acad ? Math.round((acad.budget || 0) * 0) : 0);
+  f.revenue = (f.revenue || 0) + revenue;
+  f.expenses = (f.expenses || 0) + expenses;
+  f.budget = S.cash;
+  const interest = S.bankLoan > 0 ? Math.round(S.bankLoan * 0.02) : 0;
+  f.interest = (f.interest || 0) + interest;
+  const debtRatio = S.bankLoan > 0 ? S.bankLoan / Math.max(1, S.cash + S.bankLoan) : 0;
+  f.creditRating = Math.round(clamp(60 - debtRatio * 40 + ((S.board || 60) - 50) * 0.3, 0, 100));
+  if (S.bankLoan > 0 && f.creditRating < 40 && (S.round || 0) % 4 === 0) mail('Financeiro', 'Crédito em alerta', `O rating de crédito caiu para ${f.creditRating}. Pague o empréstimo para reduzir juros e melhorar o crédito.`, false, { link: 'finance' });
+}
+function medLvCost() { return (S.fac.medical || 0) * 8000; }
 function updateDressingWeekly(m) {
   ensureDressing();
   const d = S.dressing;
@@ -8117,6 +8170,7 @@ function applyAfterMatch(m) {
   S.fanHappiness = Math.round(clamp((S.fanHappiness || 60) + fanD, 0, 100));
   try { updateFansWeekly(); } catch (e) {}
   try { updateDressingWeekly(m); } catch (e) {}
+  try { updateMedicalWeekly(); } catch (e) {}
   try { updateRivalry(S.teams[oppIdx].name, m); } catch (e) {}
   if (isDerby(S.teams[oppIdx].name)) {
     if (userWon) S.fanHappiness = clamp((S.fanHappiness || 60) + 3, 0, 100);
@@ -8141,6 +8195,7 @@ function applyAfterMatch(m) {
   // Juros do empréstimo bancário
   if (S.bankLoan > 0) { const interest = Math.round(S.bankLoan * 0.02); S.bankLoan += interest; fin('Juros do empréstimo bancário', -interest, 'outros'); }
   const net = income + prize - wage - upk;
+  try { updateFinanceWeekly(income, prize, wage, upk); } catch (e) {}
   ensureMetaState();
   if (net > 0) { S.track.posWeeks = (S.track.posWeeks || 0) + 1; if (S.track.posWeeks > S.track.bestPosWeeks) S.track.bestPosWeeks = S.track.posWeeks; } else S.track.posWeeks = 0;
   try { noteWeekResult({ round: playedWeek, userWon, ug, og, bestRating: perf.length ? perf[0].rating : 0 }); } catch (e) {}

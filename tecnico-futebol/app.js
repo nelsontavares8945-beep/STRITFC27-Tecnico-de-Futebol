@@ -44,6 +44,8 @@ const FORMATIONS = {
   '4-2-3-1': [{ pos: 'GOL', x: .5, y: .93 }, { pos: 'LAT', x: .12, y: .74 }, { pos: 'ZAG', x: .38, y: .79 }, { pos: 'ZAG', x: .62, y: .79 }, { pos: 'LAT', x: .88, y: .74 }, { pos: 'MEI', x: .36, y: .63 }, { pos: 'MEI', x: .64, y: .63 }, { pos: 'MEI', x: .15, y: .39 }, { pos: 'MEI', x: .5, y: .41 }, { pos: 'MEI', x: .85, y: .39 }, { pos: 'ATA', x: .5, y: .19 }],
   '3-5-2': [{ pos: 'GOL', x: .5, y: .93 }, { pos: 'ZAG', x: .25, y: .79 }, { pos: 'ZAG', x: .5, y: .81 }, { pos: 'ZAG', x: .75, y: .79 }, { pos: 'LAT', x: .08, y: .53 }, { pos: 'MEI', x: .3, y: .56 }, { pos: 'MEI', x: .5, y: .59 }, { pos: 'MEI', x: .7, y: .56 }, { pos: 'LAT', x: .92, y: .53 }, { pos: 'ATA', x: .4, y: .23 }, { pos: 'ATA', x: .6, y: .23 }],
   '5-3-2': [{ pos: 'GOL', x: .5, y: .93 }, { pos: 'LAT', x: .08, y: .71 }, { pos: 'ZAG', x: .28, y: .81 }, { pos: 'ZAG', x: .5, y: .83 }, { pos: 'ZAG', x: .72, y: .81 }, { pos: 'LAT', x: .92, y: .71 }, { pos: 'MEI', x: .28, y: .53 }, { pos: 'MEI', x: .5, y: .56 }, { pos: 'MEI', x: .72, y: .53 }, { pos: 'ATA', x: .4, y: .23 }, { pos: 'ATA', x: .6, y: .23 }],
+  '4-1-4-1': [{ pos: 'GOL', x: .5, y: .93 }, { pos: 'LAT', x: .12, y: .74 }, { pos: 'ZAG', x: .38, y: .79 }, { pos: 'ZAG', x: .62, y: .79 }, { pos: 'LAT', x: .88, y: .74 }, { pos: 'MEI', x: .5, y: .63 }, { pos: 'MEI', x: .12, y: .45 }, { pos: 'MEI', x: .38, y: .48 }, { pos: 'MEI', x: .62, y: .48 }, { pos: 'MEI', x: .88, y: .45 }, { pos: 'ATA', x: .5, y: .19 }],
+  '3-4-3': [{ pos: 'GOL', x: .5, y: .93 }, { pos: 'ZAG', x: .25, y: .79 }, { pos: 'ZAG', x: .5, y: .81 }, { pos: 'ZAG', x: .75, y: .79 }, { pos: 'LAT', x: .1, y: .54 }, { pos: 'MEI', x: .38, y: .57 }, { pos: 'MEI', x: .62, y: .57 }, { pos: 'LAT', x: .9, y: .54 }, { pos: 'ATA', x: .2, y: .25 }, { pos: 'ATA', x: .5, y: .18 }, { pos: 'ATA', x: .8, y: .25 }],
 };
 const FORM_KEYS = Object.keys(FORMATIONS);
 const STYLES = {
@@ -418,6 +420,7 @@ function normalizePlayer(p) {
   if (p.susp == null) p.susp = 0;
   if (p.injType === undefined) p.injType = null;
   if (p.dmState === undefined) p.dmState = null;
+  if (p.trait === undefined) p.trait = deriveTrait(p);
   p.ovr = overallOf(p);
   return p;
 }
@@ -1323,7 +1326,7 @@ function teamRatingFor(ids, formation) {
     if (!id || !slots[i]) return;
     const p = findSquadPlayer(id);
     if (!p) return;
-    sum += effectiveRating(p, slots[i].pos);
+    sum += effectiveRating(p, slots[i].pos) * (traitOf(p) === 'lider' ? 1.025 : 1);
   });
   const factor = 1 + 0.015 * coachSkillLevel('squad');
   return (sum / 11) * factor;
@@ -2127,6 +2130,9 @@ const ACHS = [
   { id: 'goleada', label: 'Show da equipe', desc: 'Vença uma partida por 4 gols ou mais de diferença.' },
   { id: 'estabilidade', label: 'Projeto de longo prazo', desc: 'Complete 3 temporadas no mesmo clube.' },
   { id: 'janela', label: 'Olho no mercado', desc: 'Conclua uma contratação.' },
+  { id: 'cacador', label: 'Caçador de missões', desc: 'Cumpra 5 missões semanais.' },
+  { id: 'nota_gala', label: 'Nota de gala', desc: 'Tenha um jogador com nota 9,0 ou mais em uma partida.' },
+  { id: 'fiel_clube', label: 'Fiel ao clube', desc: 'Atinga 7 dias seguidos de bônus diário.' },
 ];
 function unlockAch(id) {
   if (!S.ach) S.ach = [];
@@ -2244,7 +2250,7 @@ function claimChallenge(id) {
   const ch = S.challenges.find((x) => x.id === id);
   if (!ch || !ch.done || ch.claimed) return;
   const reward = ch.reward || {};
-  if (reward.cash) { S.cash += reward.cash; fin('Desafio: ' + ch.name, reward.cash, 'premio'); }
+  if (reward.cash) { fin('Desafio: ' + ch.name, reward.cash, 'premio'); }
   if (reward.rep) S.rep = clamp(S.rep + reward.rep, 5, 100);
   if (reward.points) S.coachPoints = (S.coachPoints || 0) + reward.points;
   ch.claimed = true;
@@ -2648,7 +2654,7 @@ function finishSeason() {
   // Premiação por posição na liga
   const prizeByPos = [0, 12000000, 7000000, 4500000, 3000000, 2000000, 1500000, 1000000, 800000, 600000, 500000, 400000, 300000, 250000, 200000, 150000, 100000, 80000, 60000, 50000, 40000];
   const posPrize = prizeByPos[Math.min(myPos, prizeByPos.length - 1)] || 0;
-  if (posPrize > 0) { S.cash += posPrize; fin('Premiação por posição na liga (' + myPos + 'º lugar)', posPrize, 'premio'); }
+  if (posPrize > 0) { fin('Premiação por posição na liga (' + myPos + 'º lugar)', posPrize, 'premio'); }
   if (myPos === 1) { S.coachRecord.leagueTitles = (S.coachRecord.leagueTitles || 0) + 1; unlockAch('liga'); }
   if (c.champ === 0) { S.coachRecord.cupTitles = (S.coachRecord.cupTitles || 0) + 1; unlockAch('copa'); }
   S.prevCupChampName = (c.champ != null && S.teams[c.champ]) ? S.teams[c.champ].name : null;
@@ -2823,7 +2829,7 @@ function applyTraining() { snapshotUndo('Treino aplicado');
       const devF = (p.devFocus && ff2.gain[p.devFocus]) ? 1.1 : 1;
       Object.keys(ff2.gain).forEach((a) => {
         if (!attrs.includes(a)) return;
-        const ch = clamp(ff2.gain[a] * it.gain * ageF * facF * capF * baseF * devF * (1 + 0.25 * coachSkillLevel('training')) * periodGain * synergy, 0, 0.75);
+        const ch = clamp(ff2.gain[a] * it.gain * ageF * facF * capF * baseF * devF * traitGrowthFactor(p, fk) * (1 + 0.25 * coachSkillLevel('training')) * periodGain * synergy, 0, 0.75);
         if (Math.random() < ch) { p[a] = clamp(p[a] + 1, 15, 99); if (!evolved.includes(p.name)) evolved.push(p.name); (evolvedAttr[p.name] = evolvedAttr[p.name] || []).push(ATTR_LABEL[a] || a); }
       });
     });
@@ -2838,6 +2844,7 @@ function applyTraining() { snapshotUndo('Treino aplicado');
     if (playerFocuses.includes('fisico')) risk *= 1.25;
     if (playerFocuses.every((k) => k === 'recuperacao')) risk = 0;
     risk *= 1 + 0.1 * (playerFocuses.length - 1);
+    if (traitOf(p) === 'gigante') risk *= 0.8;
     if (Math.random() < Math.max(0, risk)) {
       const w = randi(1, 3); const type = pick(INJ_TYPES);
       const cause = isInd ? `Treino individual (${ff.label || focusKey})` : `Treino coletivo (${fLabel}, intensidade ${it.label.toLowerCase()})`;
@@ -2868,6 +2875,7 @@ function applyTraining() { snapshotUndo('Treino aplicado');
   if (!Array.isArray(S.trainHistory)) S.trainHistory = [];
   S.trainHistory.push({ week: S.round + 1, focus: fKeys[0], focuses: fKeys.slice(), focusLabel: fLabel, evolvedN: evolved.length, injuredN: injured.length, fit: Math.round(S.fit) });
   if (S.trainHistory.length > 10) S.trainHistory = S.trainHistory.slice(-10);
+  try { noteWeekTraining(evolved.length); } catch (e) {}
   S.trainReport = { week: S.round + 1, focus: fKeys[0], focuses: fKeys.slice(), focusLabel: fLabel, intensity: tr.intensity, period: tr.period, evolved: evolved.slice(0, 8), evolvedInfo: evolved.slice(0, 8).map((n) => ({ name: n, attrs: (evolvedAttr[n] || []).filter((v, i, arr) => arr.indexOf(v) === i) })), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ, synergy: staffSynergyBonus(), goal: goalRes };
   const parts = [];
   parts.push(`Treino coletivo: ${fLabel} (intensidade ${it.label.toLowerCase()}).`);
@@ -3856,9 +3864,234 @@ function resolveMsgChoice(msgId, idx) {
   }
   saveCareer(false); render();
 }
+
+// ===== v28: Tracos de craque e Central de missoes =====
+const TRAITS = {
+  artilheiro: { icon: '\uD83C\uDFAF', name: 'Artilheiro nato', desc: 'Chance de converter finaliza\u00e7\u00f5es +8%. Treino de ataque e finaliza\u00e7\u00e3o rende +15%.' },
+  xerife: { icon: '\uD83D\uDEE1\uFE0F', name: 'Xerife da zaga', desc: 'Defesa do time +3% para cada xerife em campo (m\u00e1x. 2).' },
+  maratonista: { icon: '\u26A1', name: 'Maratonista', desc: 'O time gasta 6% menos f\u00f4lego por maratonista em campo (m\u00e1x. 3).' },
+  muralha: { icon: '\uD83E\uDDE4', name: 'Pared\u00e3o', desc: 'Reduz em 6% a chance de gol do advers\u00e1rio quando est\u00e1 no gol.' },
+  lider: { icon: '\u00A9\uFE0F', name: 'L\u00edder de vesti\u00e1rio', desc: 'For\u00e7a do time +2,5% para cada l\u00edder escalado (m\u00e1x. 2).' },
+  joia: { icon: '\uD83C\uDF1F', name: 'Joia da base', desc: 'Evolu\u00e7\u00e3o no treino +25% enquanto tiver at\u00e9 23 anos.' },
+  gigante: { icon: '\uD83D\uDCAA', name: 'Gigante', desc: 'Risco de les\u00e3o no treino -20%. Treino f\u00edsico e de resist\u00eancia rende +15%.' },
+  cerebro: { icon: '\uD83E\uDDE0', name: 'C\u00e9rebro t\u00e1tico', desc: 'Posse de bola do time +2% por c\u00e9rebro em campo (m\u00e1x. 2). Treino de posse rende +15%.' },
+};
+function deriveTrait(p) {
+  if (!p) return null;
+  const h = hashStr((p.id || '') + '|' + (p.name || '') + '|trait');
+  if (h % 100 >= 62) return null;
+  const cands = [];
+  if (p.pos === 'GOL') { cands.push('muralha', 'muralha', 'lider', 'gigante'); }
+  else {
+    if ((p.age || 30) <= 23 && ((p.pot || 0) - (p.ovr || 0)) >= 6) cands.push('joia', 'joia');
+    if ((p.fin || 0) >= 66) cands.push('artilheiro');
+    if ((p.def || 0) >= 66 && (p.pos === 'ZAG' || p.pos === 'LAT' || p.pos === 'MEI')) cands.push('xerife');
+    if ((p.fis || 0) >= 68) cands.push('maratonista', 'gigante');
+    if ((p.pas || 0) >= 68) cands.push('cerebro');
+    if ((p.ovr || 0) >= 74) cands.push('lider');
+  }
+  if (!cands.length) cands.push('maratonista', 'gigante', 'lider');
+  return cands[(h >>> 3) % cands.length];
+}
+function traitOf(p) {
+  if (!p) return null;
+  if (p.trait === undefined) p.trait = deriveTrait(p);
+  return p.trait && TRAITS[p.trait] ? p.trait : null;
+}
+function traitGrowthFactor(p, fk) {
+  const k = traitOf(p);
+  if (!k) return 1;
+  if (k === 'joia' && (p.age || 30) <= 23) return 1.25;
+  if (k === 'artilheiro' && (fk === 'ataque' || fk === 'finalizacao')) return 1.15;
+  if (k === 'cerebro' && fk === 'posse') return 1.15;
+  if (k === 'gigante' && (fk === 'fisico' || fk === 'resistencia')) return 1.15;
+  return 1;
+}
+const DAILY_REWARDS = [150000, 200000, 250000, 300000, 400000, 500000, 800000];
+function localDayKey(offsetDays) {
+  const d = new Date(Date.now() - (offsetDays || 0) * 86400000);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function ensureDaily() {
+  if (!S) return;
+  if (!S.daily || typeof S.daily !== 'object') S.daily = { last: null, streak: 0, total: 0 };
+  if (typeof S.daily.streak !== 'number') S.daily.streak = 0;
+  if (typeof S.daily.total !== 'number') S.daily.total = 0;
+}
+function dailyCanClaim() { ensureDaily(); return S.daily.last !== localDayKey(0); }
+function dailyNextStreak() { ensureDaily(); return S.daily.last === localDayKey(1) ? (S.daily.streak || 0) + 1 : 1; }
+function claimDaily() {
+  if (!S) return;
+  if (!dailyCanClaim()) { toast('Voc\u00ea j\u00e1 pegou o b\u00f4nus de hoje. Volte amanh\u00e3!'); return; }
+  ensureDaily();
+  const st = dailyNextStreak();
+  const idx = (Math.min(7, st) - 1) % 7;
+  const cash = DAILY_REWARDS[idx];
+  const xp = 6 + idx * 3;
+  S.daily.streak = st; S.daily.last = localDayKey(0); S.daily.total = (S.daily.total || 0) + 1;
+  fin('B\u00f4nus di\u00e1rio (dia ' + st + ')', cash, 'premio');
+  awardCoachXp(xp, 'daily:' + S.season + ':' + localDayKey(0));
+  if (idx === 6) { S.coachPoints = (S.coachPoints || 0) + 1; toast('\uD83C\uDF81 B\u00f4nus di\u00e1rio: ' + money(cash) + ', ' + xp + ' XP e +1 ponto de habilidade!'); }
+  else toast('\uD83C\uDF81 B\u00f4nus di\u00e1rio: ' + money(cash) + ' e ' + xp + ' XP!');
+  if (st >= 7) unlockAch('fiel_clube');
+  try { sfx.play('money'); } catch (e) {}
+  saveCareer(false); render();
+}
+const MISSION_POOL = [
+  { id: 'win1', icon: '\uD83C\uDFC6', name: 'Vit\u00f3ria na rodada', desc: 'Ven\u00e7a 1 partida nesta semana.', stat: 'wins', target: 1, reward: { cash: 250000, xp: 15, rep: 1 } },
+  { id: 'goals3', icon: '\u26BD', name: 'Poder de fogo', desc: 'Marque 3 gols nesta semana.', stat: 'goals', target: 3, reward: { cash: 300000, xp: 15 } },
+  { id: 'clean1', icon: '\uD83E\uDDE4', name: 'Port\u00e3o fechado', desc: 'Termine uma partida sem sofrer gol.', stat: 'cleanSheets', target: 1, reward: { cash: 280000, xp: 15 } },
+  { id: 'evo2', icon: '\uD83D\uDCC8', name: 'Evolu\u00e7\u00e3o no CT', desc: 'Fa\u00e7a a meta de treino render: os atletas precisam evoluir no treino da semana.', stat: 'evolved', target: 2, reward: { cash: 220000, xp: 20 } },
+  { id: 'train1', icon: '\uD83C\uDFCB\uFE0F', name: 'Semana puxada', desc: 'Aplique o treino da semana.', stat: 'trained', target: 1, reward: { cash: 150000, xp: 10 } },
+  { id: 'star8', icon: '\u2B50', name: 'Show individual', desc: 'Tenha um jogador com nota 8,0 ou mais em uma partida.', stat: 'star8', target: 1, reward: { cash: 300000, xp: 20, rep: 1 } },
+  { id: 'win2', icon: '\uD83D\uDD25', name: 'Dobradinha na semana', desc: 'Ven\u00e7a 2 partidas nesta semana.', stat: 'wins', target: 2, reward: { cash: 500000, xp: 25, rep: 1 } },
+  { id: 'goals5', icon: '\uD83D\uDCA5', name: 'Poder de fogo total', desc: 'Marque 5 gols nesta semana.', stat: 'goals', target: 5, reward: { cash: 450000, xp: 25 } },
+  { id: 'clean2', icon: '\uD83D\uDEE1\uFE0F', name: 'Muralha da semana', desc: 'Fique 2 partidas sem sofrer gol.', stat: 'cleanSheets', target: 2, reward: { cash: 550000, xp: 25, rep: 1 } },
+  { id: 'evo4', icon: '\uD83C\uDF1F', name: 'F\u00e1brica de craques', desc: 'Fa\u00e7a 4 atletas evolu\u00edrem no treino da semana.', stat: 'evolved', target: 4, reward: { cash: 400000, xp: 25 } },
+];
+function ensureMissions() {
+  if (!S) return;
+  if (!S.weekStats || S.weekStats.round !== S.round) S.weekStats = { round: S.round, wins: 0, goals: 0, conceded: 0, cleanSheets: 0, evolved: 0, trained: 0, bestRating: 0 };
+  if (!S.missions || typeof S.missions !== 'object') S.missions = { round: -1, season: -1, list: [], total: 0, pending: [] };
+  if (!Array.isArray(S.missions.pending)) S.missions.pending = [];
+  const needNew = S.missions.round !== S.round || S.missions.season !== S.season || !Array.isArray(S.missions.list) || !S.missions.list.length;
+  if (needNew) {
+    const pending = S.missions.pending.slice();
+    if (Array.isArray(S.missions.list) && S.missions.list.length) {
+      const oldRound = S.missions.round, oldSeason = S.missions.season;
+      S.missions.list.forEach((m) => {
+        if (m && m.done && !m.claimed && !pending.some((x) => x.pid === m.pid)) pending.push({ ...m, round: oldRound, season: oldSeason });
+      });
+    }
+    while (pending.length > 12) pending.shift();
+    const seed = Math.abs((S.season || 1) * 97 + (S.round || 0) * 13 + 5);
+    const pool = MISSION_POOL.slice();
+    const list = [];
+    for (let i = 0; i < 3 && pool.length; i++) {
+      const idx = (seed * (i + 3) + i * 7) % pool.length;
+      const t = pool.splice(idx, 1)[0];
+      list.push({ pid: 'm' + S.season + '_' + S.round + '_' + t.id, id: t.id, round: S.round, season: S.season, icon: t.icon, name: t.name, desc: t.desc, stat: t.stat, target: t.target, progress: 0, done: false, claimed: false, reward: t.reward });
+    }
+    S.missions = { round: S.round, season: S.season, list, total: S.missions.total || 0, pending };
+  }
+  refreshMissionProgress();
+}
+function refreshMissionProgress() {
+  if (!S || !S.missions || !Array.isArray(S.missions.list) || !S.weekStats) return;
+  const ws = S.weekStats;
+  S.missions.list.forEach((m) => {
+    if (m.claimed) return;
+    let v;
+    if (m.stat === 'star8') v = (ws.bestRating || 0) >= 8 ? 1 : 0;
+    else if (m.stat === 'trained') v = ws.trained ? 1 : 0;
+    else v = ws[m.stat] || 0;
+    m.progress = Math.min(m.target, Math.max(m.progress || 0, v));
+    if (m.progress >= m.target) m.done = true;
+  });
+}
+function noteWeekResult(r) {
+  if (!S) return;
+  ensureMissions();
+  const ws = S.weekStats;
+  if (r.userWon) ws.wins = (ws.wins || 0) + 1;
+  ws.goals = (ws.goals || 0) + (r.ug || 0);
+  ws.conceded = (ws.conceded || 0) + (r.og || 0);
+  if ((r.og || 0) === 0) ws.cleanSheets = (ws.cleanSheets || 0) + 1;
+  ws.bestRating = Math.max(ws.bestRating || 0, r.bestRating || 0);
+  if ((r.bestRating || 0) >= 9) unlockAch('nota_gala');
+  refreshMissionProgress();
+}
+function noteWeekTraining(evolvedN) {
+  if (!S) return;
+  ensureMissions();
+  S.weekStats.evolved = (S.weekStats.evolved || 0) + (evolvedN || 0);
+  S.weekStats.trained = 1;
+  refreshMissionProgress();
+}
+function claimableMissionsCount() {
+  if (!S) return 0;
+  ensureMissions();
+  return S.missions.list.filter((m) => m.done && !m.claimed).length + (S.missions.pending || []).filter((m) => m.done && !m.claimed).length;
+}
+function claimMission(id) {
+  if (!S) return;
+  ensureMissions();
+  const m = S.missions.list.find((x) => x.pid === id || x.id === id) || (S.missions.pending || []).find((x) => x.pid === id || x.id === id);
+  if (!m) return;
+  if (m.claimed) return;
+  if (!m.done) { toast('Miss\u00e3o ainda em andamento.'); return; }
+  m.claimed = true;
+  const rw = m.reward || {};
+  if (rw.cash) { fin('Miss\u00e3o cumprida: ' + m.name, rw.cash, 'premio'); }
+  if (rw.rep) S.rep = clamp(S.rep + rw.rep, 5, 100);
+  if (rw.xp) awardCoachXp(rw.xp, 'mission:' + (m.season || S.season) + ':' + (m.round != null ? m.round : S.missions.round) + ':' + (m.id || m.pid));
+  if (rw.morale) S.squad.forEach((p) => { p.morale = clamp(p.morale + rw.morale, 10, 100); });
+  S.missions.total = (S.missions.total || 0) + 1;
+  if (S.missions.total >= 5) unlockAch('cacador');
+  toast('Miss\u00e3o cumprida: ' + m.name + '! +' + money(rw.cash || 0) + (rw.xp ? ' e ' + rw.xp + ' XP' : ''));
+  try { sfx.play('deal'); } catch (e) {}
+  saveCareer(false); render();
+}
+function renderMissions() {
+  ensureMissions(); ensureDaily();
+  const ws = S.weekStats;
+  const canClaim = S.daily.last !== localDayKey(0);
+  const nextStreak = dailyNextStreak();
+  const curIdx = canClaim ? (Math.min(7, nextStreak) - 1) : Math.max(0, ((S.daily.streak || 1) - 1) % 7);
+  const dailyDays = DAILY_REWARDS.map((v, i) => `<div class="daily-day ${i === curIdx ? (canClaim ? 'on' : 'done') : ''}"><span class="dd-n">Dia ${i + 1}</span><span class="dd-v">${money(v)}</span><span class="dd-x">+${6 + i * 3} XP${i === 6 ? ' · +1 pt' : ''}</span></div>`).join('');
+  const missionHtml = S.missions.list.map((m) => {
+    const pct = Math.round((Math.min(m.progress || 0, m.target) / m.target) * 100);
+    const rw = m.reward || {};
+    const rwTxt = `${rw.cash ? money(rw.cash) : ''}${rw.xp ? ' \u00b7 ' + rw.xp + ' XP' : ''}${rw.rep ? ' \u00b7 reputa\u00e7\u00e3o +' + rw.rep : ''}`;
+    return `<div class="mission-card ${m.claimed ? 'done' : m.done ? 'ready' : ''}">
+      <div class="mc-head"><span class="mc-ico">${m.icon}</span><div class="grow"><div class="strong">${m.claimed ? '\u2713 ' : ''}${esc(m.name)}</div><div class="small muted">${esc(m.desc)}</div></div><span class="pill-score">${Math.min(m.progress || 0, m.target)}/${m.target}</span></div>
+      <div class="bar sm" style="margin-top:.25rem"><i style="width:${pct}%;background:${m.claimed ? '#46e0a1' : m.done ? 'linear-gradient(90deg,#f5c542,#ff9f45)' : ''}"></i></div>
+      <div class="row wrap" style="margin-top:.3rem"><span class="small muted grow">Recompensa: ${rwTxt}</span>${m.claimed ? '<span class="tag">Resgatada</span>' : m.done ? `<button class="btn small gold" data-action="claim-mission" data-id="${m.pid || m.id}">Resgatar</button>` : '<span class="tag warn">Em andamento</span>'}</div>
+    </div>`;
+  }).join('');
+  const pendHtml = (S.missions.pending || []).filter((m) => !m.claimed).map((m) => {
+    const rw = m.reward || {};
+    const rwTxt = `${rw.cash ? money(rw.cash) : ''}${rw.xp ? ' \u00b7 ' + rw.xp + ' XP' : ''}${rw.rep ? ' \u00b7 reputa\u00e7\u00e3o +' + rw.rep : ''}`;
+    return `<div class="mission-card ready">
+      <div class="mc-head"><span class="mc-ico">${m.icon}</span><div class="grow"><div class="strong">${esc(m.name)} <span class="tag warn">Semana ${(m.round || 0) + 1}</span></div><div class="small muted">${esc(m.desc)}</div></div><span class="pill-score">${m.target}/${m.target}</span></div>
+      <div class="row wrap" style="margin-top:.3rem"><span class="small muted grow">Recompensa: ${rwTxt}</span><button class="btn small gold" data-action="claim-mission" data-id="${m.pid || m.id}">Resgatar</button></div>
+    </div>`;
+  }).join('');
+  return `${head('Central de miss\u00f5es', `Temporada ${S.season} \u00b7 Semana ${Math.min(S.round + 1, S.schedule.length)} de ${S.schedule.length} \u00b7 ${claimableMissionsCount()} miss\u00e3o(\u00f5es) para resgatar`, `<button class="btn small ghost" data-action="go" data-screen="career">Desafios de carreira \u2192</button>`)}
+    <div class="grid cols-2">
+      <div class="stack">
+        <div class="card">
+          <h3>\uD83C\uDF81 B\u00f4nus di\u00e1rio</h3>
+          <div class="small muted" style="margin-bottom:.35rem">Entre todo dia e resgate uma recompensa. A sequ\u00eancia aumenta o pr\u00eamio at\u00e9 o 7\u00ba dia (ciclo de 7 dias). Se pular um dia, a sequ\u00eancia volta ao dia 1.</div>
+          <div class="daily-strip">${dailyDays}</div>
+          <div class="row wrap" style="margin-top:.5rem">
+            ${canClaim ? `<button class="btn gold small sfc-glow" data-action="claim-daily">Resgatar b\u00f4nus de hoje (${money(DAILY_REWARDS[curIdx])})</button>` : '<button class="btn small" disabled>\u2713 B\u00f4nus de hoje j\u00e1 resgatado</button>'}
+            <span class="small muted">Sequ\u00eancia atual: ${S.daily.streak || 0} dia(s) \u00b7 total resgatado: ${S.daily.total || 0}</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>\uD83D\uDCCA Resumo</h3>
+          <div class="tiles">
+            <div class="tile"><div class="k">Miss\u00f5es cumpridas</div><div class="v gold">${S.missions.total || 0}</div></div>
+            <div class="tile"><div class="k">Sequ\u00eancia di\u00e1ria</div><div class="v">${S.daily.streak || 0} dia(s)</div></div>
+            <div class="tile"><div class="k">B\u00f4nus resgatados</div><div class="v">${S.daily.total || 0}</div></div>
+            <div class="tile"><div class="k">Semana atual</div><div class="v" style="font-size:.8rem">${ws.wins} vit. \u00b7 ${ws.goals} gols</div></div>
+          </div>
+          <div class="small muted" style="margin-top:.35rem">As miss\u00f5es mudam a cada semana. Cumpra e resgate para ganhar caixa, XP do t\u00e9cnico e reputa\u00e7\u00e3o. Os pr\u00eamios entram no extrato financeiro.</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>\uD83C\uDFAF Miss\u00f5es da semana</h3>
+        ${pendHtml ? `<div class="lbl" style="margin-bottom:.2rem">Cumpridas em semanas anteriores \u2014 resgate aqui</div><div class="stack" style="gap:.4rem;margin-bottom:.5rem">${pendHtml}</div>` : ''}
+        <div class="stack" style="gap:.4rem">${missionHtml}</div>
+        <div class="small muted" style="margin-top:.45rem">Progresso da semana: ${ws.wins} vit\u00f3ria(s) \u00b7 ${ws.goals} gol(s) marcados \u00b7 ${ws.cleanSheets} jogo(s) sem sofrer gol \u00b7 ${ws.evolved} atleta(s) evolu\u00edram no treino.</div>
+      </div>
+    </div>`;
+}
+
 // ===== Navegação e renderização =====
 const NAV = [
-  ['home', '🏠', 'Central'], ['squad', '👥', 'Elenco'], ['lineup', '👕', 'Escalação'], ['medical', '🏥', 'Departamento Médico'], ['tactics', '🎯', 'Tática e treino'], ['stats', '📊', 'Estatísticas'],
+  ['home', '🏠', 'Central'], ['missions', '📋', 'Missões'], ['squad', '👥', 'Elenco'], ['lineup', '👕', 'Escalação'], ['medical', '🏥', 'Departamento Médico'], ['tactics', '🎯', 'Tática e treino'], ['stats', '📊', 'Estatísticas'],
   ['calendar', '📅', 'Calendário'], ['league', '🏆', 'Campeonato'], ['cup', '🏅', 'Copa'], ['continental', '🌎', 'Continental'], ['market', '🔄', 'Mercado'],
   ['offers', '📨', 'Propostas'], ['staff', '🧑‍🏫', 'Comissão e obras'],   ['club', '🏟️', 'Meu clube'], ['career', '📜', 'Carreira'], ['skills', '🧠', 'Atributos'], ['inbox', '✉️', 'Mensagens'], ['save', '💾', 'Salvar carreira'],
 ];
@@ -3881,6 +4114,7 @@ function render() {
     renderLanding();
     return;
   }
+  try { ensureMissions(); } catch (e) {}
   landing.style.display = 'none';
   shell.hidden = false;
   shell.classList.toggle('in-match', ui.screen === 'match');
@@ -3893,6 +4127,7 @@ function render() {
   let html = '';
   switch (ui.screen) {
     case 'home': html = renderHome(); break;
+    case 'missions': html = renderMissions(); break;
     case 'squad': html = renderSquad(); break;
     case 'lineup': html = renderLineup(); break;
     case 'medical': html = renderMedical(); break;
@@ -3939,7 +4174,7 @@ function renderNav() {
   const unread = S.inbox.filter((m) => !m.read).length;
   $('#drawer').innerHTML = `
     <div class="drawer-head"><span class="crest big" style="${crestStyle(u.name,u.c1,u.c2)}">${esc(u.abbr)}</span><div><div class="drawer-title">${esc(u.name)}</div><div class="drawer-sub">Técnico: ${esc(S.coach)} · ${esc(objectiveText())}</div></div></div>
-    ${NAV.map(([k, ic, lb]) => { const cnt = k === 'inbox' ? unread : k === 'offers' ? S.offers.length : 0; return `<button type="button" class="dn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${ic}</span>${lb}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('')}
+    ${NAV.map(([k, ic, lb]) => { const cnt = k === 'inbox' ? unread : k === 'offers' ? S.offers.length : k === 'missions' ? (claimableMissionsCount() + (dailyCanClaim() ? 1 : 0)) : 0; return `<button type="button" class="dn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${ic}</span>${lb}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('')}
     <div class="drawer-foot">STRITFC27 · Temporada ${S.season} · Semana ${Math.min(S.round + 1, S.schedule.length)} de ${S.schedule.length}<br>Dificuldade: ${esc(DIFFS[S.difficulty].label)} · Reputação ${S.rep}</div>`;
 }
 function slotLabel(sl) {
@@ -4082,6 +4317,9 @@ function homeAlertsHTML() {
   if (pend) push('gold', '✉️', `${pend} mensagem(ns) esperando uma decisão sua.`, 'Ler', 'go', 'data-screen="inbox"');
   if ((S.offers || []).length) push('gold', '📨', `${S.offers.length} proposta(s) de compra por jogadores do elenco.`, 'Ver propostas', 'go', 'data-screen="offers"');
   if (S.jobOffers && S.jobOffers.length) push('gold', '💼', `${S.jobOffers.length} clube(s) fizeram proposta para você treinar.`, 'Ver em Carreira', 'go', 'data-screen="career"');
+  const mReady = claimableMissionsCount();
+  if (mReady) push('gold', '📋', `${mReady} missão(ões) da semana cumprida(s) esperando o resgate.`, 'Resgatar', 'go', 'data-screen="missions"');
+  if (dailyCanClaim()) push('blue', '🎁', 'Bônus diário disponível para resgatar.', 'Resgatar', 'claim-daily');
   const metasReady = readyMetasCount();
   if (metasReady) push('gold', '🎯', `${metasReady} meta(s) extra(s) de carreira pronta(s) para resgatar.`, 'Ver metas', 'go', 'data-screen="career"');
   if (!S.seasonOver) {
@@ -4214,6 +4452,7 @@ function renderHome() {
       <button class="quick" data-action="go" data-screen="calendar"><span class="qi">📅</span>Calendário<span class="qs">${S.schedule.length} semanas</span></button>
       <button class="quick" data-action="go" data-screen="league"><span class="qi">🏆</span>Campeonato<span class="qs">tabela e artilharia</span></button>
       <button class="quick" data-action="go" data-screen="cup"><span class="qi">🏅</span>Copa<span class="qs">${cupStatusShort()}</span></button>
+      <button class="quick" data-action="go" data-screen="missions"><span class="qi">📋</span>Central de missões<span class="qs">${claimableMissionsCount()} pronta(s) · bônus diário</span></button>
       <button class="quick" data-action="go" data-screen="career"><span class="qi">📜</span>Carreira<span class="qs">rep ${S.rep} · ${S.coachRecord.seasons} temp.</span></button>
     </div>
     <div class="grid cols-2" style="margin-top:.55rem">
@@ -4289,13 +4528,13 @@ function pcardHTML(p, extra) {
     <span class="ov ${ovClass(p.ovr)}">${p.ovr}</span>
     <span class="grow">
       <span class="nm">${esc(p.name)}</span>
-      <span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span>${isXI ? '<span class="tag">Titular</span>' : ''}${S.goals[p.id] ? `<span class="tag warn">⚽ ${S.goals[p.id]}</span>` : ''}${statusTags(p)}${extra || ''}</span>
+      <span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span>${isXI ? '<span class="tag">Titular</span>' : ''}${traitOf(p) ? `<span class="tag trait-tag">${TRAITS[traitOf(p)].icon} ${TRAITS[traitOf(p)].name}</span>` : ''}${S.goals[p.id] ? `<span class="tag warn">⚽ ${S.goals[p.id]}</span>` : ''}${statusTags(p)}${extra || ''}</span>
       <span class="cond"><span class="bar sm" style="width:3.4rem"><i style="width:${p.cond}%;background:${condColor(p.cond)}"></i></span> ${p.cond}% · moral ${p.morale}%</span>
     </span>
     <span class="val">${money(p.value)}</span>
   </button>`;
 }
-const SQUAD_QUICK = [['all', 'Todos'], ['fav', 'Favoritos'], ['xi', 'Titulares'], ['bench', 'Reservas'], ['inj', 'Lesionados'], ['susp', 'Suspensos'], ['tired', 'Cansados'], ['unhappy', 'Insatisfeitos'], ['expiring', 'Contrato acabando']];
+const SQUAD_QUICK = [['all', 'Todos'], ['traits', 'Com traço'], ['fav', 'Favoritos'], ['xi', 'Titulares'], ['bench', 'Reservas'], ['inj', 'Lesionados'], ['susp', 'Suspensos'], ['tired', 'Cansados'], ['unhappy', 'Insatisfeitos'], ['expiring', 'Contrato acabando']];
 function squadPass(p) {
   if (ui.squadFilter !== 'TODOS' && p.pos !== ui.squadFilter) return false;
   const q = ui.squadQuick || 'all';
@@ -4307,6 +4546,7 @@ function squadPass(p) {
   if (q === 'tired' && !(p.cond < 60)) return false;
   if (q === 'unhappy' && !(p.morale < 42)) return false;
   if (q === 'expiring' && (p.loan || (p.contract || 1) > 1)) return false;
+  if (q === 'traits' && !traitOf(p)) return false;
   const term = (ui.squadQ || '').trim().toLowerCase();
   if (term && !p.name.toLowerCase().includes(term) && !p.pos.toLowerCase().includes(term)) return false;
   return true;
@@ -4386,6 +4626,7 @@ function openPlayerInfo(id) {
     : `<button class="btn small ghost" data-action="buy" data-id="${p.id}">${isFreeAgent(p) ? 'Negociar contrato' : 'Negociar contratação'}</button>${pClub && pClub.teamIdx != null ? `<button class="btn small ghost" data-action="loan" data-id="${p.id}" ${isWindowOpen() && S.squad.length < 80 ? '' : 'disabled'}>Empréstimo</button>` : ''}`;
   openModal(`<div class="row"><span class="pos ${p.pos}">${p.pos}</span><div class="grow"><div class="strong" style="font-size:1rem">${esc(p.name)}</div><div class="small muted">${p.age} anos · pé ${p.foot === 'E' ? 'esquerdo' : 'direito'}${p.pos2 ? ` · também ${p.pos2}` : ''} · Geral <b class="gold">${p.ovr}</b> · Potencial <b>${p.pot}</b></div></div></div>
     <div class="row wrap" style="gap:.3rem;margin:.35rem 0">${status}<span class="tag">Condição ${p.cond}%</span><span class="tag">Moral ${p.morale}%</span><span class="tag ${p.morale < 42 ? 'red' : ''}">Forma ${formLabel(p.form)}</span></div>
+    ${traitOf(p) ? `<div class="trait-box"><span class="tb-ico">${TRAITS[traitOf(p)].icon}</span><div><div class="strong">${esc(TRAITS[traitOf(p)].name)}</div><div class="small muted">${esc(TRAITS[traitOf(p)].desc)}</div></div></div>` : '<div class="small muted" style="margin:.1rem 0 .25rem">Sem traço especial. Traços de craque são raros e aparecem na base do jogador.</div>'}
     <div class="grid cols-2" style="gap:.5rem"><div class="stack" style="gap:.28rem">${rows}</div>
     <div class="stack" style="gap:.3rem">
       <div class="kv"><span class="k">Salário</span><span class="v">${p.loan ? `${money(wageCost(p))}/sem (você paga ${p.loan.wagePct}% de ${money(p.wage)})` : `${money(p.wage)}/sem`}</span></div>
@@ -5241,7 +5482,7 @@ function renderStats() {
         <div class="card">
           <h3>Conquistas</h3>
           <div class="small muted">${(S.ach || []).length} conquistas desbloqueadas</div>
-          <div class="stack" style="gap:.2rem;margin-top:.3rem">${(S.ach || []).slice(-5).map((a) => `<div class="lrow"><span class="grow"><span class="nm">🏆 ${esc(a.id)}</span><span class="small muted" style="display:block">Temporada ${a.season} · ${esc(a.club)}</span></span></div>`).join('')}</div>
+          <div class="stack" style="gap:.2rem;margin-top:.3rem">${(S.ach || []).slice(-5).map((a) => `<div class="lrow"><span class="grow"><span class="nm">🏆 ${esc((ACHS.find((x) => x.id === a.id) || {}).label || a.id)}</span><span class="small muted" style="display:block">Temporada ${a.season} · ${esc(a.club)}</span></span></div>`).join('')}</div>
         </div>
       </div>
     </div>`;
@@ -5657,7 +5898,7 @@ function resolveEvent(v) {
     if (v === 'a') { S.ticketPrice = 80; S.fanHappiness = clamp((S.fanHappiness || 60) + 8, 0, 100); toast('Ingressos a 80%: a torcida aprovou.'); }
     else { S.fanHappiness = clamp((S.fanHappiness || 60) - 2, 0, 100); toast('Preço mantido.'); }
   } else if (ev.id === 'sponsor') {
-    if (v === 'a') { S.cash += 2000000; fin('Ação extra do patrocinador', 2000000, 'receita'); S.board = clamp(S.board + 2, 5, 100); toast('Ação aceita: +R$ 2 milhões no caixa.'); }
+    if (v === 'a') { fin('Ação extra do patrocinador', 2000000, 'receita'); S.board = clamp(S.board + 2, 5, 100); toast('Ação aceita: +R$ 2 milhões no caixa.'); }
     else { S.fanHappiness = clamp((S.fanHappiness || 60) + 3, 0, 100); toast('Ação recusada: a torcida aprovou.'); }
   }
   S.pendingEvent = null; saveCareer(false); render();
@@ -6112,7 +6353,8 @@ function doShot(m, atkIsUser) {
     const shoot = sh.p ? (sh.p.fin * 0.62 + sh.p.vel * 0.16 + sh.p.pas * 0.22) : 66;
     const onT = clamp(0.34 + (shoot - 65) * 0.005 + (eff.chances - 1) * 0.03, 0.2, 0.56);
     const gkOpp = S.teams[m.oppIdx].strength - 4;
-    const conv = clamp(0.335 + (shoot - 66) * 0.005 - (gkOpp - 74) * 0.004, 0.16, 0.52);
+    let conv = clamp(0.335 + (shoot - 66) * 0.005 - (gkOpp - 74) * 0.004, 0.16, 0.52);
+    if (sh.p && traitOf(sh.p) === 'artilheiro') conv = Math.min(0.64, conv + 0.08);
     if (Math.random() < onT) {
       m.stats.uOn++;
       if (Math.random() < conv) {
@@ -6135,7 +6377,8 @@ function doShot(m, atkIsUser) {
     const shoot = opp.strength * 0.95;
     const onT = clamp(0.33 + (shoot - 74) * 0.005, 0.2, 0.52);
     const gk = gkOf(m);
-    const conv = clamp(0.335 + (shoot - 76) * 0.005 - (gk - 72) * 0.004, 0.16, 0.52);
+    let conv = clamp(0.335 + (shoot - 76) * 0.005 - (gk - 72) * 0.004, 0.16, 0.52);
+    if ((m.onField || []).map(findSquadPlayer).some((x) => x && x.pos === 'GOL' && traitOf(x) === 'muralha')) conv = Math.max(0.1, conv - 0.06);
     const shooter = pickOppShooter(m);
     if (Math.random() < onT) {
       m.stats.oOn++;
@@ -6279,8 +6522,13 @@ function tick() {
   const oppPl = opp.plan || PLAN_DEFS.principal;
   const oEff = planEffect(oppPl);
   const fitQ = staffQ('fitness');
+  const onF = (m.onField || []).map(findSquadPlayer).filter(Boolean);
+  const cntTrait = (k) => onF.filter((p) => traitOf(p) === k).length;
+  const nXer = Math.min(2, cntTrait('xerife'));
+  const nCer = Math.min(2, cntTrait('cerebro'));
+  const nMar = Math.min(3, cntTrait('maratonista'));
   // fôlego: a tática (pressão, ritmo, mentalidade, marcação, transições) muda o desgaste
-  m.stamina = clamp(m.stamina - Math.max(0.22, (0.50 + 0.24 * (eff.drain * po.drain - 1)) * (1 - (fitQ - 55) * 0.003)), 15, 100);
+  m.stamina = clamp(m.stamina - Math.max(0.22, (0.50 + 0.24 * (eff.drain * po.drain - 1)) * (1 - (fitQ - 55) * 0.003)) * (1 - 0.06 * nMar), 15, 100);
   m.oppStamina = clamp(m.oppStamina - Math.max(0.22, 0.48 * oEff.drain * (0.95 + Math.random() * 0.1)), 15, 100);
   if (m.callMinutes > 0) m.callMinutes--;
   const fatU = 0.72 + 0.28 * (m.stamina / 100);
@@ -6294,13 +6542,13 @@ function tick() {
   const oppMenF = Math.pow(0.80, m.oppSent || 0);
   m.uRating = teamRatingFor(m.onField, S.formation);
   const uAtk = m.uRating * menF * fatU * fitF * po.atk * eff.atk * rm.atk * call * homeF;
-  const uDef = m.uRating * menF * fatU * fitF * po.def * eff.def * rm.def * call * homeF;
+  const uDef = m.uRating * menF * fatU * fitF * po.def * eff.def * rm.def * call * homeF * (1 + 0.03 * nXer);
   const uMid = m.uRating * menF * fatU * fitF * eff.mid * rm.mid * call;
   const oAtk = opp.strength * oppMenF * fatO * oEff.atk;
   const oDef = opp.strength * oppMenF * fatO * oEff.def;
   const oMid = opp.strength * oppMenF * fatO * oEff.mid;
   // quem fica com a bola neste minuto (meio-campo, recuperação e pressão contam)
-  const pUserBall = clamp(0.5 + (uMid - oMid) * 0.010 + (eff.recover - oEff.recover) * 0.04 + (m.possTeam === 'user' ? 0.06 : -0.06), 0.25, 0.75);
+  const pUserBall = clamp(0.5 + (uMid - oMid) * 0.010 + (eff.recover - oEff.recover) * 0.04 + (m.possTeam === 'user' ? 0.06 : -0.06) + 0.02 * nCer, 0.25, 0.75);
   const atkIsUser = Math.random() < pUserBall;
   m.possTeam = atkIsUser ? 'user' : 'opp';
   if (atkIsUser) m.stats.uPoss++; else m.stats.oPoss++;
@@ -6602,6 +6850,7 @@ function applyAfterMatch(m) {
   const net = income + prize - wage - upk;
   ensureMetaState();
   if (net > 0) { S.track.posWeeks = (S.track.posWeeks || 0) + 1; if (S.track.posWeeks > S.track.bestPosWeeks) S.track.bestPosWeeks = S.track.posWeeks; } else S.track.posWeeks = 0;
+  try { noteWeekResult({ round: playedWeek, userWon, ug, og, bestRating: perf.length ? perf[0].rating : 0 }); } catch (e) {}
   // ===== avanço do tempo =====
   S.round = playedWeek + 1;
   // Auto-save: salva automaticamente a cada semana avançada
@@ -6625,7 +6874,7 @@ function applyAfterMatch(m) {
     if (wc.id === 'wc_clean' && og === 0) wc.progress = (wc.progress || 0) + 1;
     if (wc.id === 'wc_goals3') wc.progress = (wc.progress || 0) + ug;
     if (wc.id === 'wc_pos4') { const sorted = sortedTable(); const pos = sorted.findIndex((s) => s.team === S.teams[0]) + 1; if (pos <= 4) wc.progress = 1; }
-    if (wc.progress >= wc.target) { wc.done = true; if (!wc.claimed) { wc.claimed = true; const rw = wc.reward || {}; if (rw.cash) { S.cash += rw.cash; fin('Desafio da semana', rw.cash, 'premio'); } if (rw.rep) S.rep = clamp(S.rep + rw.rep, 5, 100); toast('Desafio da semana concluído!'); } }
+    if (wc.progress >= wc.target) { wc.done = true; if (!wc.claimed) { wc.claimed = true; const rw = wc.reward || {}; if (rw.cash) { fin('Desafio da semana', rw.cash, 'premio'); } if (rw.rep) S.rep = clamp(S.rep + rw.rep, 5, 100); toast('Desafio da semana concluído!'); } }
   }
   unlockAch('primeiro_jogo');
   if (userWon) unlockAch('primeira_vitoria');
@@ -6944,6 +7193,8 @@ const handlers = {
   'close-drawer': () => closeDrawer(),
   'go': (el) => { if (ui.screen === 'match' && M && !M.ended) { closeDrawer(); toast('Termine a partida antes de sair.'); return; } ui.leagueRound = null; go(el.dataset.screen); },
   'alerts-toggle': () => { ui.alertsAll = !ui.alertsAll; render(); },
+  'claim-daily': () => claimDaily(),
+  'claim-mission': (el) => claimMission(el.dataset.id),
   'new-form': () => { ui.landingForm = true; ui.nc.step = 'country'; ui.nc.country = null; ui.nc.leagueId = null; ui.nc.teamName = null; renderLanding(); },
   'back-landing': () => { ui.landingForm = false; renderLanding(); },
   'nc-color': (el) => { syncNcInputs(); ui.nc.color = el.dataset.v; renderLanding(); },
@@ -6977,8 +7228,8 @@ const handlers = {
   'staff-praise': () => staffPraise(),
   'staff-bonus': () => staffBonus(),
   'event-answer': (el) => resolveEvent(el.dataset.v),
-  'bank-borrow': (el) => { const amt = +el.dataset.id || 5000000; S.bankLoan = (S.bankLoan || 0) + amt; S.cash += amt; fin('Empréstimo bancário', amt, 'outros'); saveCareer(false); toast('Empréstimo de ' + money(amt) + ' contratado.'); render(); },
-  'bank-repay': () => { if (!S.bankLoan) return; const amt = Math.min(S.bankLoan, S.cash); S.bankLoan -= amt; S.cash -= amt; fin('Pagamento de empréstimo', -amt, 'outros'); saveCareer(false); toast('Pagamento de ' + money(amt) + ' realizado.'); render(); },
+  'bank-borrow': (el) => { const amt = +el.dataset.id || 5000000; S.bankLoan = (S.bankLoan || 0) + amt; fin('Empréstimo bancário', amt, 'outros'); saveCareer(false); toast('Empréstimo de ' + money(amt) + ' contratado.'); render(); },
+  'bank-repay': () => { if (!S.bankLoan) return; const amt = Math.min(S.bankLoan, S.cash); S.bankLoan -= amt; fin('Pagamento de empréstimo', -amt, 'outros'); saveCareer(false); toast('Pagamento de ' + money(amt) + ' realizado.'); render(); },
   'ticket-price': (el) => { S.ticketPrice = +el.dataset.id || 100; saveCareer(false); toast('Preço do ingresso: ' + S.ticketPrice + '%.'); render(); },
   'tutorial-done': () => { S.tutorialDone = true; saveCareer(false); toast('Tutorial concluído!'); render(); },
   'save-gameplan': (el) => { if (!S.gamePlans) S.gamePlans = {}; S.gamePlans[el.dataset.id] = JSON.parse(JSON.stringify(S.plans[S.plan] || {})); saveCareer(false); toast('Plano de jogo salvo para ' + el.dataset.id + '.'); render(); },
@@ -7013,7 +7264,6 @@ const handlers = {
     const winChance = clamp(rating / (rating + oppStrength), 0.25, 0.75);
     const won = Math.random() < winChance;
     const prize = won ? 3000000 : 1000000;
-    S.cash += prize;
     fin('Super Copa', prize, 'premio');
     if (won) { S.rep = clamp(S.rep + 3, 5, 100); unlockAch('liga'); }
     S.superCupPending = false;

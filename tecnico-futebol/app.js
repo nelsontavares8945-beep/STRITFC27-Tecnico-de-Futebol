@@ -117,21 +117,35 @@ const TRAINING = {
   recuperacao: { label: 'Recuperação', desc: 'Descanso ativo: devolve condição e ajuda a curar lesões.', gain: {}, cond: 0, heal: true },
   entrosamento: { label: 'Entrosamento', desc: 'Trabalho de conjunto: sobe o ajuste do plano de jogo.', gain: { pas: 0.08 }, cond: -5, fit: 6 },
   tatico: { label: 'Preparação tática', desc: 'Treino de jogadas: sobe o ajuste do plano de jogo.', gain: {}, cond: -4, fit: 8 },
+  bolaParada: { label: 'Bola parada', desc: 'Faltas e escanteios: melhora a execução ofensiva e defensiva em lances parados.', gain: { fin: 0.12, def: 0.10, pas: 0.06 }, cond: -4, fit: 4 },
+  goleiros: { label: 'Treino de goleiros', desc: 'Reflexo, saída de gol e reposição: evolução focada nos goleiros.', gain: { def: 0.20, fis: 0.08 }, cond: -5, pos: ['GOL'] },
+  jovens: { label: 'Promoção de base', desc: 'Desenvolvimento de jovens: acelera a evolução de atletas com menos de 23 anos.', gain: { pas: 0.10, fin: 0.10, def: 0.10, vel: 0.10, fis: 0.10 }, cond: -5, ageMax: 23 },
+  resistencia: { label: 'Resistência e carga', desc: 'Trabalho de carga: melhora a condição física e reduz o desgaste no jogo.', gain: { fis: 0.18, vel: 0.10 }, cond: -8, rest: 6 },
 };
-const TRAIN_KEYS = ['ataque', 'defesa', 'posse', 'finalizacao', 'fisico', 'recuperacao', 'entrosamento', 'tatico'];
+const TRAIN_KEYS = ['ataque', 'defesa', 'posse', 'finalizacao', 'fisico', 'recuperacao', 'entrosamento', 'tatico', 'bolaParada', 'goleiros', 'jovens', 'resistencia'];
 const INTENSITY = {
   leve: { label: 'Leve', gain: 0.55, risk: 0.006, rest: 12, desc: 'Poupa o elenco; evolução mais lenta.' },
   media: { label: 'Moderada', gain: 1.0, risk: 0.02, rest: 0, desc: 'Equilíbrio entre evolução e desgaste.' },
   pesada: { label: 'Pesada', gain: 1.5, risk: 0.055, rest: -10, desc: 'Mais evolução, mais desgaste e risco de lesão.' },
 };
 const INTENSITY_KEYS = ['leve', 'media', 'pesada'];
+const PERIODS = {
+  pretemporada: { label: 'Pré-temporada', desc: 'Carga alta e base física: mais evolução, mais desgaste.', gain: 1.25, cond: -4, risk: 1.15 },
+  manutencao: { label: 'Manutenção', desc: 'Equilíbrio: evolução estável e baixo risco de lesão.', gain: 1.0, cond: 0, risk: 0.85 },
+  pico: { label: 'Pico de forma', desc: 'Afinamento: menos carga, mais frescor para as partidas.', gain: 0.75, cond: 8, risk: 0.7 },
+  recuperacao: { label: 'Recuperação', desc: 'Descanso ativo: prioriza a condição e a cura de lesões.', gain: 0.5, cond: 12, risk: 0.5 },
+};
+const PERIOD_KEYS = ['pretemporada', 'manutencao', 'pico', 'recuperacao'];
 const STAFF_ROLES = {
   assistant: { label: 'Auxiliar técnico', icon: '🎓', desc: 'Acelera a evolução dos atletas e o entrosamento no treino.' },
   fitness: { label: 'Preparador físico', icon: '🏃', desc: 'Melhora a recuperação de condição física e reduz o desgaste.' },
   medical: { label: 'Equipe médica', icon: '🩺', desc: 'Recupera lesões mais rápido e reduz o risco de novas lesões.' },
   scout: { label: 'Observador', icon: '🔭', desc: 'Relatórios do adversário mais completos e precisos.' },
+  goalieCoach: { label: 'Treinador de goleiros', icon: '🧤', desc: 'Acelera a evolução de goleiros e melhora a defesa em bolas aéreas.' },
+  analyst: { label: 'Analista de desempenho', icon: '📊', desc: 'Gera relatórios pós-jogo e melhora a leitura tática do elenco.' },
+  physio: { label: 'Fisioterapeuta chefe', icon: '🩹', desc: 'Acelera a recuperação de lesões e reduz o risco em treinos pesados.' },
 };
-const STAFF_KEYS = ['assistant', 'fitness', 'medical', 'scout'];
+const STAFF_KEYS = ['assistant', 'fitness', 'medical', 'scout', 'goalieCoach', 'analyst', 'physio'];
 function staffWageOf(q) { return Math.round((7000 + q * 230) / 100) * 100; }
 function staffSignCost(q) { return staffWageOf(q) * 4; }
 const FAC = {
@@ -139,8 +153,10 @@ const FAC = {
   training: { label: 'Centro de treinamento', icon: '🏋️', desc: 'Acelera a evolução nos treinos.', cost: [0, 3000000, 6000000, 10000000, 15000000, 0] },
   medical: { label: 'Departamento médico', icon: '🏥', desc: 'Acelera a recuperação de lesões e reduz o risco.', cost: [0, 2500000, 5000000, 9000000, 14000000, 0] },
   youth: { label: 'Categorias de base', icon: '🌱', desc: 'Traz jovens mais promissores a cada temporada.', cost: [0, 2500000, 5500000, 9000000, 13000000, 0] },
+  analysis: { label: 'Centro de análise', icon: '📊', desc: 'Melhora a leitura tática e a preparação de partidas.', cost: [0, 2000000, 4500000, 8000000, 12000000, 0] },
+  goleiros: { label: 'Centro de goleiros', icon: '🧤', desc: 'Acelera a evolução de goleiros e reduz erros em bolas aéreas.', cost: [0, 2200000, 4800000, 8500000, 13000000, 0] },
 };
-const FAC_KEYS = ['stadium', 'training', 'medical', 'youth'];
+const FAC_KEYS = ['stadium', 'training', 'medical', 'youth', 'analysis', 'goleiros'];
 const COLORS = [
   { id: 'azul', c1: '#3fa9ff', c2: '#0a4d9a' }, { id: 'vermelho', c1: '#ff5a5a', c2: '#8a1414' },
   { id: 'verde', c1: '#46d17a', c2: '#0e6b34' }, { id: 'amarelo', c1: '#ffc94d', c2: '#8a5a00' },
@@ -1888,10 +1904,10 @@ function migrateV3(o) {
   o.plans = { principal: { ...PLAN_DEFS.principal, style: oldT.style || 'posse', press: oldT.press || 'media', tempo: oldT.tempo || 'normal' }, defensivo: { ...PLAN_DEFS.defensivo }, ofensivo: { ...PLAN_DEFS.ofensivo } };
   o.plan = 'principal'; o.tactics = o.plans.principal;
   const tf = o.trainFocus && TRAINING[o.trainFocus] ? o.trainFocus : 'fisico';
-  o.train = { focus: tf, intensity: 'media', indiv: [] }; delete o.trainFocus;
+  o.train = { focus: tf, intensity: 'media', period: 'manutencao', indiv: [] }; delete o.trainFocus;
   if (!o.staff) { o.staff = {}; STAFF_KEYS.forEach((k) => { o.staff[k] = makeStaff(k, randi(52, 66)); }); }
   if (!Array.isArray(o.staffMarket)) o.staffMarket = genStaffMarket();
-  if (!o.fac) o.fac = { training: 1, medical: 1, youth: 1 };
+  if (!o.fac) o.fac = { training: 1, medical: 1, youth: 1, analysis: 1, goleiros: 1 };
   if (!o.finance) o.finance = { ledger: [] };
   if (o.rep == null) o.rep = 35;
   if (!o.coachRecord) o.coachRecord = { seasons: Math.max(0, (o.season || 1) - 1), matches: 0, w: 0, d: 0, l: 0, leagueTitles: 0, cupTitles: 0, clubs: [{ name: o.teams[0].name, from: 1, to: null }] };
@@ -1987,15 +2003,18 @@ function hydrate(o) {
   if (!Array.isArray(o.offers)) o.offers = [];
   if (!o.cards) o.cards = {};
   if (!o.scorers) o.scorers = emptyScorers();
-  if (!o.train) o.train = { focus: 'fisico', intensity: 'media', indiv: [] };
+  if (!o.train) o.train = { focus: 'fisico', intensity: 'media', period: 'manutencao', indiv: [] };
   if (!Array.isArray(o.train.indiv)) o.train.indiv = [];
+  if (!o.train.period || !PERIODS[o.train.period]) o.train.period = 'manutencao';
   if (o.trainedRound == null) o.trainedRound = -1;
   if (!o.roles) o.roles = {};
   if (!o.takers) o.takers = { pen: null, fk: null, corner: null };
   if (o.fit == null) o.fit = 55;
   if (!o.staff) { o.staff = {}; STAFF_KEYS.forEach((k) => { o.staff[k] = makeStaff(k, randi(52, 66)); }); }
+  STAFF_KEYS.forEach((k) => { if (!o.staff[k]) o.staff[k] = makeStaff(k, randi(40, 60)); });
   if (!Array.isArray(o.staffMarket)) o.staffMarket = genStaffMarket();
-  if (!o.fac) o.fac = { training: 1, medical: 1, youth: 1 };
+  if (!o.fac) o.fac = { training: 1, medical: 1, youth: 1, analysis: 1, goleiros: 1 };
+  FAC_KEYS.forEach((k) => { if (o.fac[k] == null) o.fac[k] = 1; });
   if (o.works === undefined) o.works = null;
   if (!o.finance) o.finance = { ledger: [] };
   if (o.rep == null) o.rep = 35;
@@ -2461,8 +2480,8 @@ function startCareer() {
     schedule: buildSchedule(), cup: makeCup(), continental: makeContinental(), offers: [], cards: {}, scorers: emptyScorers(),
     squad, lineup: autoLineup(squad, formation), formation,
     plans: defaultPlans(), plan: 'principal', tactics: null, roles: {}, captain: null, takers: { pen: null, fk: null, corner: null }, fit: 55,
-    train: { focus: 'fisico', intensity: 'media', indiv: [] }, trainedRound: -1, trainReport: null,
-    staff, staffMarket: genStaffMarket(), fac: { training: 1, medical: 1, youth: 1 }, works: null,
+    train: { focus: 'fisico', intensity: 'media', period: 'manutencao', indiv: [] }, trainedRound: -1, trainReport: null,
+    staff, staffMarket: genStaffMarket(), fac: { training: 1, medical: 1, youth: 1, analysis: 1, goleiros: 1 }, works: null,
     finance: { ledger: [] }, rep: 34, unbeaten: 0,
     fanHappiness: 60, ticketPrice: 100, sponsorDeal: null, bankLoan: 0, favorites: [], gamePlans: {}, theme: 'dark', tutorialDone: false, merchRevenue: 0,
     weeklyChallenge: null, challenges: [], division: 1, prevCupChamp: null, superCupPending: false, continental: null, lastUndo: null,
@@ -2738,7 +2757,7 @@ function acceptJob(idx) {
   resetSeasonTrack();
   S.preMatchTalk = null; S.streakLosses = 0;
   S.cash = Math.round((8000000 + Math.max(0, newClub.strength - 70) * 1000000) / 100000) * 100000;
-  S.stadium = clamp(1 + Math.floor((newClub.strength - 70) / 8), 1, 3); S.fac = { training: 2, medical: 2, youth: 2 }; S.works = null;
+  S.stadium = clamp(1 + Math.floor((newClub.strength - 70) / 8), 1, 3); S.fac = { training: 2, medical: 2, youth: 2, analysis: 2, goleiros: 2 }; S.works = null;
   S.staff = {}; STAFF_KEYS.forEach((k) => { S.staff[k] = makeStaff(k, randi(52, 68)); });
   S.staffMarket = genStaffMarket();
   (S.coachRecord.clubs || []).forEach((c) => { if (c.to == null) c.to = S.season; });
@@ -2752,6 +2771,16 @@ function acceptJob(idx) {
 function declineJob(idx) { if (!S.jobOffers) return; S.jobOffers.splice(idx, 1); toast('Proposta recusada.'); render(); }
 // ===== Treino =====
 function staffQ(role) { const s = S.staff && S.staff[role]; return s ? s.quality : 40; }
+function staffSynergyBonus() {
+  if (!S.staff) return 1;
+  const filled = STAFF_KEYS.filter((k) => S.staff[k]).length;
+  const total = STAFF_KEYS.length;
+  const ratio = filled / total;
+  const qAvg = STAFF_KEYS.reduce((a, k) => a + staffQ(k), 0) / total;
+  let bonus = 1 + (ratio - 0.5) * 0.12 + (qAvg - 60) * 0.0015;
+  if (ratio >= 1) bonus += 0.06;
+  return clamp(bonus, 0.85, 1.25);
+}
 function addIndiv(pid) {
   const p = findSquadPlayer(pid); if (!p) return;
   if (!S.train.indiv) S.train.indiv = [];
@@ -2765,9 +2794,11 @@ function setIndivFocus(pid, focus) { const it = (S.train.indiv || []).find((x) =
 function applyTraining() { snapshotUndo('Treino aplicado');
   if (!S) return;
   if (S.trainedRound === S.round) { toast('O treino desta semana já foi aplicado. Conclua a partida para liberar a próxima semana.'); return; }
-  const tr = S.train || (S.train = { focus: 'fisico', intensity: 'media', indiv: [] });
+  const tr = S.train || (S.train = { focus: 'fisico', intensity: 'media', period: 'manutencao', indiv: [] });
+  if (!tr.period || !PERIODS[tr.period]) tr.period = 'manutencao';
   const f = TRAINING[tr.focus] || TRAINING.fisico;
   const it = INTENSITY[tr.intensity] || INTENSITY.media;
+  const period = PERIODS[tr.period] || PERIODS.manutencao;
   const coachQ = staffQ('assistant'), fitQ = staffQ('fitness'), medQ = staffQ('medical');
   const fitLv = S.fac.training, medLv = S.fac.medical;
   const evolved = [], injured = [], healed = [], indivDone = [], integrated = [];
@@ -2801,25 +2832,30 @@ function applyTraining() { snapshotUndo('Treino aplicado');
       return;
     }
     if (p.integrationMode === 'direct' && p.integration != null && p.integration < 100) progressIntegration(p, 8);
-    if (ff.gain && Object.keys(ff.gain).length) {
+    if (ff.pos && !ff.pos.includes(p.pos)) { /* foco específico por posição: outros jogadores não evoluem neste foco */ }
+    if (ff.ageMax && p.age > ff.ageMax) { /* foco de jovens: veteranos não evoluem neste foco */ }
+    const skipGain = (ff.pos && !ff.pos.includes(p.pos)) || (ff.ageMax && p.age > ff.ageMax);
+    if (!skipGain && ff.gain && Object.keys(ff.gain).length) {
       const ageF = p.age <= 21 ? 1.35 : p.age <= 25 ? 1.1 : p.age <= 29 ? 0.85 : 0.5;
       const facF = 0.85 + fitLv * 0.05 + (coachQ - 55) * 0.006;
       const capF = p.ovr >= p.pot ? 0.3 : 1;
       const attrs = attrsFor(p);
       Object.keys(ff.gain).forEach((a) => {
         if (!attrs.includes(a)) return;
-        const ch = clamp(ff.gain[a] * it.gain * ageF * facF * capF * (isInd ? 1.7 : 1) * (1 + 0.25 * coachSkillLevel('training')), 0, 0.75);
+        const periodGain = period.gain || 1;
+        const synergy = staffSynergyBonus();
+        const ch = clamp(ff.gain[a] * it.gain * ageF * facF * capF * (isInd ? 1.7 : 1) * (1 + 0.25 * coachSkillLevel('training')) * periodGain * synergy, 0, 0.75);
         if (Math.random() < ch) { p[a] = clamp(p[a] + 1, 15, 99); if (!evolved.includes(p.name)) evolved.push(p.name); }
       });
       refreshPlayer(p);
     }
     let dCond;
-    if (ff.heal) dCond = 26 + it.rest;
-    else dCond = ff.cond + it.rest;
+    if (ff.heal) dCond = 26 + it.rest + (period.cond || 0);
+    else dCond = ff.cond + it.rest + (period.cond || 0);
     const fitFac = 1 + (fitQ - 55) * 0.004;
     if (dCond > 0) p.cond = Math.round(clamp(p.cond + dCond * fitFac, 0, 100));
     else p.cond = Math.round(clamp(p.cond + dCond / fitFac, 10, 100));
-    let risk = it.risk * (p.cond < 60 ? 1.6 : 1) * (1 - (medQ - 55) * 0.008) * (1 - medLv * 0.07) * (1 - coachSkillLevel('medical') * 0.04);
+    let risk = it.risk * (p.cond < 60 ? 1.6 : 1) * (1 - (medQ - 55) * 0.008) * (1 - medLv * 0.07) * (1 - coachSkillLevel('medical') * 0.04) * (period.risk || 1);
     if (focusKey === 'fisico') risk *= 1.25;
     if (focusKey === 'recuperacao') risk = 0;
     if (Math.random() < Math.max(0, risk)) {
@@ -2831,11 +2867,11 @@ function applyTraining() { snapshotUndo('Treino aplicado');
     }
     if (isInd) indivDone.push(p.name);
   });
-  const fitGain = (f.fit || 0) * (tr.intensity === 'pesada' ? 1.1 : tr.intensity === 'leve' ? 0.8 : 1) * (1 + (coachQ - 55) * 0.006);
+  const fitGain = (f.fit || 0) * (tr.intensity === 'pesada' ? 1.1 : tr.intensity === 'leve' ? 0.8 : 1) * (1 + (coachQ - 55) * 0.006) * (period.gain || 1);
   if (fitGain) S.fit = clamp(S.fit + fitGain, 20, 100);
   else S.fit = clamp(S.fit + 1, 20, 100);
   S.trainedRound = S.round;
-  S.trainReport = { week: S.round + 1, focus: tr.focus, intensity: tr.intensity, evolved: evolved.slice(0, 8), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ };
+  S.trainReport = { week: S.round + 1, focus: tr.focus, intensity: tr.intensity, period: tr.period, evolved: evolved.slice(0, 8), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ, synergy: staffSynergyBonus() };
   const parts = [];
   parts.push(`Treino coletivo: ${f.label} (intensidade ${it.label.toLowerCase()}).`);
   if (indivDone.length) parts.push(`Individual: ${indivDone.join(', ')}.`);
@@ -4518,7 +4554,10 @@ function renderTactics() {
           </div>
           <div class="stack">
             <div>
-              <div class="lbl" style="margin-bottom:.15rem">Intensidade</div>
+              <div class="lbl" style="margin-bottom:.15rem">Periodização</div>
+              <div class="chips">${PERIOD_KEYS.map((k) => `<button class="chip sm ${tr.period === k ? 'on' : ''}" data-action="train-period" data-v="${k}">${PERIODS[k].label}</button>`).join('')}</div>
+              <div class="small muted" style="margin-top:.2rem">${PERIODS[tr.period || 'manutencao'].desc}</div>
+            <div class="lbl" style="margin-top:.4rem;margin-bottom:.15rem">Intensidade</div>
               <div class="chips">${INTENSITY_KEYS.map((k) => `<button class="chip sm ${tr.intensity === k ? 'on' : ''}" data-action="train-intensity" data-v="${k}">${INTENSITY[k].label}</button>`).join('')}</div>
               <div class="small muted" style="margin-top:.25rem">${INTENSITY[tr.intensity].desc} Risco de lesão no treino: ${(INTENSITY[tr.intensity].risk * 100).toFixed(1)}% por atleta.</div>
             </div>
@@ -4532,17 +4571,17 @@ function renderTactics() {
           </div>
         </div>
         <div class="row wrap" style="margin-top:.5rem">
-          <button class="btn ${trained ? '' : 'primary'} small" data-action="apply-train" ${trained ? 'disabled' : ''}>${trained ? '✓ Treino da semana aplicado' : `Aplicar treino: ${f.label} (${INTENSITY[tr.intensity].label})`}</button>
+          <button class="btn ${trained ? '' : 'primary'} small ${trained ? '' : 'sfc-glow'}" data-action="apply-train" ${trained ? 'disabled' : ''}>${trained ? '✓ Treino da semana aplicado' : `Aplicar treino: ${f.label} (${INTENSITY[tr.intensity].label})`}</button>
           <span class="small muted">${trained ? 'O elenco já treinou nesta semana. Depois da partida você escolhe outro foco.' : 'O treino vale para a semana atual. Jogadores lesionados só fazem recuperação.'}</span>
         </div>
-        <div class="small muted" style="margin-top:.35rem">Comissão: auxiliar ${staffQ('assistant')} · preparador ${staffQ('fitness')} · médico ${staffQ('medical')} · CT nível ${S.fac.training} · DM nível ${S.fac.medical}. <button class="btn small ghost" data-action="go" data-screen="staff">Melhorar</button></div>
+        <div class="small muted" style="margin-top:.35rem">Comissão: auxiliar ${staffQ('assistant')} · preparador ${staffQ('fitness')} · médico ${staffQ('medical')} · CT nível ${S.fac.training} · DM nível ${S.fac.medical} · sinergia ${Math.round(staffSynergyBonus() * 100)}%. <button class="btn small ghost" data-action="go" data-screen="staff">Melhorar</button></div>
         ${applied ? `<div class="report" style="margin-top:.5rem"><div class="lbl">Resultado do último treino · Semana ${reps.week}</div>
-          <div class="small">${TRAINING[reps.focus] ? TRAINING[reps.focus].label : reps.focus} (${INTENSITY[reps.intensity] ? INTENSITY[reps.intensity].label : reps.intensity})</div>
+          <div class="small">${TRAINING[reps.focus] ? TRAINING[reps.focus].label : reps.focus} (${INTENSITY[reps.intensity] ? INTENSITY[reps.intensity].label : reps.intensity}) · ${PERIODS[reps.period] ? PERIODS[reps.period].label : 'Manutenção'}</div>
           <div class="small">${reps.evolvedN ? `Evoluíram (${reps.evolvedN}): ${reps.evolved.map(esc).join(', ')}${reps.evolvedN > reps.evolved.length ? ' e mais' : ''}.` : 'Nenhum atributo evoluiu neste treino.'}</div>
           ${reps.indiv.length ? `<div class="small">Individuais: ${reps.indiv.map(esc).join(', ')}.</div>` : ''}
           ${reps.healed.length ? `<div class="small" style="color:#46e0a1">Liberados pelo DM: ${reps.healed.map(esc).join(', ')}.</div>` : ''}
           ${reps.injured.length ? `<div class="small" style="color:#ff9a9a">Lesões no treino: ${reps.injured.map((x) => esc(x.name) + ' (' + x.weeks + ' sem)').join(', ')}.</div>` : ''}
-          <div class="small muted">Entrosamento do plano: ${reps.fit}% · auxiliar ${reps.coachQ} · preparador ${reps.fitQ} · médico ${reps.medQ}</div></div>` : ''}
+          <div class="small muted">Entrosamento do plano: ${reps.fit}% · auxiliar ${reps.coachQ} · preparador ${reps.fitQ} · médico ${reps.medQ} · sinergia ${Math.round((reps.synergy || 1) * 100)}%</div></div>` : ''}
       </div>
     </div>
   `;
@@ -4880,6 +4919,7 @@ function renderStaff() {
   return `${head('Comissão e obras', `Comissão: ${money(staffWage())}/sem · manutenção: ${money(upkeepCost())}/sem · caixa ${money(S.cash)}`)}
     <div class="grid cols-2">
       <div class="stack">
+        <div class="card" style="padding:.5rem .6rem"><div class="row"><span style="font-size:1.1rem">🤝</span><div class="grow"><div class="strong">Sinergia da comissão</div><div class="small muted">Quanto mais cargos preenchidos e mais qualidade, maior o bônus de treino, recuperação e desenvolvimento.</div></div><span class="gold" style="letter-spacing:.06em">${Math.round(staffSynergyBonus() * 100)}%</span></div><div class="row" style="margin-top:.3rem"><span class="bar" style="flex:1"><i style="width:${Math.round((staffSynergyBonus() - 0.85) / 0.4 * 100)}%;background:#46e0a1"></i></span></div><div class="small muted" style="margin-top:.2rem">Cargos preenchidos: ${STAFF_KEYS.filter((k) => S.staff && S.staff[k]).length}/${STAFF_KEYS.length}.</div></div>
         <div class="section-title" style="margin-top:0">Sua comissão técnica</div>
         ${roleCards}
         <div class="card">
@@ -6735,6 +6775,7 @@ function tacSet(k, v) {
 }
 function trainFocus(v) { if (!TRAINING[v]) return; S.train.focus = v; saveCareer(false); render(); }
 function trainIntensity(v) { if (!INTENSITY[v]) return; S.train.intensity = v; saveCareer(false); render(); }
+function trainPeriod(v) { if (!PERIODS[v]) return; S.train.period = v; saveCareer(false); render(); }
 
 // ===== Ações (delegação de eventos) =====
 const handlers = {
@@ -6846,6 +6887,7 @@ const handlers = {
   'tac-set': (el) => tacSet(el.dataset.k, el.dataset.v),
   'train-focus': (el) => trainFocus(el.dataset.v),
   'train-intensity': (el) => trainIntensity(el.dataset.v),
+  'train-period': (el) => trainPeriod(el.dataset.v),
   'apply-train': () => applyTraining(),
   'indiv-open': () => openIndivPicker(),
   'add-indiv': (el) => { addIndiv(el.dataset.id); closeModal(); render(); },

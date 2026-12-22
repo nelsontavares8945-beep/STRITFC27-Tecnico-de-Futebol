@@ -647,3 +647,48 @@ body.light-theme .modal-card { background: linear-gradient(165deg, rgba(255,255,
 body.light-theme .toast { background: linear-gradient(135deg,#d1fae5,#a7f3d0); border-color:#6ee7b7; color:#064e3b; }
 body.light-theme .pitch-v, body.light-theme .m-pitch { background: linear-gradient(180deg,#22c55e,#16a34a); }
 body.light-theme #pitch { background: linear-gradient(180deg,#22c55e,#16a34a); }
+
+/* ============ Animações ============ */
+@keyframes sfc-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes sfc-slide-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes sfc-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes sfc-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes sfc-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+@keyframes sfc-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes sfc-glow { 0%, 100% { box-shadow: 0 0 0 rgba(45,212,160,0); } 50% { box-shadow: 0 0 18px rgba(45,212,160,.35); } }
+@keyframes sfc-spin { to { transform: rotate(360deg); } }
+
+.sfc-fade { animation: sfc-fade-in .28s ease both; }
+.sfc-slide { animation: sfc-slide-up .32s ease both; }
+.sfc-pulse { animation: sfc-pulse .9s ease-in-out infinite; }
+.sfc-shake { animation: sfc-shake .4s ease; }
+.sfc-bounce { animation: sfc-bounce 1.2s ease-in-out infinite; }
+.sfc-glow { animation: sfc-glow 2s ease-in-out infinite; }
+
+.card, .tile, .lrow { animation: sfc-fade-in .22s ease both; }
+.btn { transition: transform .12s ease, box-shadow .12s ease, filter .12s ease; }
+.btn:active { transform: scale(.96); }
+.btn.primary:hover { filter: brightness(1.08); }
+
+.bar i { transition: width .6s cubic-bezier(.2,.8,.2,1); }
+.bar.shimmer i {
+  background: linear-gradient(90deg, rgba(45,212,160,.6), rgba(245,197,66,.9), rgba(45,212,160,.6));
+  background-size: 200% 100%;
+  animation: sfc-shimmer 1.6s linear infinite;
+}
+
+.toast { animation: sfc-slide-up .25s ease both; }
+.modal-card { animation: sfc-slide-up .22s ease both; }
+
+.opt.on, .chip.on, .m-plan-btn.on { transition: transform .15s ease, box-shadow .15s ease; box-shadow: 0 0 0 1px rgba(45,212,160,.35), 0 6px 14px rgba(45,212,160,.18); }
+
+/* progress bars animadas */
+.train-progress { height: 6px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
+.train-progress > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2dd4a0, #f5c542); transition: width .7s cubic-bezier(.2,.8,.2,1); }
+
+/* badge de lesão pulsante */
+.tb-inj { animation: sfc-pulse 1.4s ease-in-out infinite; }
+
+/* card de sinergia */
+.staff-card { transition: transform .18s ease, border-color .18s ease; }
+.staff-card:hover { transform: translateY(-2px); border-color: rgba(45,212,160,.3); }

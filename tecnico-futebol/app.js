@@ -2111,6 +2111,37 @@ function hydrate(o) {
   if (typeof o.finance.interest !== 'number') o.finance.interest = 0;
   if (typeof o.finance.revenue !== 'number') o.finance.revenue = 0;
   if (typeof o.finance.expenses !== 'number') o.finance.expenses = 0;
+  // v35: sistemas aprofundados de torcida, patrocínios e vestiário
+  if (!o.fans || typeof o.fans !== 'object') o.fans = { plan: null, members: 0, campaignRound: -99, total: 0, campaigns: 0, history: [], lastWeek: null, engagement: 50, seasonTickets: 0, churn: 0, merchRevenue: 0, lastMilestone: 0, happinessHistory: [] };
+  if (typeof o.fans.engagement !== 'number') o.fans.engagement = 50;
+  if (typeof o.fans.seasonTickets !== 'number') o.fans.seasonTickets = 0;
+  if (typeof o.fans.churn !== 'number') o.fans.churn = 0;
+  if (typeof o.fans.merchRevenue !== 'number') o.fans.merchRevenue = 0;
+  if (typeof o.fans.lastMilestone !== 'number') o.fans.lastMilestone = 0;
+  if (!Array.isArray(o.fans.happinessHistory)) o.fans.happinessHistory = [];
+  if (!o.sponsors || typeof o.sponsors !== 'object') o.sponsors = { master: null, kit: null, ct: null };
+  ['master', 'kit', 'ct'].forEach((k) => { if (o.sponsors[k] === undefined) o.sponsors[k] = null; });
+  if (!o.sponsors.meta || typeof o.sponsors.meta !== 'object') o.sponsors.meta = { satisfaction: 60, reputation: 50, renewals: 0, lost: 0, bonusPaid: 0, earlyTerminations: 0, lastTick: -1 };
+  const _sp = o.sponsors.meta;
+  if (typeof _sp.satisfaction !== 'number') _sp.satisfaction = 60;
+  if (typeof _sp.reputation !== 'number') _sp.reputation = 50;
+  if (typeof _sp.renewals !== 'number') _sp.renewals = 0;
+  if (typeof _sp.lost !== 'number') _sp.lost = 0;
+  if (typeof _sp.bonusPaid !== 'number') _sp.bonusPaid = 0;
+  if (typeof _sp.earlyTerminations !== 'number') _sp.earlyTerminations = 0;
+  if (typeof _sp.lastTick !== 'number') _sp.lastTick = -1;
+  if (!o.dressing || typeof o.dressing !== 'object') o.dressing = { cohesion: 60, leaders: [], conflicts: [], talks: 0, lastTalkRound: -1, classicWins: 0, cohesionHistory: [], moraleEvents: 0, lastConflictRound: -1, talksThisSeason: 0, transferRequests: 0 };
+  if (!Array.isArray(o.dressing.leaders)) o.dressing.leaders = [];
+  if (!Array.isArray(o.dressing.conflicts)) o.dressing.conflicts = [];
+  if (typeof o.dressing.cohesion !== 'number') o.dressing.cohesion = 60;
+  if (typeof o.dressing.lastTalkRound !== 'number') o.dressing.lastTalkRound = -1;
+  if (typeof o.dressing.talks !== 'number') o.dressing.talks = 0;
+  if (typeof o.dressing.classicWins !== 'number') o.dressing.classicWins = 0;
+  if (!Array.isArray(o.dressing.cohesionHistory)) o.dressing.cohesionHistory = [];
+  if (typeof o.dressing.moraleEvents !== 'number') o.dressing.moraleEvents = 0;
+  if (typeof o.dressing.lastConflictRound !== 'number') o.dressing.lastConflictRound = -1;
+  if (typeof o.dressing.talksThisSeason !== 'number') o.dressing.talksThisSeason = 0;
+  if (typeof o.dressing.transferRequests !== 'number') o.dressing.transferRequests = 0;
   return o;
 }
 function saveCareer(showMsg) {
@@ -4711,7 +4742,7 @@ const FAN_CAMPAIGNS = {
 const FAN_CAMPAIGN_KEYS = ['redes', 'aberto', 'radio', 'bairro'];
 function ensureFansState() {
   if (!S) return null;
-  if (!S.fans || typeof S.fans !== 'object') S.fans = { plan: null, members: 0, campaignRound: -99, total: 0, campaigns: 0, history: [], lastWeek: null };
+  if (!S.fans || typeof S.fans !== 'object') S.fans = { plan: null, members: 0, campaignRound: -99, total: 0, campaigns: 0, history: [], lastWeek: null, engagement: 50, seasonTickets: 0, churn: 0, merchRevenue: 0, lastMilestone: 0, happinessHistory: [] };
   const f = S.fans;
   if (f.plan !== null && !FAN_PLANS[f.plan]) f.plan = null;
   if (typeof f.members !== 'number') f.members = 0;
@@ -4720,6 +4751,12 @@ function ensureFansState() {
   if (typeof f.campaigns !== 'number') f.campaigns = 0;
   if (!Array.isArray(f.history)) f.history = [];
   if (f.lastWeek === undefined) f.lastWeek = null;
+  if (typeof f.engagement !== 'number') f.engagement = 50;
+  if (typeof f.seasonTickets !== 'number') f.seasonTickets = 0;
+  if (typeof f.churn !== 'number') f.churn = 0;
+  if (typeof f.merchRevenue !== 'number') f.merchRevenue = 0;
+  if (typeof f.lastMilestone !== 'number') f.lastMilestone = 0;
+  if (!Array.isArray(f.happinessHistory)) f.happinessHistory = [];
   return f;
 }
 function fanPlan() { const f = ensureFansState(); return f && f.plan ? FAN_PLANS[f.plan] : null; }
@@ -4774,21 +4811,37 @@ function updateFansWeekly() {
   const f = ensureFansState();
   const plan = fanPlan();
   const before = f.members || 0;
+  const fan = S.fanHappiness == null ? 60 : S.fanHappiness;
+  f.happinessHistory.push({ week: (S.round || 0) + 1, value: fan });
+  if (f.happinessHistory.length > 8) f.happinessHistory = f.happinessHistory.slice(-8);
+  const winBoost = (S.lastResult && S.lastResult.userScore > S.lastResult.oppScore) ? 4 : (S.lastResult && S.lastResult.userScore < S.lastResult.oppScore) ? -4 : 1;
+  f.engagement = Math.round(clamp((f.engagement || 50) + winBoost + (fan - 60) * 0.15, 0, 100));
   let income = 0;
   if (plan) {
     const target = fansTarget();
     const diff = target - f.members;
     const delta = Math.abs(diff) < 40 ? diff : Math.round(diff * 0.28);
-    f.members = Math.round(clamp(f.members + delta, 0, FANS_MAX));
-    if (f.members >= 5000) unlockAch('socios');
+    let churnLoss = 0;
+    if (fan < 40) churnLoss = Math.round(f.members * 0.02);
+    if (fan < 25) churnLoss = Math.round(f.members * 0.05);
+    f.churn = churnLoss;
+    f.members = Math.round(clamp(f.members + delta - churnLoss, 0, FANS_MAX));
+    if (f.engagement >= 70 && f.members >= 1000) f.seasonTickets = Math.round(clamp(f.seasonTickets + Math.round(f.members * 0.02), 0, Math.round(f.members * 0.4)));
+    if (f.members >= 2000 && f.lastMilestone < 2000) { f.lastMilestone = 2000; mail('Torcida', 'Marco de sócios', 'O clube alcançou 2.000 sócios-torcedores! A torcida ganha +1 de felicidade por semana.', true, { link: 'fans' }); }
+    if (f.members >= 5000 && f.lastMilestone < 5000) { f.lastMilestone = 5000; unlockAch('socios'); mail('Torcida', 'Marco de sócios', 'O clube alcançou 5.000 sócios-torcedores! A torcida ganha +1 de felicidade por semana.', true, { link: 'fans' }); }
+    if (f.members >= 8000 && f.lastMilestone < 8000) { f.lastMilestone = 8000; mail('Torcida', 'Marco de sócios', 'O clube alcançou 8.000 sócios-torcedores! A torcida ganha mais +1 de felicidade por semana.', true, { link: 'fans' }); }
     if (f.members >= 2000) S.fanHappiness = Math.round(clamp((S.fanHappiness == null ? 60 : S.fanHappiness) + 1, 0, 100));
     if (f.members >= 8000) S.fanHappiness = Math.round(clamp((S.fanHappiness == null ? 60 : S.fanHappiness) + 1, 0, 100));
     income = fansIncomeWeekly();
+    if (f.seasonTickets > 0) { const stIncome = Math.round(f.seasonTickets * (plan.fee || 0) * 0.5); income += stIncome; f.total = (f.total || 0) + stIncome; }
     f.total = (f.total || 0) + income;
+    if (fan < 30) S.board = clamp((S.board || 60) - 1, 5, 100);
+    const merch = Math.round((fan / 100) * (f.members || 0) * 5);
+    f.merchRevenue = (f.merchRevenue || 0) + merch;
   }
-  f.lastWeek = { week: (S.round || 0) + 1, members: f.members, delta: f.members - before, income, plan: f.plan || null };
+  f.lastWeek = { week: (S.round || 0) + 1, members: f.members, delta: f.members - before, income, plan: f.plan || null, engagement: f.engagement, churn: f.churn };
   if (!Array.isArray(f.history)) f.history = [];
-  f.history.push({ week: (S.round || 0) + 1, members: f.members, income });
+  f.history.push({ week: (S.round || 0) + 1, members: f.members, income, engagement: f.engagement });
   if (f.history.length > 8) f.history = f.history.slice(-8);
   return income;
 }
@@ -4864,6 +4917,15 @@ function ensureSponsorsState() {
   if (!S) return null;
   if (!S.sponsors || typeof S.sponsors !== 'object') S.sponsors = { master: null, kit: null, ct: null };
   SPONSOR_SLOT_KEYS.forEach((k) => { if (S.sponsors[k] === undefined) S.sponsors[k] = null; });
+  if (!S.sponsors.meta || typeof S.sponsors.meta !== 'object') S.sponsors.meta = { satisfaction: 60, reputation: 50, renewals: 0, lost: 0, bonusPaid: 0, earlyTerminations: 0, lastTick: -1 };
+  const m = S.sponsors.meta;
+  if (typeof m.satisfaction !== 'number') m.satisfaction = 60;
+  if (typeof m.reputation !== 'number') m.reputation = 50;
+  if (typeof m.renewals !== 'number') m.renewals = 0;
+  if (typeof m.lost !== 'number') m.lost = 0;
+  if (typeof m.bonusPaid !== 'number') m.bonusPaid = 0;
+  if (typeof m.earlyTerminations !== 'number') m.earlyTerminations = 0;
+  if (typeof m.lastTick !== 'number') m.lastTick = -1;
   // migra o contrato antigo de patrocínio (save anterior à v30)
   if (!S.sponsors.master && S.sponsorDeal && typeof S.sponsorDeal === 'object' && S.sponsorDeal.weekly) {
     S.sponsors.master = { slot: 'master', name: S.sponsorDeal.name || 'Patrocínio', weekly: S.sponsorDeal.weekly, weeksLeft: S.sponsorDeal.weeksLeft == null ? 10 : S.sponsorDeal.weeksLeft, weeks: 20, bonus: null, signing: 0, legacy: true };
@@ -4986,7 +5048,25 @@ function sponsorCancelDo(slot) {
 }
 function tickSponsorsWeekly(userWon, ug, og) {
   ensureSponsorsState();
+  const meta = S.sponsors.meta;
   const notes = [];
+  // satisfação dos patrocinadores reage a resultados, diretoria e torcida
+  const fan = S.fanHappiness == null ? 60 : S.fanHappiness;
+  const board = S.board == null ? 60 : S.board;
+  let satDelta = 0;
+  if (userWon) satDelta += 4;
+  else if (S.lastResult && S.lastResult.userScore < S.lastResult.oppScore) satDelta -= 3;
+  if (ug - (S.lastResult ? S.lastResult.oppScore : 0) >= 3) satDelta += 2;
+  satDelta += (board - 60) * 0.05;
+  satDelta += (fan - 60) * 0.04;
+  meta.satisfaction = Math.round(clamp((meta.satisfaction || 60) + satDelta, 0, 100));
+  meta.reputation = Math.round(clamp((meta.reputation || 50) + (userWon ? 1 : -1) + (board > 70 ? 1 : 0), 0, 100));
+  // bônus de satisfação: contratos ativos pagam 5% a mais quando satisfação alta
+  const activeSlots = SPONSOR_SLOT_KEYS.filter((k) => S.sponsors[k]);
+  if (meta.satisfaction >= 70 && activeSlots.length) {
+    const bonus = Math.round(sponsorWeeklyTotal() * 0.05);
+    if (bonus > 0) { fin('Bônus de satisfação dos patrocinadores', bonus, 'premio'); meta.bonusPaid = (meta.bonusPaid || 0) + bonus; notes.push(`Patrocinadores satisfeitos: +${money(bonus)}`); }
+  }
   SPONSOR_SLOT_KEYS.forEach((slot) => {
     const d = S.sponsors[slot]; if (!d) return;
     if (d.bonus && d.bonus.amount && SPONSOR_BONUSES[d.bonus.type]) {
@@ -4994,15 +5074,42 @@ function tickSponsorsWeekly(userWon, ug, og) {
       if (d.bonus.type === 'win' && userWon) amt = d.bonus.amount;
       else if (d.bonus.type === 'clean' && og === 0) amt = d.bonus.amount;
       else if (d.bonus.type === 'goal' && ug > 0) amt = Math.min(4, ug) * d.bonus.amount;
-      if (amt > 0) { fin('Bônus de patrocínio (' + d.name + '): ' + SPONSOR_BONUSES[d.bonus.type].label, amt, 'premio'); notes.push(`${d.name}: +${money(amt)} (${SPONSOR_BONUSES[d.bonus.type].label})`); }
+      if (amt > 0) { fin('Bônus de patrocínio (' + d.name + '): ' + SPONSOR_BONUSES[d.bonus.type].label, amt, 'premio'); meta.bonusPaid = (meta.bonusPaid || 0) + amt; notes.push(`${d.name}: +${money(amt)} (${SPONSOR_BONUSES[d.bonus.type].label})`); }
+    }
+    // rescisão antecipada por baixa satisfação
+    if (meta.satisfaction < 30 && (d.weeksLeft || 0) > 4 && Math.random() < 0.2) {
+      mail('Patrocínio', 'Contrato rescindido', `${d.name} (${SPONSOR_SLOTS[slot].label}) rescindiu o contrato por insatisfação com o desempenho do clube. O espaço fica livre para novas propostas.`, false, { link: 'sponsors' });
+      S.sponsors[slot] = null;
+      meta.lost = (meta.lost || 0) + 1;
+      meta.earlyTerminations = (meta.earlyTerminations || 0) + 1;
+      meta.satisfaction = Math.round(clamp(meta.satisfaction - 5, 0, 100));
+      return;
     }
     d.weeksLeft = (d.weeksLeft == null ? 0 : d.weeksLeft) - 1;
     if (d.weeksLeft <= 0) {
-      mail('Patrocínio', 'Contrato encerrado', `O contrato com ${d.name} (${SPONSOR_SLOTS[slot].label}) terminou. A Central de Patrocínios já tem novas propostas para você avaliar.`, false, { link: 'sponsors' });
-      S.sponsors[slot] = null;
+      // renovação automática se satisfação alta
+      if (meta.satisfaction >= 60) {
+        const renew = makeSponsorOffer(slot, []);
+        renew.name = d.name;
+        renew.weekly = Math.round(d.weekly * 1.1);
+        renew.weeks = randi(12, 20);
+        renew.weeksLeft = renew.weeks;
+        renew.signing = Math.max(40000, Math.round(renew.weekly * 1.5 / 10000) * 10000);
+        renew.bonus = d.bonus ? Object.assign({}, d.bonus) : renew.bonus;
+        S.sponsors[slot] = renew;
+        meta.renewals = (meta.renewals || 0) + 1;
+        fin('Luvas de renovação: ' + d.name, renew.signing, 'receita');
+        mail('Patrocínio', 'Renovação automática', `${d.name} renovou o contrato de ${SPONSOR_SLOTS[slot].label} por ${renew.weeks} semanas com aumento de 10%. Luvas: ${money(renew.signing)}.`, true, { link: 'sponsors' });
+      } else {
+        mail('Patrocínio', 'Contrato encerrado', `O contrato com ${d.name} (${SPONSOR_SLOTS[slot].label}) terminou. A Central de Patrocínios já tem novas propostas para você avaliar.`, false, { link: 'sponsors' });
+        S.sponsors[slot] = null;
+        meta.lost = (meta.lost || 0) + 1;
+      }
     }
   });
   S.sponsorDeal = S.sponsors.master || null;
+  meta.lastTick = (S.round || 0) + 1;
+  try { ensureSponsorOffers(); } catch (e) {}
   return notes;
 }
 function renderSponsors() {
@@ -5073,7 +5180,7 @@ function applyWeekPrep(eff) {
 // ===== v31: vestiário e liderança, rivalidades e análise de adversário =====
 function ensureDressing() {
   if (!S) return null;
-  if (!S.dressing || typeof S.dressing !== 'object') S.dressing = { cohesion: 60, leaders: [], conflicts: [], talks: 0, lastTalkRound: -1, classicWins: 0 };
+  if (!S.dressing || typeof S.dressing !== 'object') S.dressing = { cohesion: 60, leaders: [], conflicts: [], talks: 0, lastTalkRound: -1, classicWins: 0, cohesionHistory: [], moraleEvents: 0, lastConflictRound: -1, talksThisSeason: 0, transferRequests: 0 };
   const d = S.dressing;
   if (!Array.isArray(d.leaders)) d.leaders = [];
   if (!Array.isArray(d.conflicts)) d.conflicts = [];
@@ -5082,6 +5189,11 @@ function ensureDressing() {
   if (typeof d.lastTalkRound !== 'number') d.lastTalkRound = -1;
   if (typeof d.talks !== 'number') d.talks = 0;
   if (typeof d.classicWins !== 'number') d.classicWins = 0;
+  if (!Array.isArray(d.cohesionHistory)) d.cohesionHistory = [];
+  if (typeof d.moraleEvents !== 'number') d.moraleEvents = 0;
+  if (typeof d.lastConflictRound !== 'number') d.lastConflictRound = -1;
+  if (typeof d.talksThisSeason !== 'number') d.talksThisSeason = 0;
+  if (typeof d.transferRequests !== 'number') d.transferRequests = 0;
   return d;
 }
 function ensureAcademyState() {
@@ -5159,6 +5271,7 @@ function dressingTalk(key) {
   if (fx.cohesion) S.dressing.cohesion = clamp(S.dressing.cohesion + fx.cohesion, 0, 100);
   S.dressing.lastTalkRound = S.round;
   S.dressing.talks = (S.dressing.talks || 0) + 1;
+  S.dressing.talksThisSeason = (S.dressing.talksThisSeason || 0) + 1;
   toast('💬 Conversa com o elenco: ' + opt.label + '.');
   saveCareer(false); render();
 }
@@ -5236,9 +5349,15 @@ function medLvCost() { return (S.fac.medical || 0) * 8000; }
 function updateDressingWeekly(m) {
   ensureDressing();
   const d = S.dressing;
+  const leaders = (d.leaders || []).length;
   S.squad.forEach((p) => {
     if (p.morale < 45 && Math.random() < 0.12) {
       if (!(d.conflicts || []).some((c) => c.pid === p.id)) d.conflicts.push({ pid: p.id, reason: 'Insatisfação com minutos ou resultado', weeks: 2 });
+    }
+    // líderes reduzem chance de conflito
+    if (leaders > 0 && p.morale < 45 && Math.random() < 0.06 * leaders) {
+      const idx = (d.conflicts || []).findIndex((c) => c.pid === p.id);
+      if (idx >= 0) d.conflicts.splice(idx, 1);
     }
   });
   let delta = 0;
@@ -5248,14 +5367,31 @@ function updateDressingWeekly(m) {
     if (m.userScore - m.oppScore >= 3) delta += 2;
   }
   if ((d.conflicts || []).length) delta -= (d.conflicts || []).length * 2;
-  if ((d.leaders || []).length) delta += (d.leaders || []).length;
+  if (leaders) delta += leaders;
+  // conflitos não resolvidos escalam
+  const unresolved = (d.conflicts || []).filter((c) => c.weeks > 1).length;
+  if (unresolved >= 2) delta -= 2;
   d.cohesion = clamp(d.cohesion + delta, 0, 100);
+  d.cohesionHistory.push({ week: (S.round || 0) + 1, value: Math.round(d.cohesion) });
+  if (d.cohesionHistory.length > 8) d.cohesionHistory = d.cohesionHistory.slice(-8);
   d.conflicts = (d.conflicts || []).map((c) => ({ ...c, weeks: c.weeks - 1 })).filter((c) => c.weeks > 0);
-  if (d.cohesion >= 75) S.squad.forEach((p) => { p.morale = clamp(p.morale + 1, 10, 100); });
-  if (d.cohesion <= 35) S.squad.forEach((p) => { p.morale = clamp(p.morale - 1, 10, 100); });
+  if (d.conflicts.length && d.lastConflictRound !== S.round) d.lastConflictRound = S.round;
+  // evento de moral semanal
+  if (d.cohesion >= 75) { S.squad.forEach((p) => { p.morale = clamp(p.morale + 1, 10, 100); }); d.moraleEvents = (d.moraleEvents || 0) + 1; }
+  if (d.cohesion <= 35) { S.squad.forEach((p) => { p.morale = clamp(p.morale - 1, 10, 100); }); }
   if (d.cohesion >= 80) S.fanHappiness = clamp((S.fanHappiness == null ? 60 : S.fanHappiness) + 1, 0, 100);
   if ((d.conflicts || []).length >= 3) S.board = clamp(S.board - 1, 5, 100);
+  // coesão muito baixa gera pedido de transferência
+  if (d.cohesion <= 25 && Math.random() < 0.25) {
+    const unhappy = S.squad.filter((p) => p.morale < 40);
+    if (unhappy.length) {
+      const p = unhappy[Math.floor(Math.random() * unhappy.length)];
+      d.transferRequests = (d.transferRequests || 0) + 1;
+      mail('Vestiário', `${p.name} quer sair`, `${p.name} (${p.pos}, geral ${p.ovr}) está insatisfeito com o ambiente do vestiário e pediu para ser negociado.`, false, { link: 'squad', choices: [{ t: 'Conversar', a: 'talk' }, { t: 'Colocar à venda', a: 'list' }] });
+    }
+  }
   if (d.cohesion >= 85 && !S.ach.some((a) => a.id === 'vestiario')) unlockAch('vestiario');
+  if (d.cohesion >= 90 && !S.ach.some((a) => a.id === 'vestiario_max')) unlockAch('vestiario');
 }
 function renderDressing() {
   ensureDressing();

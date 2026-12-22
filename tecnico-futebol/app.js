@@ -339,78 +339,6 @@ const sfx = (() => {
   return { play, toggle, get enabled() { return enabled; } };
 })();
 
-// ===== Música de fundo (WebAudio, estilo modo carreira) =====
-// Toca em todas as telas, exceto durante a partida ao vivo.
-const music = (() => {
-  let ctx = null, playing = false, timer = null, step = 0, nextTime = 0;
-  const BPM = 74;
-  const stepDur = 60 / BPM;
-  const totalSteps = 16;
-  const chords = [
-    { bass: 65.41, pad: [261.63, 329.63, 392.00, 493.88] },
-    { bass: 110.00, pad: [220.00, 261.63, 329.63, 392.00] },
-    { bass: 87.31, pad: [174.61, 220.00, 261.63, 329.63] },
-    { bass: 98.00, pad: [196.00, 246.94, 293.66, 349.23] },
-  ];
-  const melody = [523.25,0,659.25,783.99, 880.00,0,783.99,659.25, 523.25,587.33,659.25,0, 783.99,880.00,783.99,659.25];
-  function ac() {
-    if (!sfx.enabled) return null;
-    try {
-      if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ctx = new C(); }
-      if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
-      return ctx;
-    } catch (e) { return null; }
-  }
-  function playTone(freq, dur, type, gain, t0) {
-    const c = ac(); if (!c) return;
-    try {
-      const o = c.createOscillator(), g = c.createGain();
-      o.type = type || 'sine';
-      o.frequency.setValueAtTime(freq, t0);
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain || 0.06), t0 + 0.06);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      o.connect(g); g.connect(c.destination);
-      o.start(t0); o.stop(t0 + dur + 0.12);
-    } catch (e) {}
-  }
-  function scheduleStep(s, t0) {
-    const bar = Math.floor(s / 4);
-    const ch = chords[bar];
-    const isBeat1 = (s % 4 === 0);
-    if (isBeat1) {
-      playTone(ch.bass, stepDur * 3.5, 'sine', 0.07, t0);
-      ch.pad.forEach((f) => playTone(f, stepDur * 3.5, 'triangle', 0.028, t0));
-    }
-    const mf = melody[s];
-    if (mf) playTone(mf, stepDur * 0.85, 'sine', 0.042, t0);
-  }
-  function scheduler() {
-    const c = ac(); if (!c || !playing) { playing = false; return; }
-    const lookahead = 0.6;
-    while (nextTime < c.currentTime + lookahead) {
-      scheduleStep(step, nextTime);
-      nextTime += stepDur;
-      step = (step + 1) % totalSteps;
-    }
-    timer = setTimeout(scheduler, 250);
-  }
-  function start() {
-    if (playing) return;
-    if (!sfx.enabled) return;
-    const c = ac(); if (!c) return;
-    playing = true;
-    step = 0;
-    nextTime = c.currentTime + 0.15;
-    scheduler();
-  }
-  function stop() { playing = false; if (timer) { clearTimeout(timer); timer = null; } }
-  function sync(liveMatch) {
-    if (liveMatch) stop();
-    else start();
-  }
-  return { start, stop, sync, get playing() { return playing; } };
-})();
 function openModal(html, cls) { const mc = $('#modal-card'); mc.className = 'modal-card' + (cls ? ' ' + cls : ''); mc.innerHTML = html; mc.scrollTop = 0; $('#modal').hidden = false; }
 function closeModal() { $('#modal').hidden = true; }
 function confirmModal(title, desc, okLabel, action, id, danger, extra) {
@@ -1907,7 +1835,7 @@ function migrateV3(o) {
   o.plans = { principal: { ...PLAN_DEFS.principal, style: oldT.style || 'posse', press: oldT.press || 'media', tempo: oldT.tempo || 'normal' }, defensivo: { ...PLAN_DEFS.defensivo }, ofensivo: { ...PLAN_DEFS.ofensivo } };
   o.plan = 'principal'; o.tactics = o.plans.principal;
   const tf = o.trainFocus && TRAINING[o.trainFocus] ? o.trainFocus : 'fisico';
-  o.train = { focus: tf, intensity: 'media', period: 'manutencao', indiv: [] }; delete o.trainFocus;
+  o.train = { focus: tf, focuses: [tf], intensity: 'media', period: 'manutencao', indiv: [] }; delete o.trainFocus;
   if (!o.staff) { o.staff = {}; STAFF_KEYS.forEach((k) => { o.staff[k] = makeStaff(k, randi(52, 66)); }); }
   if (!Array.isArray(o.staffMarket)) o.staffMarket = genStaffMarket();
   if (!o.fac) o.fac = { training: 1, medical: 1, youth: 1, analysis: 1, goleiros: 1 };
@@ -2032,6 +1960,12 @@ function hydrate(o) {
   if (o.seasonSummary === undefined) o.seasonSummary = null;
   if (o.unbeaten == null) o.unbeaten = 0;
   if (o.trainReport === undefined) o.trainReport = null;
+  if (!o.train || typeof o.train !== 'object') o.train = { focus: 'fisico', focuses: ['fisico'], intensity: 'media', period: 'manutencao', indiv: [] };
+  if (!TRAINING[o.train.focus]) o.train.focus = 'fisico';
+  if (!Array.isArray(o.train.focuses) || !o.train.focuses.length) o.train.focuses = [o.train.focus];
+  o.train.focuses = o.train.focuses.filter((k, i, arr) => TRAINING[k] && arr.indexOf(k) === i).slice(0, 6);
+  if (!o.train.focuses.length) o.train.focuses = ['fisico'];
+  o.train.focus = o.train.focuses[0];
   if (!Array.isArray(o.trainHistory)) o.trainHistory = [];
   if (!o.trainingGoal || typeof o.trainingGoal !== 'object') o.trainingGoal = null;
   if (typeof o.staffMorale !== 'number') o.staffMorale = 65;
@@ -2491,7 +2425,7 @@ function startCareer() {
     schedule: buildSchedule(), cup: makeCup(), continental: makeContinental(), offers: [], cards: {}, scorers: emptyScorers(),
     squad, lineup: autoLineup(squad, formation), formation,
     plans: defaultPlans(), plan: 'principal', tactics: null, roles: {}, captain: null, takers: { pen: null, fk: null, corner: null }, fit: 55,
-    train: { focus: 'fisico', intensity: 'media', period: 'manutencao', indiv: [] }, trainedRound: -1, trainReport: null,
+    train: { focus: 'fisico', focuses: ['fisico'], intensity: 'media', period: 'manutencao', indiv: [] }, trainedRound: -1, trainReport: null,
     staff, staffMarket: genStaffMarket(), fac: { training: 1, medical: 1, youth: 1, analysis: 1, goleiros: 1 }, works: null,
     finance: { ledger: [] }, rep: 34, unbeaten: 0,
     fanHappiness: 60, ticketPrice: 100, sponsorDeal: null, bankLoan: 0, favorites: [], gamePlans: {}, theme: 'dark', tutorialDone: false, merchRevenue: 0,
@@ -2794,6 +2728,14 @@ function staffSynergyBonus() {
   return clamp(bonus * moraleF, 0.85, 1.25);
 }
 function staffMoraleLabel(v) { return v >= 80 ? 'Excelente' : v >= 65 ? 'Boa' : v >= 45 ? 'Neutra' : v >= 30 ? 'Tensa' : 'Péssima'; }
+function trainSlots() { const lv = (S && S.fac && S.fac.training) || 1; return clamp(2 + (lv - 1), 2, 6); }
+function trainFocuses(tr) {
+  const max = trainSlots();
+  let arr = tr && Array.isArray(tr.focuses) ? tr.focuses.filter((k) => TRAINING[k]) : [];
+  arr = arr.filter((k, i, a) => a.indexOf(k) === i).slice(0, max);
+  if (!arr.length) arr = [tr && TRAINING[tr.focus] ? tr.focus : 'fisico'];
+  return arr;
+}
 function addIndiv(pid) {
   const p = findSquadPlayer(pid); if (!p) return;
   if (!S.train.indiv) S.train.indiv = [];
@@ -2822,9 +2764,14 @@ function applyTraining() { snapshotUndo('Treino aplicado');
   if (!S) return;
   if (S.trainedRound === S.round) { toast('O treino desta semana já foi aplicado. Conclua a partida para liberar a próxima semana.'); return; }
   const prevGoal = ensureTrainingGoal();
-  const tr = S.train || (S.train = { focus: 'fisico', intensity: 'media', period: 'manutencao', indiv: [] });
+  const tr = S.train || (S.train = { focus: 'fisico', focuses: ['fisico'], intensity: 'media', period: 'manutencao', indiv: [] });
   if (!tr.period || !PERIODS[tr.period]) tr.period = 'manutencao';
-  const f = TRAINING[tr.focus] || TRAINING.fisico;
+  const focuses = trainFocuses(tr);
+  if (!focuses.length) focuses.push('fisico');
+  const fKeys = focuses;
+  const fLabel = fKeys.map((k) => (TRAINING[k] || TRAINING.fisico).label).join(' + ');
+  const multiF = 1 / (1 + 0.25 * (fKeys.length - 1));
+  const f = TRAINING[fKeys[0]] || TRAINING.fisico;
   const it = INTENSITY[tr.intensity] || INTENSITY.media;
   const period = PERIODS[tr.period] || PERIODS.manutencao;
   const coachQ = staffQ('assistant'), fitQ = staffQ('fitness'), medQ = staffQ('medical');
@@ -2834,12 +2781,13 @@ function applyTraining() { snapshotUndo('Treino aplicado');
   S.squad.forEach((p) => {
     if (p.age >= 35) { /* veteranos treinam, mas evoluem menos */ }
     const isInd = !!indivMap[p.id];
-    const focusKey = isInd ? indivMap[p.id] : tr.focus;
-    const ff = TRAINING[focusKey] || f;
+    const focusKey = isInd ? (TRAINING[indivMap[p.id]] ? indivMap[p.id] : 'fisico') : null;
+    const ff = isInd ? (TRAINING[focusKey] || TRAINING.fisico) : f;
+    const playerFocuses = isInd ? [focusKey] : fKeys;
     if ((p.inj || 0) > 0) {
       if (p.dmState == null) p.dmState = 'treat';
       p.cond = Math.round(clamp(p.cond + 6, 0, 100));
-      const healP = (tr.focus === 'recuperacao' ? 0.55 : 0.18) + (medQ - 55) * 0.005 + medLv * 0.035 + (it.label === 'Leve' ? 0.06 : it.label === 'Pesada' ? -0.06 : 0) + coachSkillLevel('medical') * 0.05;
+      const healP = (fKeys.includes('recuperacao') ? 0.55 : 0.18) + (medQ - 55) * 0.005 + medLv * 0.035 + (it.label === 'Leve' ? 0.06 : it.label === 'Pesada' ? -0.06 : 0) + coachSkillLevel('medical') * 0.05;
       if (Math.random() < clamp(healP, 0.05, 0.95)) {
         p.inj = Math.max(0, p.inj - 1);
         if (p.inj === 0) { completeRecovery(p); healed.push(p.name); }
@@ -2856,47 +2804,50 @@ function applyTraining() { snapshotUndo('Treino aplicado');
     }
     if (p.integrationMode === 'train' && p.integration != null && p.integration < 100) {
       p.cond = Math.round(clamp(p.cond + 8, 0, 100));
-      if (progressIntegration(p, 25 + (tr.focus === 'entrosamento' ? 10 : 0))) integrated.push(p.name);
+      if (progressIntegration(p, 25 + (fKeys.includes('entrosamento') ? 10 : 0))) integrated.push(p.name);
       return;
     }
     if (p.integrationMode === 'direct' && p.integration != null && p.integration < 100) progressIntegration(p, 8);
-    if (ff.pos && !ff.pos.includes(p.pos)) { /* foco específico por posição: outros jogadores não evoluem neste foco */ }
-    if (ff.ageMax && p.age > ff.ageMax) { /* foco de jovens: veteranos não evoluem neste foco */ }
-    const skipGain = (ff.pos && !ff.pos.includes(p.pos)) || (ff.ageMax && p.age > ff.ageMax);
-    if (!skipGain && ff.gain && Object.keys(ff.gain).length) {
-      const ageF = p.age <= 21 ? 1.35 : p.age <= 25 ? 1.1 : p.age <= 29 ? 0.85 : 0.5;
-      const facF = 0.85 + fitLv * 0.05 + (coachQ - 55) * 0.006;
-      const capF = p.ovr >= p.pot ? 0.3 : 1;
-      const attrs = attrsFor(p);
-      Object.keys(ff.gain).forEach((a) => {
+    const ageF = p.age <= 21 ? 1.35 : p.age <= 25 ? 1.1 : p.age <= 29 ? 0.85 : 0.5;
+    const facF = 0.85 + fitLv * 0.05 + (coachQ - 55) * 0.006;
+    const capF = p.ovr >= p.pot ? 0.3 : 1;
+    const attrs = attrsFor(p);
+    const periodGain = period.gain || 1;
+    const synergy = staffSynergyBonus();
+    const baseF = isInd ? 1.7 : multiF;
+    playerFocuses.forEach((fk) => {
+      const ff2 = TRAINING[fk] || TRAINING.fisico;
+      if (ff2.pos && !ff2.pos.includes(p.pos)) return;
+      if (ff2.ageMax && p.age > ff2.ageMax) return;
+      if (!ff2.gain || !Object.keys(ff2.gain).length) return;
+      const devF = (p.devFocus && ff2.gain[p.devFocus]) ? 1.1 : 1;
+      Object.keys(ff2.gain).forEach((a) => {
         if (!attrs.includes(a)) return;
-        const periodGain = period.gain || 1;
-        const synergy = staffSynergyBonus();
-        const devF = (p.devFocus && ff.gain[p.devFocus]) ? 1.1 : 1;
-        const ch = clamp(ff.gain[a] * it.gain * ageF * facF * capF * (isInd ? 1.7 : 1) * devF * (1 + 0.25 * coachSkillLevel('training')) * periodGain * synergy, 0, 0.75);
+        const ch = clamp(ff2.gain[a] * it.gain * ageF * facF * capF * baseF * devF * (1 + 0.25 * coachSkillLevel('training')) * periodGain * synergy, 0, 0.75);
         if (Math.random() < ch) { p[a] = clamp(p[a] + 1, 15, 99); if (!evolved.includes(p.name)) evolved.push(p.name); (evolvedAttr[p.name] = evolvedAttr[p.name] || []).push(ATTR_LABEL[a] || a); }
       });
-      refreshPlayer(p);
-    }
-    let dCond;
-    if (ff.heal) dCond = 26 + it.rest + (period.cond || 0);
-    else dCond = ff.cond + it.rest + (period.cond || 0);
+    });
+    refreshPlayer(p);
+    const dayFocuses = playerFocuses.map((fk) => TRAINING[fk] || TRAINING.fisico);
+    const condVals = dayFocuses.map((d) => (d.heal ? 26 : d.cond) + it.rest + (period.cond || 0));
+    let dCond = condVals.reduce((a, b) => a + b, 0) / Math.max(1, condVals.length);
     const fitFac = 1 + (fitQ - 55) * 0.004;
     if (dCond > 0) p.cond = Math.round(clamp(p.cond + dCond * fitFac, 0, 100));
     else p.cond = Math.round(clamp(p.cond + dCond / fitFac, 10, 100));
     let risk = it.risk * (p.cond < 60 ? 1.6 : 1) * (1 - (medQ - 55) * 0.008) * (1 - medLv * 0.07) * (1 - coachSkillLevel('medical') * 0.04) * (period.risk || 1);
-    if (focusKey === 'fisico') risk *= 1.25;
-    if (focusKey === 'recuperacao') risk = 0;
+    if (playerFocuses.includes('fisico')) risk *= 1.25;
+    if (playerFocuses.every((k) => k === 'recuperacao')) risk = 0;
+    risk *= 1 + 0.1 * (playerFocuses.length - 1);
     if (Math.random() < Math.max(0, risk)) {
       const w = randi(1, 3); const type = pick(INJ_TYPES);
-      const cause = isInd ? `Treino individual (${ff.label || focusKey})` : `Treino coletivo (${f.label}, intensidade ${it.label.toLowerCase()})`;
+      const cause = isInd ? `Treino individual (${ff.label || focusKey})` : `Treino coletivo (${fLabel}, intensidade ${it.label.toLowerCase()})`;
       markInjury(p, type, w, cause);
       injured.push({ name: p.name, weeks: w, type });
       mail('Departamento Médico', `Lesão no treino: ${p.name}`, `${p.name} sofreu ${type.toLowerCase()} durante o treino e deve ficar fora por ${w} semana(s). Escolha: mandar para o Departamento Médico ou vender o jogador.`, false, { link: 'medical' });
     }
     if (isInd) indivDone.push(p.name);
   });
-  const fitGain = (f.fit || 0) * (tr.intensity === 'pesada' ? 1.1 : tr.intensity === 'leve' ? 0.8 : 1) * (1 + (coachQ - 55) * 0.006) * (period.gain || 1);
+  const fitGain = fKeys.reduce((a, k) => a + ((TRAINING[k] || {}).fit || 0), 0) * multiF * (tr.intensity === 'pesada' ? 1.1 : tr.intensity === 'leve' ? 0.8 : 1) * (1 + (coachQ - 55) * 0.006) * (period.gain || 1);
   if (fitGain) S.fit = clamp(S.fit + fitGain, 20, 100);
   else S.fit = clamp(S.fit + 1, 20, 100);
   S.trainedRound = S.round;
@@ -2915,22 +2866,22 @@ function applyTraining() { snapshotUndo('Treino aplicado');
     }
   }
   if (!Array.isArray(S.trainHistory)) S.trainHistory = [];
-  S.trainHistory.push({ week: S.round + 1, focus: tr.focus, evolvedN: evolved.length, injuredN: injured.length, fit: Math.round(S.fit) });
+  S.trainHistory.push({ week: S.round + 1, focus: fKeys[0], focuses: fKeys.slice(), focusLabel: fLabel, evolvedN: evolved.length, injuredN: injured.length, fit: Math.round(S.fit) });
   if (S.trainHistory.length > 10) S.trainHistory = S.trainHistory.slice(-10);
-  S.trainReport = { week: S.round + 1, focus: tr.focus, intensity: tr.intensity, period: tr.period, evolved: evolved.slice(0, 8), evolvedInfo: evolved.slice(0, 8).map((n) => ({ name: n, attrs: (evolvedAttr[n] || []).filter((v, i, arr) => arr.indexOf(v) === i) })), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ, synergy: staffSynergyBonus(), goal: goalRes };
+  S.trainReport = { week: S.round + 1, focus: fKeys[0], focuses: fKeys.slice(), focusLabel: fLabel, intensity: tr.intensity, period: tr.period, evolved: evolved.slice(0, 8), evolvedInfo: evolved.slice(0, 8).map((n) => ({ name: n, attrs: (evolvedAttr[n] || []).filter((v, i, arr) => arr.indexOf(v) === i) })), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ, synergy: staffSynergyBonus(), goal: goalRes };
   const parts = [];
-  parts.push(`Treino coletivo: ${f.label} (intensidade ${it.label.toLowerCase()}).`);
+  parts.push(`Treino coletivo: ${fLabel} (intensidade ${it.label.toLowerCase()}).`);
   if (indivDone.length) parts.push(`Individual: ${indivDone.join(', ')}.`);
   parts.push(evolved.length ? `Evoluíram: ${evolved.slice(0, 5).join(', ')}${evolved.length > 5 ? ' e mais ' + (evolved.length - 5) : ''}.` : 'O grupo assimilou bem o trabalho, sem evolução visível nos atributos.');
   if (healed.length) parts.push(`Liberados pelo DM: ${healed.join(', ')}.`);
   if (integrated.length) parts.push(`Entrosados e liberados para jogar: ${integrated.join(', ')}.`);
   if (injured.length) parts.push(`Lesões no treino: ${injured.map((x) => `${x.name} (${x.weeks} sem)`).join(', ')}.`);
   if (fitGain) parts.push(`Ajuste do plano de jogo: ${Math.round(S.fit)}%.`);
-  mail('Comissão Técnica', `Relatório do treino: ${f.label}`, parts.join(' '), true, { link: 'tactics' });
-  toast(`Treino de ${f.label.toLowerCase()} concluído.`);
+  mail('Comissão Técnica', `Relatório do treino: ${fLabel}`, parts.join(' '), true, { link: 'tactics' });
+  toast(`Treino concluído: ${fLabel}.`);
   saveCareer(false);
   render();
-  try { trainShowFx(f, it, evolvedAttr, healed, injured, indivDone); } catch (e) {}
+  try { trainShowFx({ label: fLabel }, it, evolvedAttr, healed, injured, indivDone); } catch (e) {}
   if (!openNextArrival() && injured.length) openNextDMDecision();
 }
 function trainShowFx(f, it, evolvedAttr, healed, injured, indivDone) {
@@ -3922,7 +3873,6 @@ function go(screen) {
 function openDrawer() { $('#drawer').classList.add('open'); $('#scrim').classList.add('show'); }
 function closeDrawer() { $('#drawer').classList.remove('open'); $('#scrim').classList.remove('show'); }
 function render() {
-  try { music.sync(ui.screen === 'match' && M && !M.ended); } catch (e) {}
   const shell = $('#shell');
   const landing = $('#landing');
   if (ui.screen === 'landing' || !S) {
@@ -4559,8 +4509,12 @@ function renderTactics() {
   const trained = S.trainedRound === S.round;
   const notes = planNotes(pl);
   const eff = notes.eff;
-  const tr = S.train || { focus: 'fisico', intensity: 'media', indiv: [] };
-  const f = TRAINING[tr.focus] || TRAINING.fisico;
+  const tr = S.train || { focus: 'fisico', focuses: ['fisico'], intensity: 'media', indiv: [] };
+  const focuses = trainFocuses(tr);
+  const maxFocus = trainSlots();
+  const multiF = 1 / (1 + 0.25 * (Math.max(1, focuses.length) - 1));
+  const fLabel = focuses.map((k) => (TRAINING[k] || TRAINING.fisico).label).join(' + ');
+  const f = TRAINING[focuses[0]] || TRAINING.fisico;
   const impr = S.lineup.map((id, i) => ({ id, i, p: findSquadPlayer(id), pos: FORMATIONS[S.formation][i].pos })).filter((x) => x.p && affinity(x.p.pos, x.pos) < 0.95);
   const reps = S.trainReport;
   const applied = trained && reps;
@@ -4571,7 +4525,7 @@ function renderTactics() {
   const synPct = Math.max(0, Math.min(100, Math.round((synNow - 0.85) / 0.4 * 100)));
   const intenPct = Math.max(0, Math.min(100, Math.round(INTENSITY[tr.intensity].gain / 1.5 * 100)));
   const perPct = Math.max(0, Math.min(100, Math.round(per.gain / 1.25 * 100)));
-  const growthPct = Math.round(Object.values(f.gain).reduce((a, b) => a + b, 0) * INTENSITY[tr.intensity].gain * per.gain * synNow * (1 + 0.25 * coachSkillLevel('training')) * 100);
+  const growthPct = Math.round(focuses.reduce((a, k) => a + Object.values((TRAINING[k] || {}).gain || {}).reduce((x, y) => x + y, 0), 0) * multiF * INTENSITY[tr.intensity].gain * per.gain * synNow * (1 + 0.25 * coachSkillLevel('training')) * 100);
   const tGoal = ensureTrainingGoal();
   const tHist = (S.trainHistory || []).slice(-8);
   const DIFF_LABEL = { atk: 'Ataque', def: 'Defesa', mid: 'Meio-campo', counter: 'Contra-ataque', drain: 'Desgaste', fouls: 'Faltas' };
@@ -4633,8 +4587,9 @@ function renderTactics() {
         </div>
         <div class="grid cols-2" style="gap:.5rem">
           <div>
-            <div class="lbl" style="margin-bottom:.15rem">Treino coletivo</div>
-            <div class="opts">${TRAIN_KEYS.map((k) => `<button type="button" class="opt ${tr.focus === k ? 'on' : ''}" data-action="train-focus" data-v="${k}"><span class="t">${TRAINING[k].label}</span><span class="d">${TRAINING[k].desc}</span></button>`).join('')}</div>
+            <div class="lbl" style="margin-bottom:.15rem">Treino coletivo · ${focuses.length} de ${maxFocus} focos por semana (CT nível ${S.fac.training})</div>
+            <div class="small muted" style="margin-bottom:.25rem">Escolha até ${maxFocus} focos. Cada foco a mais divide a carga: a evolução de cada um fica um pouco menor, mas o time trabalha mais áreas na mesma semana. Melhore o Centro de treinamento em Meu clube para liberar mais focos.</div>
+            <div class="opts">${TRAIN_KEYS.map((k) => `<button type="button" class="opt ${focuses.includes(k) ? 'on' : ''}" data-action="train-focus" data-v="${k}"><span class="t">${focuses.includes(k) ? '✓ ' : ''}${TRAINING[k].label}</span><span class="d">${TRAINING[k].desc}</span></button>`).join('')}</div>
           </div>
           <div class="stack">
             <div>
@@ -4655,13 +4610,13 @@ function renderTactics() {
           </div>
         </div>
         <div class="row wrap" style="margin-top:.5rem">
-          <button class="btn ${trained ? '' : 'primary'} small ${trained ? '' : 'sfc-glow'}" data-action="apply-train" ${trained ? 'disabled' : ''}>${trained ? '✓ Treino da semana aplicado' : `Aplicar treino: ${f.label} (${INTENSITY[tr.intensity].label})`}</button>
+          <button class="btn ${trained ? '' : 'primary'} small ${trained ? '' : 'sfc-glow'}" data-action="apply-train" ${trained ? 'disabled' : ''}>${trained ? '✓ Treino da semana aplicado' : `Aplicar treino: ${fLabel} (${INTENSITY[tr.intensity].label})`}</button>
           <span class="small muted">${trained ? 'O elenco já treinou nesta semana. Depois da partida você escolhe outro foco.' : 'O treino vale para a semana atual. Jogadores lesionados só fazem recuperação.'}</span>
         </div>
         <div class="small muted" style="margin-top:.35rem">Comissão: auxiliar ${staffQ('assistant')} · preparador ${staffQ('fitness')} · médico ${staffQ('medical')} · CT nível ${S.fac.training} · DM nível ${S.fac.medical} · sinergia ${Math.round(staffSynergyBonus() * 100)}%. <button class="btn small ghost" data-action="go" data-screen="staff">Melhorar</button></div>
         ${tHist.length ? `<div class="train-hist"><div class="lbl">Histórico de treinos (atletas que evoluíram)</div><div class="th-bars">${tHist.map((x, i) => `<div class="th-col" title="Semana ${x.week} · ${x.evolvedN} evoluíram · ${x.injuredN} lesão(ões)"><span class="th-val">${x.evolvedN}</span><i style="height:${Math.max(8, Math.min(100, x.evolvedN * 14))}%;animation-delay:${i * 0.05}s" class="${x.injuredN ? 'hurt' : ''}"></i><span class="th-wk">S${x.week}</span></div>`).join('')}</div></div>` : ''}
         ${applied ? `<div class="report sfc-pop" style="margin-top:.5rem"><div class="lbl">Resultado do último treino · Semana ${reps.week}</div>
-          <div class="small">${TRAINING[reps.focus] ? TRAINING[reps.focus].label : reps.focus} (${INTENSITY[reps.intensity] ? INTENSITY[reps.intensity].label : reps.intensity}) · ${PERIODS[reps.period] ? PERIODS[reps.period].label : 'Manutenção'}</div>
+          <div class="small">${reps.focuses && reps.focuses.length ? reps.focuses.map((k) => TRAINING[k] ? TRAINING[k].label : k).join(' + ') : (TRAINING[reps.focus] ? TRAINING[reps.focus].label : reps.focus)} (${INTENSITY[reps.intensity] ? INTENSITY[reps.intensity].label : reps.intensity}) · ${PERIODS[reps.period] ? PERIODS[reps.period].label : 'Manutenção'}</div>
           <div class="small">${reps.evolvedN ? `<div class="evo-head">Evoluíram (${reps.evolvedN}):</div><div class="evo-grid">${(reps.evolvedInfo && reps.evolvedInfo.length ? reps.evolvedInfo : reps.evolved.map((n) => ({ name: n, attrs: [] }))).map((e, i) => `<span class="evo-chip" style="animation-delay:${i * 0.07}s"><b>${esc(shortName(e.name))}</b>${e.attrs && e.attrs.length ? ` <em>+${e.attrs.map(esc).join(' +')}</em>` : ''}</span>`).join('')}${reps.evolvedN > reps.evolved.length ? '<span class="evo-more">e mais…</span>' : ''}</div>` : 'Nenhum atributo evoluiu neste treino.'}</div>
           ${reps.indiv.length ? `<div class="small">Individuais: ${reps.indiv.map(esc).join(', ')}.</div>` : ''}
           ${reps.healed.length ? `<div class="small" style="color:#46e0a1">Liberados pelo DM: ${reps.healed.map(esc).join(', ')}.</div>` : ''}
@@ -4732,7 +4687,7 @@ function renderCalendar() {
     const mine = fxs.find((f) => f && (f.home === 0 || f.away === 0));
     const notes = [];
     if (w >= S.round && !S.seasonOver) {
-      notes.push(`🏋️ Treino: ${TRAINING[S.train.focus] ? TRAINING[S.train.focus].label : '-'} (${INTENSITY[S.train.intensity] ? INTENSITY[S.train.intensity].label : '-'})${S.trainedRound === w ? ' ✓ aplicado' : (w === S.round ? ' · não aplicado' : '')}`);
+      notes.push(`🏋️ Treino: ${trainFocuses(S.train).map((k) => TRAINING[k] ? TRAINING[k].label : k).join(' + ')} (${INTENSITY[S.train.intensity] ? INTENSITY[S.train.intensity].label : '-'})${S.trainedRound === w ? ' ✓ aplicado' : (w === S.round ? ' · não aplicado' : '')}`);
       if (isWindowOpen()) notes.push('🔄 Janela de transferências aberta');
       if (S.works && S.works.ready === w) notes.push(`🏗️ Obra pronta: ${FAC[S.works.key].label} nível ${S.works.level}`);
     }
@@ -6964,7 +6919,22 @@ function tacSet(k, v) {
   saveCareer(false);
   render();
 }
-function trainFocus(v) { if (!TRAINING[v]) return; S.train.focus = v; saveCareer(false); render(); }
+function trainFocus(v) {
+  if (!TRAINING[v]) return;
+  const tr = S.train || (S.train = { focus: 'fisico', focuses: ['fisico'], intensity: 'media', period: 'manutencao', indiv: [] });
+  const cur = trainFocuses(tr);
+  const max = trainSlots();
+  let next;
+  if (cur.includes(v)) {
+    if (cur.length <= 1) { toast('Escolha pelo menos um foco de treino.'); return; }
+    next = cur.filter((k) => k !== v);
+  } else {
+    if (cur.length >= max) { toast(`Seu CT nível ${(S.fac && S.fac.training) || 1} permite ${max} focos por semana. Melhore o Centro de treinamento em Meu clube para liberar mais.`); return; }
+    next = cur.concat(v);
+  }
+  tr.focuses = next; tr.focus = next[0];
+  saveCareer(false); render();
+}
 function trainIntensity(v) { if (!INTENSITY[v]) return; S.train.intensity = v; saveCareer(false); render(); }
 function trainPeriod(v) { if (!PERIODS[v]) return; S.train.period = v; saveCareer(false); render(); }
 
@@ -7001,7 +6971,7 @@ const handlers = {
   'club-back': () => { if (ui.clubView) { ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
   'club-tab': (el) => { if (ui.clubView) { ui.clubView.tab = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
   'club-sector': (el) => { if (ui.clubView) { ui.clubView.sector = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
-  'sound-toggle': () => { sfx.toggle(); try { if (sfx.enabled) music.sync(ui.screen === 'match' && M && !M.ended); else music.stop(); } catch (e) {} renderTop(); },
+  'sound-toggle': () => { sfx.toggle(); renderTop(); },
   'quick-save': () => { if (!S) { toast('Nenhuma carreira ativa.'); return; } saveCareer(true); },
   'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); document.body.classList.add('theme-swap'); setTimeout(() => { try { document.body.classList.remove('theme-swap'); } catch (e) {} }, 450); saveCareer(false); renderTop(); },
   'staff-praise': () => staffPraise(),
@@ -7260,7 +7230,6 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMod
 // ===== Início =====
 render();
 requestAnimationFrame(loop);
-document.addEventListener('visibilitychange', () => { try { if (document.hidden) music.stop(); else music.sync(ui.screen === 'match' && M && !M.ended); } catch (e) {} });
 // Auto-save silencioso a cada 3 minutos quando há carreira ativa.
 setInterval(() => { try { if (S && !ui.landingForm) saveCareer(false); } catch (e) {} }, 180000);
 // Atalho de teclado: Ctrl/Cmd+S salva a carreira.

@@ -2090,15 +2090,26 @@ function hydrate(o) {
   if (typeof o.contracts.renewals !== 'number') o.contracts.renewals = 0;
   if (typeof o.contracts.releases !== 'number') o.contracts.releases = 0;
   if (typeof o.contracts.lastRenewRound !== 'number') o.contracts.lastRenewRound = -1;
-  if (!o.academy || typeof o.academy !== 'object') o.academy = { level: 1, trained: 0, promoted: 0, lastPromoRound: -1 };
+  if (!o.academy || typeof o.academy !== 'object') o.academy = { level: 1, trained: 0, promoted: 0, lastPromoRound: -1, budget: 0, gems: 0 };
   if (typeof o.academy.level !== 'number') o.academy.level = 1;
   if (typeof o.academy.trained !== 'number') o.academy.trained = 0;
   if (typeof o.academy.promoted !== 'number') o.academy.promoted = 0;
   if (typeof o.academy.lastPromoRound !== 'number') o.academy.lastPromoRound = -1;
-  if (!o.finance || typeof o.finance !== 'object') o.finance = { ledger: [] };
+  if (typeof o.academy.budget !== 'number') o.academy.budget = 0;
+  if (typeof o.academy.gems !== 'number') o.academy.gems = 0;
+  if (!o.medical || typeof o.medical !== 'object') o.medical = { injuryRisk: 30, rehabProgress: 0, medicalBudget: 0, injuryHistory: 0 };
+  if (typeof o.medical.injuryRisk !== 'number') o.medical.injuryRisk = 30;
+  if (typeof o.medical.rehabProgress !== 'number') o.medical.rehabProgress = 0;
+  if (typeof o.medical.medicalBudget !== 'number') o.medical.medicalBudget = 0;
+  if (typeof o.medical.injuryHistory !== 'number') o.medical.injuryHistory = 0;
+  if (!o.finance || typeof o.finance !== 'object') o.finance = { ledger: [], debt: 0, creditRating: 60, budget: 0, interest: 0, revenue: 0, expenses: 0 };
   if (!Array.isArray(o.finance.ledger)) o.finance.ledger = [];
   if (typeof o.finance.debt !== 'number') o.finance.debt = 0;
   if (typeof o.finance.creditRating !== 'number') o.finance.creditRating = 60;
+  if (typeof o.finance.budget !== 'number') o.finance.budget = 0;
+  if (typeof o.finance.interest !== 'number') o.finance.interest = 0;
+  if (typeof o.finance.revenue !== 'number') o.finance.revenue = 0;
+  if (typeof o.finance.expenses !== 'number') o.finance.expenses = 0;
   return o;
 }
 function saveCareer(showMsg) {
@@ -2492,10 +2503,10 @@ function startCareer() {
     plans: defaultPlans(), plan: 'principal', tactics: null, roles: {}, captain: null, takers: { pen: null, fk: null, corner: null }, fit: 55,
     train: { focus: 'fisico', focuses: ['fisico'], intensity: 'media', period: 'manutencao', indiv: [] }, trainedRound: -1, trainReport: null,
     staff, staffMarket: genStaffMarket(), fac: { training: 1, medical: 1, youth: 1, analysis: 1, goleiros: 1 }, works: null,
-    finance: { ledger: [], debt: 0, creditRating: 60 }, rep: 34, unbeaten: 0,
+    finance: { ledger: [], debt: 0, creditRating: 60, budget: 0, interest: 0, revenue: 0, expenses: 0 }, rep: 34, unbeaten: 0,
     fanHappiness: 60, ticketPrice: 100, sponsorDeal: null, bankLoan: 0, favorites: [], gamePlans: {}, theme: 'dark', tutorialDone: false, merchRevenue: 0,
     dressing: { cohesion: 60, leaders: [], conflicts: [], talks: 0, lastTalkRound: -1, classicWins: 0 }, rivalries: {}, oppStudy: null, classicWins: 0, oppStudies: 0,
-    contracts: { renewals: 0, releases: 0, lastRenewRound: -1 }, academy: { level: 1, trained: 0, promoted: 0, lastPromoRound: -1 },
+    contracts: { renewals: 0, releases: 0, lastRenewRound: -1 }, academy: { level: 1, trained: 0, promoted: 0, lastPromoRound: -1, budget: 0, gems: 0 }, medical: { injuryRisk: 30, rehabProgress: 0, medicalBudget: 0, injuryHistory: 0 },
     weeklyChallenge: null, challenges: [], division: 1, prevCupChamp: null, superCupPending: false, continental: null, lastUndo: null,
     coachRecord: { seasons: 0, matches: 0, w: 0, d: 0, l: 0, leagueTitles: 0, cupTitles: 0, clubs: [{ name: realName, from: 1, to: null }] },
     history: [], ach: [], jobOffers: [], sacked: false, promises: [], retired: [], seasonSummary: null,
@@ -3740,6 +3751,9 @@ function renderMedical() {
       <div class="tile"><div class="k">Aguardando decisão</div><div class="v">${pend.length}</div><div class="s">DM ou vender</div></div>
       <div class="tile"><div class="k">Em forma</div><div class="v">${ready.length}</div><div class="s">entregar ao time</div></div>
       <div class="tile"><div class="k">Departamento</div><div class="v">Nível ${lv}</div><div class="s">recuperação mais rápida</div></div>
+      <div class="tile"><div class="k">Risco de lesão</div><div class="v">${S.medical.injuryRisk || 0}%</div><div class="s">baseado em treino e carga</div></div>
+      <div class="tile"><div class="k">Reabilitação</div><div class="v">${S.medical.rehabProgress || 0}%</div><div class="s">progresso do DM</div></div>
+      <div class="tile"><div class="k">Orçamento médico</div><div class="v">${money(S.medical.medicalBudget || 0)}</div><div class="s">investimento em saúde</div></div>
     </div>
     ${pend.length ? `<div class="section-title">🩹 Aguardando sua decisão</div><div class="grid cols-2">${pend.map(pendCard).join('')}</div>` : ''}
     ${ready.length ? `<div class="section-title">✅ Em forma · deseja entregar novamente no time?</div><div class="grid cols-2">${ready.map(readyCard).join('')}</div>` : ''}
@@ -4383,6 +4397,8 @@ function renderYouth() {
       <div class="tile"><div class="k">Nível da base</div><div class="v gold">${lv}</div></div>
       <div class="tile"><div class="k">Joias (potencial alto)</div><div class="v">${list.filter((p) => p.gem).length}</div></div>
       <div class="tile"><div class="k">Promovidos na carreira</div><div class="v">${S.youthPromoted || 0}</div></div>
+      <div class="tile"><div class="k">Orçamento da base</div><div class="v">${money(S.academy.budget || 0)}</div><div class="s">investimento em formação</div></div>
+      <div class="tile"><div class="k">Joias captadas</div><div class="v">${S.academy.gems || 0}</div><div class="s">talentos de alto potencial</div></div>
     </div>
     ${repHtml}
     <div class="grid cols-2">
@@ -5066,6 +5082,18 @@ function ensureDressing() {
   if (typeof d.classicWins !== 'number') d.classicWins = 0;
   return d;
 }
+function ensureAcademyState() {
+  if (!S) return null;
+  if (!S.academy || typeof S.academy !== 'object') S.academy = { level: 1, trained: 0, promoted: 0, lastPromoRound: -1, budget: 0, gems: 0 };
+  const a = S.academy;
+  if (typeof a.level !== 'number') a.level = 1;
+  if (typeof a.trained !== 'number') a.trained = 0;
+  if (typeof a.promoted !== 'number') a.promoted = 0;
+  if (typeof a.lastPromoRound !== 'number') a.lastPromoRound = -1;
+  if (typeof a.budget !== 'number') a.budget = 0;
+  if (typeof a.gems !== 'number') a.gems = 0;
+  return a;
+}
 function ensureContracts() {
   if (!S) return null;
   if (!S.contracts || typeof S.contracts !== 'object') S.contracts = { renewals: 0, releases: 0, lastRenewRound: -1 };
@@ -5075,6 +5103,17 @@ function ensureContracts() {
   if (typeof c.lastRenewRound !== 'number') c.lastRenewRound = -1;
   return c;
 }
+function ensureMedicalState() {
+  if (!S) return null;
+  if (!S.medical || typeof S.medical !== 'object') S.medical = { injuryRisk: 30, rehabProgress: 0, medicalBudget: 0, injuryHistory: 0 };
+  const m = S.medical;
+  if (typeof m.injuryRisk !== 'number') m.injuryRisk = 30;
+  if (typeof m.rehabProgress !== 'number') m.rehabProgress = 0;
+  if (typeof m.medicalBudget !== 'number') m.medicalBudget = 0;
+  if (typeof m.injuryHistory !== 'number') m.injuryHistory = 0;
+  m.injuryRisk = clamp(m.injuryRisk, 0, 100);
+  return m;
+}
 function ensureFinanceState() {
   if (!S) return null;
   if (!S.finance || typeof S.finance !== 'object') S.finance = { ledger: [], debt: 0, creditRating: 60 };
@@ -5083,6 +5122,10 @@ function ensureFinanceState() {
   if (typeof f.debt !== 'number') f.debt = 0;
   if (typeof f.creditRating !== 'number') f.creditRating = 60;
   f.creditRating = clamp(f.creditRating, 0, 100);
+  if (typeof f.budget !== 'number') f.budget = 0;
+  if (typeof f.interest !== 'number') f.interest = 0;
+  if (typeof f.revenue !== 'number') f.revenue = 0;
+  if (typeof f.expenses !== 'number') f.expenses = 0;
   if (typeof S.bankLoan !== 'number') S.bankLoan = 0;
   return f;
 }
@@ -5316,7 +5359,7 @@ function render() {
     return;
   }
   try { ensureMissions(); } catch (e) {}
-  try { ensureYouth(); ensureScout(); ensureFansState(); ensureSponsorsState(); ensureDressing(); ensureRivalries(); ensureOppStudy(); ensureContracts(); ensureFinanceState(); } catch (e) {}
+  try { ensureYouth(); ensureScout(); ensureFansState(); ensureSponsorsState(); ensureDressing(); ensureRivalries(); ensureOppStudy(); ensureContracts(); ensureFinanceState(); ensureAcademyState(); ensureMedicalState(); } catch (e) {}
   landing.style.display = 'none';
   shell.hidden = false;
   shell.classList.toggle('in-match', ui.screen === 'match');
@@ -8782,6 +8825,10 @@ function renderFinance() {
       <div class="tile"><div class="k">Folha semanal</div><div class="v">${money(wage)}</div><div class="s">salários + comissão</div></div>
       <div class="tile"><div class="k">Empréstimo</div><div class="v">${money(S.bankLoan || 0)}</div><div class="s">dívida bancária</div></div>
       <div class="tile"><div class="k">Patrimônio líquido</div><div class="v">${money(net)}</div><div class="s">caixa menos dívidas</div></div>
+      <div class="tile"><div class="k">Orçamento</div><div class="v">${money(S.finance.budget || 0)}</div><div class="s">verba disponível</div></div>
+      <div class="tile"><div class="k">Juros</div><div class="v">${money(S.finance.interest || 0)}</div><div class="s">custo da dívida</div></div>
+      <div class="tile"><div class="k">Receita</div><div class="v">${money(S.finance.revenue || 0)}</div><div class="s">entradas do clube</div></div>
+      <div class="tile"><div class="k">Despesas</div><div class="v">${money(S.finance.expenses || 0)}</div><div class="s">saídas do clube</div></div>
     </div>`;
   const rows = ledger.map((e) => `<tr><td class="small">${esc(e.desc || e.type || 'Movimentação')}</td><td class="small ${ (e.amount || 0) >= 0 ? 'pos' : 'neg' }">${money(e.amount || 0)}</td></tr>`).join('');
   return `${head('Finanças', `Caixa ${money(S.cash)} · crédito ${f.creditRating || 60}/100 · dívida ${money((S.bankLoan || 0) + (f.debt || 0))}`, `<button class="btn small ghost" data-action="go" data-screen="club">Meu clube →</button>`)}

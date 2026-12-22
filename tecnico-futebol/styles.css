@@ -130,6 +130,8 @@ h1,h2,h3,h4,p{margin:0;}
 .brand-mini{font-weight:900;letter-spacing:.06em;font-size:.92rem;background:linear-gradient(90deg,var(--primary),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap;}
 .tb-club{display:inline-flex;align-items:center;gap:.4rem;font-weight:700;font-size:.8rem;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:999px;padding:.2rem .6rem .2rem .25rem;max-width:11rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;backdrop-filter:blur(6px);}
 .tb-cash{font-weight:900;color:var(--gold);font-size:.84rem;white-space:nowrap;text-shadow:0 1px 8px rgba(245,197,66,.25);}
+.tb-week{font-size:.72rem;color:var(--muted);white-space:nowrap;margin-left:.35rem;}
+.tb-inj{font-size:.85rem;margin-left:.25rem;cursor:pointer;}
 .tb-mail{position:relative;}
 .dot-badge{position:absolute;top:-.3rem;right:-.3rem;min-width:1.05rem;height:1.05rem;border-radius:999px;background:var(--primary);color:#041a12;font-size:.6rem;font-weight:900;display:none;place-items:center;padding:0 .22rem;box-shadow:0 2px 8px var(--primary-glow);}
 .dot-badge.show{display:grid;}

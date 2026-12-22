@@ -166,6 +166,16 @@ const OBJECTIVES = {
   top4: { text: 'Terminar entre os 4 primeiros', need: 4 },
   top6: { text: 'Terminar entre os 6 primeiros', need: 6 },
 };
+const DAILY_TIPS = [
+  'Mantenha a moral alta conversando com jogadores insatisfeitos.',
+  'Treine intensidade moderada para evitar lesões.',
+  'Renove contratos com 1 ano de antecedência para evitar perda de valor.',
+  'Use substituições a partir dos 60 minutos para manter a condição.',
+  'Jogadores jovens com alto potencial valorizam mais rápido.',
+  'Ajuste a postura tática conforme o placar.',
+  'Salve sua carreira regularmente para não perder progresso.',
+  'Aproveite a janela de transferências para reforçar o elenco.',
+];
 const CUP_PHASES = ['Quartas de final', 'Semifinal', 'Final'];
 const CUP_SHORT = ['Quartas', 'Semi', 'Final'];
 const CUP_PRIZE = 6000000;
@@ -308,6 +318,79 @@ const sfx = (() => {
     return enabled;
   }
   return { play, toggle, get enabled() { return enabled; } };
+})();
+
+// ===== Música de fundo (WebAudio, estilo modo carreira) =====
+// Toca em todas as telas, exceto durante a partida ao vivo.
+const music = (() => {
+  let ctx = null, playing = false, timer = null, step = 0, nextTime = 0;
+  const BPM = 74;
+  const stepDur = 60 / BPM;
+  const totalSteps = 16;
+  const chords = [
+    { bass: 65.41, pad: [261.63, 329.63, 392.00, 493.88] },
+    { bass: 110.00, pad: [220.00, 261.63, 329.63, 392.00] },
+    { bass: 87.31, pad: [174.61, 220.00, 261.63, 329.63] },
+    { bass: 98.00, pad: [196.00, 246.94, 293.66, 349.23] },
+  ];
+  const melody = [523.25,0,659.25,783.99, 880.00,0,783.99,659.25, 523.25,587.33,659.25,0, 783.99,880.00,783.99,659.25];
+  function ac() {
+    if (!sfx.enabled) return null;
+    try {
+      if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ctx = new C(); }
+      if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
+      return ctx;
+    } catch (e) { return null; }
+  }
+  function playTone(freq, dur, type, gain, t0) {
+    const c = ac(); if (!c) return;
+    try {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain || 0.06), t0 + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(c.destination);
+      o.start(t0); o.stop(t0 + dur + 0.12);
+    } catch (e) {}
+  }
+  function scheduleStep(s, t0) {
+    const bar = Math.floor(s / 4);
+    const ch = chords[bar];
+    const isBeat1 = (s % 4 === 0);
+    if (isBeat1) {
+      playTone(ch.bass, stepDur * 3.5, 'sine', 0.07, t0);
+      ch.pad.forEach((f) => playTone(f, stepDur * 3.5, 'triangle', 0.028, t0));
+    }
+    const mf = melody[s];
+    if (mf) playTone(mf, stepDur * 0.85, 'sine', 0.042, t0);
+  }
+  function scheduler() {
+    const c = ac(); if (!c || !playing) { playing = false; return; }
+    const lookahead = 0.6;
+    while (nextTime < c.currentTime + lookahead) {
+      scheduleStep(step, nextTime);
+      nextTime += stepDur;
+      step = (step + 1) % totalSteps;
+    }
+    timer = setTimeout(scheduler, 250);
+  }
+  function start() {
+    if (playing) return;
+    if (!sfx.enabled) return;
+    const c = ac(); if (!c) return;
+    playing = true;
+    step = 0;
+    nextTime = c.currentTime + 0.15;
+    scheduler();
+  }
+  function stop() { playing = false; if (timer) { clearTimeout(timer); timer = null; } }
+  function sync(liveMatch) {
+    if (liveMatch) stop();
+    else start();
+  }
+  return { start, stop, sync, get playing() { return playing; } };
 })();
 function openModal(html, cls) { const mc = $('#modal-card'); mc.className = 'modal-card' + (cls ? ' ' + cls : ''); mc.innerHTML = html; mc.scrollTop = 0; $('#modal').hidden = false; }
 function closeModal() { $('#modal').hidden = true; }
@@ -3742,6 +3825,7 @@ function go(screen) {
 function openDrawer() { $('#drawer').classList.add('open'); $('#scrim').classList.add('show'); }
 function closeDrawer() { $('#drawer').classList.remove('open'); $('#scrim').classList.remove('show'); }
 function render() {
+  try { music.sync(!(ui.screen === 'match' && M && !M.ended)); } catch (e) {}
   const shell = $('#shell');
   const landing = $('#landing');
   if (ui.screen === 'landing' || !S) {
@@ -3793,6 +3877,8 @@ function renderTop() {
   const u = S.teams[0];
   $('#tb-club').innerHTML = `<span class="crest" style="width:1.25rem;height:1.25rem;font-size:.44rem;${crestStyle(u.name,u.c1,u.c2)}">${esc(u.abbr)}</span>${esc(u.name)}`;
   $('#tb-cash').textContent = money(S.cash);
+  const wk = document.getElementById('tb-week'); if (wk) wk.textContent = S.seasonOver ? 'Temporada encerrada' : `Sem ${Math.min(S.round + 1, S.schedule.length)}/${S.schedule.length}`;
+  const inj = document.getElementById('tb-inj'); if (inj) { const n = (S.squad || []).filter((p) => (p.inj || 0) > 0).length; inj.hidden = n === 0; inj.title = n ? `${n} jogador(es) lesionado(s)` : ''; }
   const unread = S.inbox.filter((m) => !m.read).length;
   const b = $('#tb-badge');
   b.textContent = unread > 9 ? '9+' : String(unread);
@@ -4068,6 +4154,7 @@ function renderHome() {
       </div>
       ${hero}
     </div>
+    <div class="card" style="margin-top:.55rem;border-color:rgba(90,170,255,.25)"><div class="row"><span class="grow"><b>💡 Dica</b><div class="small muted">${esc(DAILY_TIPS[Math.floor(Math.random() * DAILY_TIPS.length)])}</div></span></div></div>
     <div class="section-title">Acesso rápido</div>
     <div class="quick-grid">
       <button class="quick" data-action="go" data-screen="squad"><span class="qi">👥</span>Elenco<span class="qs">${S.squad.length} jogadores</span></button>
@@ -6682,7 +6769,8 @@ const handlers = {
   'club-back': () => { if (ui.clubView) { ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
   'club-tab': (el) => { if (ui.clubView) { ui.clubView.tab = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
   'club-sector': (el) => { if (ui.clubView) { ui.clubView.sector = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
-  'sound-toggle': () => { sfx.toggle(); renderTop(); },
+  'sound-toggle': () => { sfx.toggle(); try { if (sfx.enabled) music.start(); else music.stop(); } catch (e) {} renderTop(); },
+  'quick-save': () => { if (!S) { toast('Nenhuma carreira ativa.'); return; } saveCareer(true); },
   'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); saveCareer(false); renderTop(); },
   'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); saveCareer(false); renderTop(); },
   'bank-borrow': (el) => { const amt = +el.dataset.id || 5000000; S.bankLoan = (S.bankLoan || 0) + amt; S.cash += amt; fin('Empréstimo bancário', amt, 'outros'); saveCareer(false); toast('Empréstimo de ' + money(amt) + ' contratado.'); render(); },
@@ -6936,6 +7024,13 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMod
 // ===== Início =====
 render();
 requestAnimationFrame(loop);
+document.addEventListener('visibilitychange', () => { try { if (document.hidden) music.stop(); else music.sync(!(ui.screen === 'match' && M && !M.ended)); } catch (e) {} });
+// Auto-save silencioso a cada 3 minutos quando há carreira ativa.
+setInterval(() => { try { if (S && !ui.landingForm) saveCareer(false); } catch (e) {} }, 180000);
+// Atalho de teclado: Ctrl/Cmd+S salva a carreira.
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); if (S) { saveCareer(true); } else toast('Nenhuma carreira ativa.'); }
+});
 window.__jogo = {
   get S() { return S; }, get M() { return M; }, ui,
   startCareer, continueCareer, newSeason, startMatch, tick, finishMatch, applyTraining, buyPlayer: openNego, sellPlayer, render, go,

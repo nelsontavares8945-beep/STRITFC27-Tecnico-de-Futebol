@@ -154,7 +154,7 @@ const FAC = {
   stadium: { label: 'Estádio', icon: '🏟️', desc: 'Mais lugares e bilheteria maior.', cost: [0, 4000000, 7000000, 11000000, 16000000, 0] },
   training: { label: 'Centro de treinamento', icon: '🏋️', desc: 'Acelera a evolução nos treinos.', cost: [0, 3000000, 6000000, 10000000, 15000000, 0] },
   medical: { label: 'Departamento médico', icon: '🏥', desc: 'Acelera a recuperação de lesões e reduz o risco.', cost: [0, 2500000, 5000000, 9000000, 14000000, 0] },
-  youth: { label: 'Categorias de base', icon: '🌱', desc: 'Traz jovens mais promissores a cada temporada.', cost: [0, 2500000, 5500000, 9000000, 13000000, 0] },
+  youth: { label: 'Categorias de base', icon: '🌱', desc: 'Traz jovens mais promissores e acelera a evolução na base.', cost: [0, 2500000, 5500000, 9000000, 13000000, 0] },
   analysis: { label: 'Centro de análise', icon: '📊', desc: 'Melhora a leitura tática e a preparação de partidas.', cost: [0, 2000000, 4500000, 8000000, 12000000, 0] },
   goleiros: { label: 'Centro de goleiros', icon: '🧤', desc: 'Acelera a evolução de goleiros e reduz erros em bolas aéreas.', cost: [0, 2200000, 4800000, 8500000, 13000000, 0] },
 };
@@ -2052,6 +2052,19 @@ function hydrate(o) {
     try { S = o; ensureCareerWorld(); } catch (e) {}
     finally { S = prevS; }
   }
+  // v29: categorias de base, olheiros e coletiva de imprensa
+  if (!Array.isArray(o.youth)) o.youth = [];
+  o.youth = o.youth.filter((p) => p && typeof p === 'object').map(normalizePlayer);
+  if (o.youthInitSeason === undefined) o.youthInitSeason = null;
+  if (o.youthReport === undefined) o.youthReport = null;
+  if (o.youthPeneiraRound === undefined) o.youthPeneiraRound = null;
+  if (o.youthPeneiraSeason === undefined) o.youthPeneiraSeason = null;
+  if (typeof o.youthPromoted !== 'number') o.youthPromoted = 0;
+  if (!Array.isArray(o.scoutMissions)) o.scoutMissions = [];
+  if (!Array.isArray(o.scoutReports)) o.scoutReports = [];
+  if (typeof o.scoutDone !== 'number') o.scoutDone = 0;
+  if (o.press === undefined) o.press = null;
+  if (typeof o.pressDone !== 'number') o.pressDone = 0;
   return o;
 }
 function saveCareer(showMsg) {
@@ -2133,6 +2146,11 @@ const ACHS = [
   { id: 'cacador', label: 'Caçador de missões', desc: 'Cumpra 5 missões semanais.' },
   { id: 'nota_gala', label: 'Nota de gala', desc: 'Tenha um jogador com nota 9,0 ou mais em uma partida.' },
   { id: 'fiel_clube', label: 'Fiel ao clube', desc: 'Atinga 7 dias seguidos de bônus diário.' },
+  { id: 'joia_base', label: 'Joia da base', desc: 'Promova um jovem da base ao time profissional.' },
+  { id: 'formador', label: 'Formador de craques', desc: 'Promova 3 jovens da base.' },
+  { id: 'olheiro_1', label: 'Olho de águia', desc: 'Conclua uma missão de olheiro.' },
+  { id: 'olheiro_5', label: 'Rede de olheiros', desc: 'Conclua 5 missões de olheiro.' },
+  { id: 'imprensa', label: 'Amigo da imprensa', desc: 'Atenda 10 coletivas de imprensa.' },
 ];
 function unlockAch(id) {
   if (!S.ach) S.ach = [];
@@ -2441,6 +2459,8 @@ function startCareer() {
     metas: { claimed: {} }, track: { posWeeks: 0, bestPosWeeks: 0, deals: 0, bestUnbeaten: 0 },
     preMatchTalk: null, streakLosses: 0, promiseStats: { made: 0, kept: 0, broken: 0 },
     coachLevel: 1, coachXp: 0, coachPoints: 0, coachSkills: { finance: 0, medical: 0, training: 0, squad: 0 }, coachXpGranted: [], coachTop3RewardedSeason: 0,
+    youth: [], youthInitSeason: null, youthReport: null, youthPeneiraRound: null, youthPeneiraSeason: null, youthPromoted: 0,
+    scoutMissions: [], scoutReports: [], scoutDone: 0, press: null, pressDone: 0,
     market: [], inbox: [], goals: {}, lastResult: null, savedAt: Date.now(),
   };
   S.tactics = S.plans.principal;
@@ -2575,7 +2595,7 @@ function newSeason() {
   S.market = genMarket(); S.staffMarket = genStaffMarket();
   resetSeasonTrack();
   ensureWeeklyChallenge(); ensureCareerChallenges();
-  S.preMatchTalk = null; S.streakLosses = 0;
+  S.preMatchTalk = null; S.streakLosses = 0; S.press = null;
   // Aposentadoria de jogadores (35+ anos)
   const retiring = S.squad.filter((p) => p.age >= 35 && Math.random() < 0.35);
   retiring.forEach((p) => { mail('Aposentadoria', `${p.name} se aposenta`, `${p.name} (${p.pos}, ${p.age} anos) anunciou sua aposentadoria do futebol. Agradecemos pelos serviços prestados!`, false, { link: 'squad' }); });
@@ -2706,7 +2726,7 @@ function acceptJob(idx) {
   S.board = 58; S.rep = clamp(S.rep, 20, 95);
   S.fanHappiness = 55; S.ticketPrice = 100; S.sponsorDeal = null; S.bankLoan = 0; S.favorites = []; S.gamePlans = {}; S.merchRevenue = 0;
   resetSeasonTrack();
-  S.preMatchTalk = null; S.streakLosses = 0;
+  S.preMatchTalk = null; S.streakLosses = 0; S.press = null;
   S.cash = Math.round((8000000 + Math.max(0, newClub.strength - 70) * 1000000) / 100000) * 100000;
   S.stadium = clamp(1 + Math.floor((newClub.strength - 70) / 8), 1, 3); S.fac = { training: 2, medical: 2, youth: 2, analysis: 2, goleiros: 2 }; S.works = null;
   S.staff = {}; STAFF_KEYS.forEach((k) => { S.staff[k] = makeStaff(k, randi(52, 68)); });
@@ -2876,7 +2896,14 @@ function applyTraining() { snapshotUndo('Treino aplicado');
   S.trainHistory.push({ week: S.round + 1, focus: fKeys[0], focuses: fKeys.slice(), focusLabel: fLabel, evolvedN: evolved.length, injuredN: injured.length, fit: Math.round(S.fit) });
   if (S.trainHistory.length > 10) S.trainHistory = S.trainHistory.slice(-10);
   try { noteWeekTraining(evolved.length); } catch (e) {}
+  let youthRes = null, scoutRes = [];
+  try { youthRes = developYouth(); } catch (e) {}
+  try { scoutRes = advanceScoutMissions(); } catch (e) {}
   S.trainReport = { week: S.round + 1, focus: fKeys[0], focuses: fKeys.slice(), focusLabel: fLabel, intensity: tr.intensity, period: tr.period, evolved: evolved.slice(0, 8), evolvedInfo: evolved.slice(0, 8).map((n) => ({ name: n, attrs: (evolvedAttr[n] || []).filter((v, i, arr) => arr.indexOf(v) === i) })), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ, synergy: staffSynergyBonus(), goal: goalRes };
+  if (S.trainReport) {
+    S.trainReport.youth = youthRes && youthRes.gained ? youthRes.gained.slice(0, 4).map((g) => ({ name: g.name, attrs: g.attrs })) : [];
+    S.trainReport.scout = (scoutRes || []).map((r) => r.title);
+  }
   const parts = [];
   parts.push(`Treino coletivo: ${fLabel} (intensidade ${it.label.toLowerCase()}).`);
   if (indivDone.length) parts.push(`Individual: ${indivDone.join(', ')}.`);
@@ -2885,6 +2912,8 @@ function applyTraining() { snapshotUndo('Treino aplicado');
   if (integrated.length) parts.push(`Entrosados e liberados para jogar: ${integrated.join(', ')}.`);
   if (injured.length) parts.push(`Lesões no treino: ${injured.map((x) => `${x.name} (${x.weeks} sem)`).join(', ')}.`);
   if (fitGain) parts.push(`Ajuste do plano de jogo: ${Math.round(S.fit)}%.`);
+  if (youthRes && youthRes.gained && youthRes.gained.length) parts.push(`Base: ${youthRes.gained.map((g) => `${shortName(g.name)} (+${g.attrs.join(' + ')})`).join(', ')}.`);
+  if (scoutRes && scoutRes.length) parts.push(`Olheiros: ${scoutRes.map((r) => r.title).join('; ')} — relatório pronto.`);
   mail('Comissão Técnica', `Relatório do treino: ${fLabel}`, parts.join(' '), true, { link: 'tactics' });
   toast(`Treino concluído: ${fLabel}.`);
   saveCareer(false);
@@ -3071,7 +3100,8 @@ function computeAsk(p, seller, premium) {
   const club = (seller && typeof seller === 'object') ? seller : ((S.teams[seller] && typeof seller !== 'object') ? S.teams[seller] : null);
   const strength = club && club.strength != null ? club.strength : 75;
   const prem = premium != null ? premium : (() => { const v = sellerSaleVerdict(p, club || {}); return v.ok ? (v.premium || 0) : 0; })();
-  const f = 1.0 + Math.random() * 0.25 + (club ? (strength - 75) * 0.004 : 0) + prem;
+  let f = 1.0 + Math.random() * 0.25 + (club ? (strength - 75) * 0.004 : 0) + prem;
+  if (p.scoutDeal && (p.scoutDealSeason == null || p.scoutDealSeason >= S.season)) f *= (1 - clamp(p.scoutDeal, 0, 60) / 100);
   return Math.max(300000, Math.round(p.value * f / 10000) * 10000);
 }
 function negoSeller(n) {
@@ -3399,7 +3429,7 @@ function negoConfirm() { snapshotUndo('Contratação de jogador');
     else refreshWorldClubStrength(sclub);
     swapInClubName = sclub.name;
   }
-  p.wage = n.acceptedWage; p.contract = n.years; p.clubIdx = null; delete p.wClub; delete p.freeAgent; delete p.ask; delete p.demand; delete p.loan;
+  p.wage = n.acceptedWage; p.contract = n.years; p.clubIdx = null; delete p.wClub; delete p.freeAgent; delete p.ask; delete p.demand; delete p.loan; delete p.scoutDeal; delete p.scoutDealSeason; delete p.scouted;
   p.morale = clamp(n.sat ? 50 + n.sat.score * 0.4 : 72, 55, 92); p.cond = clamp(p.cond, 70, 100); p.form = 55;
   p.arriveAt = arriveWeek; p.arrivalPending = true; p.integration = 10; p.integrationMode = 'travel'; p.arrivedAt = null; p.arrivedFrom = fromInfo; p.arrivalFee = n.fee; p.arrivalBonus = bonus;
   S.market = S.market.filter((x) => x.id !== p.id);
@@ -4089,10 +4119,514 @@ function renderMissions() {
     </div>`;
 }
 
+// ===== v29: Categorias de base, rede de olheiros e coletiva de imprensa =====
+const YOUTH_FOCUS = {
+  auto: { label: 'Automático', attrs: null, desc: 'A comissão desenvolve os atributos mais fracos do atleta.' },
+  fin: { label: 'Finalização', attrs: ['fin', 'vel'], desc: 'Chute e velocidade.' },
+  pas: { label: 'Passe', attrs: ['pas', 'vel'], desc: 'Passe e velocidade.' },
+  def: { label: 'Marcação', attrs: ['def', 'fis'], desc: 'Marcação e força.' },
+  gk: { label: 'Goleiro', attrs: ['ref', 'posg', 'mao'], desc: 'Reflexo, posicionamento e mãos (só para goleiros).' },
+};
+const YOUTH_MAX = 6;
+const YOUTH_POS = ['GOL', 'ZAG', 'ZAG', 'LAT', 'LAT', 'MEI', 'MEI', 'MEI', 'ATA', 'ATA'];
+const YOUTH_PENEIRA_COST = 300000;
+const YOUTH_PENEIRA_CD = 3;
+
+function genYouthProspect(opts) {
+  opts = opts || {};
+  const lv = facLevel('youth');
+  const scoutQ = staffQ('scout');
+  const pos = opts.pos || pick(YOUTH_POS);
+  const age = opts.age != null ? opts.age : randi(15, 18);
+  const base = clamp(Math.round(46 + lv * 2.2 + (scoutQ - 50) * 0.12 + randi(-4, 6)), 40, 74);
+  const p = makePlayer(pos, base, 4, { age });
+  p.ovr = overallOf(p);
+  const room = clamp(randi(8, 20) + lv * 2 + Math.round((scoutQ - 50) * 0.2), 6, 42);
+  p.pot = clamp(p.ovr + room, p.ovr + 2, 96);
+  p.youth = true; p.prog = 0; p.focus = 'auto'; p.youthSeason = S.season; p.contract = 0;
+  p.gem = (p.pot - p.ovr) >= 24;
+  refreshPlayer(p);
+  return p;
+}
+function genYouthIntake(n) {
+  if (!Array.isArray(S.youth)) S.youth = [];
+  const positions = shuffle(['GOL', 'ZAG', 'LAT', 'MEI', 'ATA', 'ATA']);
+  let added = 0;
+  for (let i = 0; i < n && S.youth.length < YOUTH_MAX; i++) {
+    S.youth.push(genYouthProspect({ pos: positions[i % positions.length] }));
+    added++;
+  }
+  return added;
+}
+function ensureYouth() {
+  if (!S) return [];
+  if (!Array.isArray(S.youth)) S.youth = [];
+  S.youth = S.youth.filter((p) => p && typeof p === 'object');
+  S.youth.forEach((p) => {
+    let ch = false;
+    attrsFor(p).forEach((a) => { if (typeof p[a] !== 'number' || p[a] !== Math.round(p[a])) { p[a] = Math.round(Number(p[a]) || 15); ch = true; } });
+    if (typeof p.prog !== 'number' || p.prog !== Math.round(p.prog)) { p.prog = Math.round(Number(p.prog) || 0); ch = true; }
+    if (ch) { p.ovr = overallOf(p); p.pot = Math.max(Math.round(p.pot || 0), p.ovr); refreshPlayer(p); }
+  });
+  if (S.youthInitSeason !== S.season) {
+    const first = S.youthInitSeason == null;
+    if (!first) {
+      const left = [];
+      S.youth.forEach((p) => {
+        p.age = (p.age || 16) + 1;
+        if (p.age >= 21) { left.push(p.name); return; }
+        const k = pick(attrsFor(p));
+        p[k] = clamp(p[k] + randi(0, 2), 15, 99);
+        p.ovr = overallOf(p); p.pot = Math.max(p.pot || 0, p.ovr); refreshPlayer(p);
+      });
+      if (left.length) {
+        S.youth = S.youth.filter((p) => (p.age || 16) < 21);
+        mail('Categorias de base', 'Atletas deixaram a base', `${left.join(', ')} completou 21 anos e não foi promovido a tempo. ${left.length > 1 ? 'Eles deixaram' : 'Ele deixou'} o clube.`, false, { link: 'youth' });
+      }
+    }
+    const lv = facLevel('youth');
+    const n = 3 + (lv >= 3 ? 1 : 0) + (lv >= 5 ? 1 : 0);
+    const added = genYouthIntake(n);
+    S.youthInitSeason = S.season;
+    if (!first && added) mail('Categorias de base', `Nova safra da base (temporada ${S.season})`, `${added} jovens chegaram às categorias de base do ${S.teams[0].name}. Em Categorias de base você define o foco de cada um, marca uma peneira ou promove quem estiver pronto.`, false, { link: 'youth' });
+  }
+  return S.youth;
+}
+function developYouth() {
+  ensureYouth();
+  if (!S.youth || !S.youth.length) return { gained: [], count: 0 };
+  const lv = facLevel('youth');
+  const coachQ = staffQ('assistant');
+  const scoutQ = staffQ('scout');
+  const tr = S.train || {};
+  const focuses = trainFocuses(tr);
+  const inten = (INTENSITY[tr.intensity] || INTENSITY.media).gain || 1;
+  const per = (PERIODS[tr.period] || PERIODS.manutencao).gain || 1;
+  const factor = (0.62 + lv * 0.09) * (0.75 + (coachQ - 40) * 0.005) * (1 + scoutQ * 0.0015) * (0.72 + inten * 0.28) * (0.8 + per * 0.2) * (1 + 0.15 * coachSkillLevel('training')) * (focuses.includes('jovens') ? 1.3 : 1);
+  const gained = [];
+  S.youth.forEach((p) => {
+    if (!p || !p.id) return;
+    const fk = YOUTH_FOCUS[p.focus] ? p.focus : 'auto';
+    let attrs = (YOUTH_FOCUS[fk].attrs || attrsFor(p)).filter((a) => attrsFor(p).includes(a));
+    if (!attrs.length) attrs = attrsFor(p).slice();
+    if ((p.pot || 99) <= p.ovr) { p.prog = Math.min(99, p.prog || 0); return; }
+    const ageMul = p.age <= 16 ? 1.15 : p.age <= 18 ? 1 : 0.8;
+    p.prog = (p.prog || 0) + 55 * factor * ageMul;
+    const got = [];
+    let guard = 0;
+    while (p.prog >= 100 && guard++ < 3 && p.ovr < p.pot) {
+      p.prog -= 100;
+      const pool = attrs.slice().sort((a, b) => (fk === 'auto' ? p[a] - p[b] : 0));
+      const n = Math.min(pool.length, Math.random() < 0.45 ? 2 : 1);
+      for (let i = 0; i < n; i++) {
+        const a = pool[i % pool.length];
+        if (p[a] >= 99) continue;
+        p[a] = clamp(p[a] + 1, 15, 99);
+        const lbl = ATTR_LABEL[a] || a;
+        if (!got.includes(lbl)) got.push(lbl);
+      }
+      refreshPlayer(p);
+    }
+    if (p.prog > 99) p.prog = 99;
+    if (got.length) gained.push({ id: p.id, name: p.name, attrs: got });
+  });
+  S.youthReport = { week: S.round + 1, gained: gained.slice(0, 6) };
+  if (gained.length) mail('Categorias de base', 'Relatório da base', `Evolução na base nesta semana: ${gained.map((g) => `${shortName(g.name)} (+${g.attrs.join(' + ')})`).join(', ')}. ${gained.length} jovem(ns) evoluíram. Veja em Categorias de base os atributos e o foco de cada atleta.`, true, { link: 'youth' });
+  return { gained: gained.slice(0, 6), count: gained.length };
+}
+function youthSetFocus(pid, focus) {
+  const p = (S.youth || []).find((x) => x.id === pid); if (!p || !YOUTH_FOCUS[focus]) return;
+  p.focus = focus; saveCareer(false); render();
+}
+function youthRelease(pid) {
+  const p = (S.youth || []).find((x) => x.id === pid); if (!p) return;
+  confirmModal('Dispensar jovem', `Dispensar <b>${esc(p.name)}</b> (${p.pos}, ${p.age} anos, geral ${p.ovr}, potencial ${p.pot}) das categorias de base? Ele não volta.`, 'Dispensar', 'youth-release-do', pid, true);
+}
+function youthReleaseDo(pid) {
+  closeModal();
+  S.youth = (S.youth || []).filter((x) => x.id !== pid);
+  saveCareer(false); toast('Jovem dispensado.'); render();
+}
+function youthPeneira() {
+  ensureYouth();
+  if (S.seasonOver) { toast('A temporada acabou.'); return; }
+  if ((S.youth || []).length >= YOUTH_MAX) { toast(`A base está cheia (máximo ${YOUTH_MAX} atletas). Promova ou dispense alguém antes.`); return; }
+  if (S.youthPeneiraRound != null && S.youthPeneiraSeason === S.season && S.round - S.youthPeneiraRound < YOUTH_PENEIRA_CD) { toast(`A próxima peneira fica disponível em ${YOUTH_PENEIRA_CD - (S.round - S.youthPeneiraRound)} semana(s).`); return; }
+  if (S.cash < YOUTH_PENEIRA_COST) { toast('Caixa insuficiente: a peneira custa ' + money(YOUTH_PENEIRA_COST) + '.'); return; }
+  confirmModal('Dia de peneira', `Realizar uma peneira aberta para captar novos talentos?<br>Custo: <b>${money(YOUTH_PENEIRA_COST)}</b>, lançado no extrato.<br>Chegam de 2 a 3 jovens. A qualidade depende do nível das categorias de base (atual ${facLevel('youth')}) e do seu observador (${staffQ('scout')}).<br>Nova peneira liberada após ${YOUTH_PENEIRA_CD} semanas.`, 'Fazer peneira', 'youth-peneira-do', '', false);
+}
+function youthPeneiraDo() {
+  closeModal(); ensureYouth();
+  if (S.seasonOver || (S.youth || []).length >= YOUTH_MAX || S.cash < YOUTH_PENEIRA_COST) return;
+  if (S.youthPeneiraRound != null && S.youthPeneiraSeason === S.season && S.round - S.youthPeneiraRound < YOUTH_PENEIRA_CD) return;
+  fin('Peneira da base', -YOUTH_PENEIRA_COST, 'outros');
+  S.youthPeneiraRound = S.round; S.youthPeneiraSeason = S.season;
+  const room = YOUTH_MAX - (S.youth || []).length;
+  const added = genYouthIntake(Math.min(room, randi(2, 3)));
+  const novos = (S.youth || []).slice(-added);
+  novos.forEach((p) => { p.pot = clamp(p.pot + randi(1, 4), p.ovr, 96); p.gem = (p.pot - p.ovr) >= 24; });
+  mail('Categorias de base', 'Resultado da peneira', `${added} jovem(ns) aprovados na peneira: ${novos.map((p) => `${p.name} (${p.pos}, ${p.age} anos, geral ${p.ovr}, potencial ${p.pot})`).join('; ')}. Defina o foco de treino de cada um em Categorias de base.`, false, { link: 'youth' });
+  saveCareer(false); toast(`Peneira concluída: ${added} novo(s) talento(s) na base!`); render();
+}
+function promoteYouth(pid) {
+  ensureYouth();
+  const idx = (S.youth || []).findIndex((p) => p.id === pid);
+  if (idx < 0) return;
+  if (S.seasonOver) { toast('A temporada acabou. Continue para a próxima para promover.'); return; }
+  if (S.squad.length >= 80) { toast('Elenco cheio (máximo 80 atletas).'); return; }
+  const y = S.youth[idx];
+  if ((y.age || 0) < 16) { toast(`${shortName(y.name)} tem ${y.age} anos: espere completar 16 para assinar contrato profissional.`); return; }
+  const p = Object.assign({}, y);
+  delete p.youth; delete p.prog; delete p.focus; delete p.youthSeason; delete p.gem;
+  p.contract = 3; p.wage = wageOf(p);
+  p.morale = 82; p.cond = 95; p.form = 58;
+  p.arrivalPending = false; p.arriveAt = null; p.integration = 100; p.integrationMode = null; p.arrivedAt = null; p.arrivedFrom = null;
+  p.youthGrad = true;
+  refreshPlayer(p);
+  S.youth.splice(idx, 1);
+  S.squad.push(p);
+  S.youthPromoted = (S.youthPromoted || 0) + 1;
+  unlockAch('joia_base');
+  if (S.youthPromoted >= 3) unlockAch('formador');
+  mail('Categorias de base', `${p.name} agora é profissional`, `${p.name} (${p.pos}, ${p.age} anos, geral ${p.ovr}, potencial ${p.pot}) assinou o primeiro contrato profissional: 3 temporadas e salário de ${money(p.wage)}/semana. Ele já pode ser escalado e entra no treino do time principal.`, false, { link: 'squad' });
+  ensureLineup(); ensureRoles();
+  saveCareer(false); toast(`${p.name} promovido ao time profissional!`); render();
+}
+function renderYouth() {
+  ensureYouth();
+  const lv = facLevel('youth');
+  const list = S.youth || [];
+  const rep = S.youthReport;
+  const cdLeft = (S.youthPeneiraRound != null && S.youthPeneiraSeason === S.season && S.round - S.youthPeneiraRound < YOUTH_PENEIRA_CD) ? YOUTH_PENEIRA_CD - (S.round - S.youthPeneiraRound) : 0;
+  const canPeneira = !S.seasonOver && list.length < YOUTH_MAX && cdLeft <= 0;
+  const cards = list.length ? list.map((p) => {
+    const f = YOUTH_FOCUS[p.focus] ? p.focus : 'auto';
+    const attrs = attrsFor(p);
+    const canPromote = (p.age || 0) >= 16 && !S.seasonOver;
+    return `<div class="mission-card youth-card">
+      <div class="mc-head">
+        <span class="ov ${ovClass(p.ovr)}">${p.ovr}</span>
+        <div class="grow"><div class="strong">${esc(p.name)} ${p.gem ? '<span class="tag trait-tag">💎 Joia</span>' : ''}${(p.pot || 0) <= p.ovr ? '<span class="tag">No teto</span>' : ''}</div>
+        <div class="small muted"><span class="pos ${p.pos}">${p.pos}</span> ${p.age} anos · potencial ${p.pot}${p.pos2 ? ' · também ' + p.pos2 : ''} · valor ${money(p.value)}</div></div>
+        <span class="pill-score" title="Progresso até o próximo ganho de atributo">${Math.min(99, Math.round(p.prog || 0))}%</span>
+      </div>
+      <div class="bar sm" style="margin-top:.3rem"><i style="width:${Math.min(100, Math.round(p.prog || 0))}%;background:linear-gradient(90deg,#46e0a1,#3fa9ff)"></i></div>
+      <div class="small muted" style="margin-top:.2rem">${attrs.map((a) => `${ATTR_LABEL[a]} <b>${p[a]}</b>`).join(' · ')}</div>
+      <div class="row wrap" style="margin-top:.35rem;gap:.25rem">
+        <span class="small muted" style="align-self:center">Foco:</span>
+        ${Object.keys(YOUTH_FOCUS).map((k) => `<button class="chip sm ${f === k ? 'on' : ''}" data-action="youth-focus" data-id="${p.id}" data-v="${k}" title="${esc(YOUTH_FOCUS[k].desc)}">${YOUTH_FOCUS[k].label}</button>`).join('')}
+      </div>
+      <div class="row wrap" style="margin-top:.35rem">
+        <span class="small muted grow">${f !== 'auto' ? esc(YOUTH_FOCUS[f].desc) : 'A comissão desenvolve os atributos mais fracos do atleta.'}</span>
+        <button class="btn small ghost" data-action="youth-release" data-id="${p.id}">Dispensar</button>
+        <button class="btn small gold" data-action="youth-promote" data-id="${p.id}" ${canPromote ? '' : 'disabled'}>${S.seasonOver ? 'Temporada encerrada' : (p.age || 0) < 16 ? 'Precisa ter 16 anos' : 'Promover ao profissional'}</button>
+      </div>
+    </div>`;
+  }).join('') : '<div class="card small muted">Nenhum jovem na base agora. Faça uma peneira para captar talentos ou espere a nova safra da próxima temporada.</div>';
+  const repHtml = rep && rep.gained && rep.gained.length ? `<div class="card" style="margin-bottom:.5rem"><h3>🌱 Relatório da base · Semana ${rep.week}</h3><div class="row wrap" style="gap:.3rem">${rep.gained.map((g) => `<span class="evo-chip up"><b>${esc(shortName(g.name))}</b> <em>+${g.attrs.map(esc).join(' + ')}</em></span>`).join('')}</div><div class="small muted" style="margin-top:.3rem">O foco de cada atleta e o trabalho de "Promoção de base" no treino coletivo aceleram a evolução. O nível das categorias de base melhora a qualidade dos jovens e a velocidade da evolução.</div></div>` : '';
+  return `${head('Categorias de base', `Base nível ${lv} · ${list.length}/${YOUTH_MAX} jovens · observador ${staffQ('scout')} · promoções: ${S.youthPromoted || 0}`, `<button class="btn small ghost" data-action="go" data-screen="scout">🔭 Olheiros →</button>`)}
+    <div class="tiles" style="margin-bottom:.5rem">
+      <div class="tile"><div class="k">Jovens na base</div><div class="v">${list.length}/${YOUTH_MAX}</div></div>
+      <div class="tile"><div class="k">Nível da base</div><div class="v gold">${lv}</div></div>
+      <div class="tile"><div class="k">Joias (potencial alto)</div><div class="v">${list.filter((p) => p.gem).length}</div></div>
+      <div class="tile"><div class="k">Promovidos na carreira</div><div class="v">${S.youthPromoted || 0}</div></div>
+    </div>
+    ${repHtml}
+    <div class="grid cols-2">
+      <div class="card">
+        <h3>Como funciona a base</h3>
+        <div class="small muted" style="line-height:1.5">
+          • A base recebe uma nova safra no início de cada temporada (mais jovens com a base em nível 3 e 5).<br>
+          • Todo treino aplicado no time principal também desenvolve os jovens da base. Quem não treina, não evolui.<br>
+          • Cada jovem tem um foco de desenvolvimento e um progresso até o próximo ganho de atributo.<br>
+          • Escolha o foco e use a "Promoção de base" no treino coletivo para acelerar.<br>
+          • Promova ao profissional quem estiver pronto: ele assina por 3 temporadas e passa a treinar e jogar pelo time principal.<br>
+          • Jovens que completam 21 anos sem promoção deixam o clube.
+        </div>
+        <div class="row wrap" style="margin-top:.45rem">
+          <button class="btn ${canPeneira ? 'gold' : ''} small" data-action="youth-peneira" ${canPeneira ? '' : 'disabled'}>${S.seasonOver ? 'Temporada encerrada' : list.length >= YOUTH_MAX ? 'Base cheia' : cdLeft > 0 ? `Próxima peneira em ${cdLeft} semana(s)` : `Realizar peneira (${money(YOUTH_PENEIRA_COST)})`}</button>
+          <button class="btn small ghost" data-action="go" data-screen="staff">Melhorar categorias de base</button>
+        </div>
+        <div class="small muted" style="margin-top:.35rem">A peneira custa ${money(YOUTH_PENEIRA_COST)}, traz de 2 a 3 jovens com pequeno bônus de potencial e fica disponível a cada ${YOUTH_PENEIRA_CD} semanas.</div>
+      </div>
+      <div class="stack" style="gap:.45rem">${cards}</div>
+    </div>`;
+}
+const SCOUT_SCOPES = {
+  pais: { label: 'Seu país', weeks: 1, cost: 400000, desc: 'Observa jogadores do seu país.' },
+  regiao: { label: 'Mesmo continente', weeks: 2, cost: 900000, desc: 'Observa jogadores do mesmo continente do seu clube.' },
+  mundo: { label: 'Mundo inteiro', weeks: 3, cost: 1800000, desc: 'Observa jogadores de qualquer país.' },
+};
+const SCOUT_SCOPE_KEYS = ['pais', 'regiao', 'mundo'];
+const SCOUT_PROFILES = {
+  jovem: { label: 'Jovem promessa', desc: 'Busca atletas de até 23 anos com espaço para crescer.' },
+  pronto: { label: 'Reforço pronto', desc: 'Busca atletas com geral 76 ou mais para jogar agora.' },
+  barganha: { label: 'Barganha', desc: 'Busca atletas com valor de mercado de até R$ 4 milhões.' },
+};
+const SCOUT_PROFILE_KEYS = ['jovem', 'pronto', 'barganha'];
+const SCOUT_POS = ['TODOS', 'GOL', 'ZAG', 'LAT', 'MEI', 'ATA'];
+const SCOUT_MAX_MISSIONS = 1;
+const SCOUT_DEAL = 15;
+function ensureScout() {
+  if (!S) return;
+  if (!Array.isArray(S.scoutMissions)) S.scoutMissions = [];
+  if (!Array.isArray(S.scoutReports)) S.scoutReports = [];
+}
+function scoutSel() {
+  if (!ui.scout || typeof ui.scout !== 'object') ui.scout = { scope: 'pais', profile: 'jovem', pos: 'TODOS' };
+  if (!SCOUT_SCOPES[ui.scout.scope]) ui.scout.scope = 'pais';
+  if (!SCOUT_PROFILES[ui.scout.profile]) ui.scout.profile = 'jovem';
+  if (!SCOUT_POS.includes(ui.scout.pos)) ui.scout.pos = 'TODOS';
+  return ui.scout;
+}
+function scoutMatchClub(p, scope) {
+  const club = playerClub(p);
+  if (!club) return false;
+  const c = club.country || '';
+  if (!c) return false;
+  if (scope === 'pais') return S.country ? c === S.country : true;
+  if (scope === 'regiao') return S.country ? worldRegion(c) === worldRegion(S.country) : true;
+  return true;
+}
+function scoutMatchProfile(p, profile) {
+  if (profile === 'jovem') return p.age <= 23;
+  if (profile === 'pronto') return p.ovr >= 76;
+  if (profile === 'barganha') return p.value <= 4000000;
+  return true;
+}
+function buildScoutReport(m) {
+  ensureScout();
+  const seen = new Set();
+  const owned = new Set([].concat(S.squad || [], S.loanOut || []).map((p) => p.id));
+  const pool = [];
+  const consider = (p, allowFree) => {
+    if (!p || seen.has(p.id) || owned.has(p.id)) return;
+    const club = playerClub(p);
+    if (club && club.teamIdx === 0) return;
+    if (!club && !allowFree) return;
+    if (club && !scoutMatchClub(p, m.scope)) return;
+    if (m.pos !== 'TODOS' && p.pos !== m.pos) return;
+    if (!scoutMatchProfile(p, m.profile)) return;
+    seen.add(p.id); pool.push(p);
+  };
+  (S.market || []).forEach((p) => consider(p, false));
+  if (pool.length < 8) {
+    let extra = [];
+    try { extra = genWorldMarketPlayers({ country: S.country, leagueId: S.leagueId, season: S.season || 1 }); } catch (e) { extra = []; }
+    extra.forEach((p) => { if (pool.length < 60) consider(p, false); });
+  }
+  let guard = 0;
+  while (pool.length < 3 && guard++ < 80) {
+    const pos = m.pos === 'TODOS' ? pick(YOUTH_POS) : m.pos;
+    const age = m.profile === 'jovem' ? randi(17, 23) : m.profile === 'pronto' ? randi(24, 30) : randi(20, 30);
+    const base = m.profile === 'pronto' ? randi(77, 84) : m.profile === 'barganha' ? randi(56, 66) : randi(60, 74);
+    const p = makePlayer(pos, base, 4, { age });
+    p.ovr = overallOf(p);
+    p.pot = clamp(Math.max(p.pot, p.ovr + (age <= 23 ? randi(6, 20) : randi(0, 6))), p.ovr, 96);
+    if (!scoutMatchProfile(p, m.profile)) continue;
+    p.freeAgent = true; p.contract = null; refreshPlayer(p);
+    consider(p, true);
+  }
+  pool.sort((a, b) => {
+    if (m.profile === 'pronto') return b.ovr - a.ovr || (b.pot - b.ovr) - (a.pot - a.ovr);
+    if (m.profile === 'jovem') return (b.pot - b.ovr) - (a.pot - a.ovr) || b.pot - a.pot;
+    return a.value - b.value;
+  });
+  const chosen = pool.slice(0, 3);
+  if (!chosen.length) return null;
+  chosen.forEach((p) => {
+    p.scoutDeal = SCOUT_DEAL; p.scoutDealSeason = S.season; p.scouted = true; p.ask = null;
+    if (!(S.market || []).some((x) => x.id === p.id)) {
+      if (!Array.isArray(S.market)) S.market = [];
+      delete p.demand;
+      S.market.unshift(p);
+    }
+  });
+  const title = `${SCOUT_SCOPES[m.scope].label} · ${SCOUT_PROFILES[m.profile].label}${m.pos !== 'TODOS' ? ' · ' + m.pos : ''}`;
+  return {
+    id: uid('rp'), week: S.round + 1, season: S.season, scope: m.scope, profile: m.profile, pos: m.pos, title,
+    summary: `Missão concluída: ${title}.`,
+    players: chosen.map((p) => { const c = playerClub(p); return { id: p.id, name: p.name, pos: p.pos, age: p.age, ovr: p.ovr, pot: p.pot, value: p.value, club: c ? c.name : 'Sem clube', country: c ? (c.country || '') : '' }; }),
+  };
+}
+function scoutStart() {
+  ensureScout();
+  if (S.seasonOver) { toast('A temporada acabou.'); return; }
+  const sel = scoutSel();
+  if ((S.scoutMissions || []).length >= SCOUT_MAX_MISSIONS) { toast('Já existe uma missão em andamento. Aguarde o relatório ou cancele.'); return; }
+  const sc = SCOUT_SCOPES[sel.scope];
+  if (S.cash < sc.cost) { toast('Caixa insuficiente: essa missão custa ' + money(sc.cost) + '.'); return; }
+  confirmModal('Enviar olheiro', `Enviar o olheiro para: <b>${esc(sc.label)}</b> · <b>${esc(SCOUT_PROFILES[sel.profile].label)}</b> · posição <b>${sel.pos === 'TODOS' ? 'qualquer' : sel.pos}</b>?<br>Custo: <b>${money(sc.cost)}</b>, lançado no extrato · duração: <b>${sc.weeks} semana(s)</b> de treino.<br>O relatório chega quando você aplicar o treino da última semana da missão. Os jogadores encontrados ganham <b>${SCOUT_DEAL}% de desconto</b> na contratação e entram no mercado com a marca 🔭.`, 'Enviar olheiro', 'scout-start-do', '', false);
+}
+function scoutStartDo() {
+  closeModal(); ensureScout();
+  if (S.seasonOver) return;
+  const sel = scoutSel(); const sc = SCOUT_SCOPES[sel.scope];
+  if ((S.scoutMissions || []).length >= SCOUT_MAX_MISSIONS || S.cash < sc.cost) return;
+  fin('Missão de olheiro: ' + sc.label, -sc.cost, 'outros');
+  S.scoutMissions.push({ id: uid('sc'), scope: sel.scope, profile: sel.profile, pos: sel.pos, weeks: sc.weeks, weeksLeft: sc.weeks, cost: sc.cost, startedRound: S.round, season: S.season });
+  mail('Olheiros', 'Olheiro a caminho', `Missão iniciada: ${sc.label}, perfil ${SCOUT_PROFILES[sel.profile].label.toLowerCase()}, posição ${sel.pos === 'TODOS' ? 'qualquer' : sel.pos}. Custo ${money(sc.cost)}. Duração: ${sc.weeks} semana(s). O relatório chega quando você aplicar o treino da última semana.`, true, { link: 'scout' });
+  saveCareer(false); toast('Olheiro enviado!'); render();
+}
+function scoutCancel(id) {
+  ensureScout();
+  const m = (S.scoutMissions || []).find((x) => x.id === id); if (!m) return;
+  S.scoutMissions = S.scoutMissions.filter((x) => x.id !== id);
+  saveCareer(false); toast('Missão de observação cancelada (sem reembolso).'); render();
+}
+function advanceScoutMissions() {
+  ensureScout();
+  const done = [];
+  (S.scoutMissions || []).forEach((m) => { m.weeksLeft = Math.max(0, (m.weeksLeft == null ? (m.weeks || 1) : m.weeksLeft) - 1); });
+  const ready = (S.scoutMissions || []).filter((m) => m.weeksLeft <= 0);
+  ready.forEach((m) => { let rep = null; try { rep = buildScoutReport(m); } catch (e) { rep = null; } if (rep) done.push(rep); });
+  S.scoutMissions = (S.scoutMissions || []).filter((m) => m.weeksLeft > 0);
+  if (done.length) {
+    S.scoutReports = done.concat(S.scoutReports || []).slice(0, 12);
+    done.forEach((rep) => {
+      S.scoutDone = (S.scoutDone || 0) + 1;
+      unlockAch('olheiro_1'); if (S.scoutDone >= 5) unlockAch('olheiro_5');
+      mail('Olheiros', `Relatório de observação: ${rep.players.length} jogador(es) encontrado(s)`, `${rep.summary} ${rep.players.map((x) => `${x.name} (${x.pos}, ${x.age} anos, geral ${x.ovr}, potencial ${x.pot}, ${x.club})`).join('; ')}. Todos estão no mercado com ${SCOUT_DEAL}% de desconto na contratação e foram marcados com 🔭 Observado.`, false, { link: 'scout' });
+    });
+    toast('Relatório de olheiro pronto!');
+  }
+  return done;
+}
+function scoutStillAvail(id) {
+  const p = (S.market || []).find((x) => x.id === id);
+  if (!p) return false;
+  if ((S.squad || []).some((x) => x.id === id)) return false;
+  const club = playerClub(p);
+  if (club && club.teamIdx === 0) return false;
+  return true;
+}
+function renderScout() {
+  ensureScout();
+  const sel = scoutSel();
+  const sc = SCOUT_SCOPES[sel.scope];
+  const active = S.scoutMissions || [];
+  const reports = S.scoutReports || [];
+  const busy = active.length >= SCOUT_MAX_MISSIONS;
+  const actHtml = active.length ? active.map((m) => {
+    const total = Math.max(1, m.weeks || 1); const left = Math.max(0, m.weeksLeft == null ? (m.weeks || 1) : m.weeksLeft);
+    const pct = Math.round(((total - left) / total) * 100);
+    return `<div class="mission-card ready"><div class="mc-head"><span class="mc-ico">🔭</span><div class="grow"><div class="strong">Missão em andamento · ${esc(SCOUT_SCOPES[m.scope].label)}</div><div class="small muted">${esc(SCOUT_PROFILES[m.profile].label)}${m.pos !== 'TODOS' ? ' · ' + m.pos : ' · qualquer posição'} · volta em ${left} semana(s) de treino</div></div><span class="pill-score">${pct}%</span></div><div class="bar sm" style="margin-top:.3rem"><i style="width:${pct}%"></i></div><div class="row wrap" style="margin-top:.3rem"><span class="small muted grow">O relatório chega quando você aplicar o treino na última semana da missão.</span><button class="btn small ghost" data-action="scout-cancel" data-id="${m.id}">Cancelar missão</button></div></div>`;
+  }).join('') : '<div class="small muted">Nenhuma missão em andamento. Envie um olheiro ao lado para encontrar reforços com desconto.</div>';
+  const repHtml = reports.length ? reports.map((r) => `<div class="card scout-report">
+    <div class="row wrap"><span class="grow"><b>${esc(r.title)}</b> <span class="small muted">· semana ${r.week} · temp. ${r.season}</span></span></div>
+    <div class="stack" style="gap:.3rem;margin-top:.35rem">
+      ${(r.players || []).map((x) => {
+        const avail = scoutStillAvail(x.id);
+        const mine = (S.squad || []).some((p) => p.id === x.id);
+        const pl = (S.market || []).find((p) => p.id === x.id);
+        const deal = pl && pl.scoutDeal ? pl.scoutDeal : SCOUT_DEAL;
+        return `<div class="lrow" style="gap:.35rem;flex-wrap:wrap">
+          <span class="ov ${ovClass(x.ovr)}">${x.ovr}</span>
+          <span class="grow"><span class="nm">${esc(x.name)}</span><span class="small muted" style="display:block"><span class="pos ${x.pos}">${x.pos}</span> ${x.age} anos · geral ${x.ovr} · potencial ${x.pot} · ${esc(x.club)}${x.country ? ' (' + esc(x.country) + ')' : ''} · valor ${money(pl ? pl.value : x.value)}</span></span>
+          <button class="btn small ghost" data-action="player-info" data-id="${x.id}">Ficha</button>
+          <button class="btn small ${avail && isWindowOpen() ? 'primary' : ''}" data-action="buy" data-id="${x.id}" ${avail && isWindowOpen() ? '' : 'disabled'}>${mine ? 'No seu elenco' : !avail ? 'Fora do mercado' : !isWindowOpen() ? 'Janela fechada' : `Negociar -${deal}%`}</button>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`).join('') : '<div class="card small muted">Nenhum relatório ainda. Envie seu primeiro olheiro e descubra jogadores com desconto.</div>';
+  return `${head('Rede de olheiros', `Missões concluídas: ${S.scoutDone || 0} · observador ${staffQ('scout')} · desconto nas indicações: ${SCOUT_DEAL}% · caixa: <b class="gold">${money(S.cash)}</b>`, `<button class="btn small ghost" data-action="go" data-screen="youth">🌱 Categorias de base →</button>`)}
+    <div class="tiles" style="margin-bottom:.5rem">
+      <div class="tile"><div class="k">Missões concluídas</div><div class="v">${S.scoutDone || 0}</div></div>
+      <div class="tile"><div class="k">Qualidade do observador</div><div class="v">${staffQ('scout')}</div><div class="s">relatórios do rival e peneiras</div></div>
+      <div class="tile"><div class="k">Desconto nas indicações</div><div class="v gold">-${SCOUT_DEAL}%</div><div class="s">na taxa de contratação</div></div>
+      <div class="tile"><div class="k">Jogadores observados</div><div class="v">${(S.market || []).filter((p) => p.scoutDeal).length}</div><div class="s">no mercado agora</div></div>
+    </div>
+    <div class="grid cols-2" style="margin-bottom:.5rem">
+      <div class="card">
+        <h3>🔭 Enviar olheiro em missão</h3>
+        <div class="small muted" style="margin-bottom:.3rem">Escolha onde observar, o perfil e a posição. O olheiro volta com até 3 nomes que entram no mercado com ${SCOUT_DEAL}% de desconto e a marca 🔭 Observado. O relatório chega quando você aplicar o treino da última semana da missão.</div>
+        <div class="lbl" style="margin-bottom:.15rem">Onde observar</div>
+        <div class="chips" style="margin-bottom:.35rem">${SCOUT_SCOPE_KEYS.map((k) => `<button class="chip sm ${sel.scope === k ? 'on' : ''}" data-action="scout-set" data-k="scope" data-v="${k}">${SCOUT_SCOPES[k].label} · ${SCOUT_SCOPES[k].weeks} sem · ${money(SCOUT_SCOPES[k].cost)}</button>`).join('')}</div>
+        <div class="lbl" style="margin-bottom:.15rem">Perfil procurado</div>
+        <div class="chips" style="margin-bottom:.35rem">${SCOUT_PROFILE_KEYS.map((k) => `<button class="chip sm ${sel.profile === k ? 'on' : ''}" data-action="scout-set" data-k="profile" data-v="${k}" title="${esc(SCOUT_PROFILES[k].desc)}">${SCOUT_PROFILES[k].label}</button>`).join('')}</div>
+        <div class="lbl" style="margin-bottom:.15rem">Posição</div>
+        <div class="chips" style="margin-bottom:.4rem">${SCOUT_POS.map((k) => `<button class="chip sm ${sel.pos === k ? 'on' : ''}" data-action="scout-set" data-k="pos" data-v="${k}">${k === 'TODOS' ? 'Qualquer' : k}</button>`).join('')}</div>
+        <div class="small muted" style="margin-bottom:.35rem">${esc(sc.desc)} ${esc(SCOUT_PROFILES[sel.profile].desc)}${sel.pos !== 'TODOS' ? ' Posição: ' + sel.pos + '.' : ''}</div>
+        <div class="row wrap"><button class="btn ${busy ? '' : 'primary'} small" data-action="scout-start" ${busy || S.seasonOver ? 'disabled' : ''}>${S.seasonOver ? 'Temporada encerrada' : busy ? 'Missão em andamento' : `Enviar olheiro · ${money(sc.cost)} · ${sc.weeks} sem`}</button><span class="small muted">Uma missão ativa por vez. Cancele para trocar o alvo, sem reembolso.</span></div>
+      </div>
+      <div class="card">
+        <h3>Missão atual</h3>
+        <div class="stack" style="gap:.35rem">${actHtml}</div>
+        <div class="small muted" style="margin-top:.45rem">Dica: use o perfil "Barganha" no seu país (1 semana, R$ 400 mil) para achar reforços baratos, ou "Jovem promessa" no mundo inteiro para garimpar talentos com desconto. A contratação só pode ser assinada com a janela de transferências aberta.</div>
+      </div>
+    </div>
+    <div class="section-title">Relatórios de observação</div>
+    ${repHtml}`;
+}
+const PRESS_POOL = [
+  { id: 'pressao', q: 'A diretoria cobra resultados melhores. O que muda no time?', opts: [
+    { t: 'Assumo a responsabilidade pela fase', fx: { board: 2, morale: 2, fan: -1 }, res: 'A diretoria gostou da postura. O elenco se sentiu protegido.' },
+    { t: 'Vou cobrar mais dos jogadores', fx: { form: 2, board: 2, morale: -2 }, res: 'O time sentiu a cobrança: mais forma, menos moral.' },
+    { t: 'Peço calma e apoio da torcida', fx: { fan: 3, morale: 1, board: -1 }, res: 'A torcida apoiou. A diretoria queria mais firmeza.' },
+  ] },
+  { id: 'rival', q: 'O próximo adversário chega forte. Como o time encara o jogo?', opts: [
+    { t: 'Respeito, mas vamos impor nosso jogo', fx: { board: 1, morale: 1, fan: 1 }, res: 'Discurso equilibrado, aprovado por todos.' },
+    { t: 'Vamos pressionar do início ao fim', fx: { form: 2, fan: 3, morale: -1 }, res: 'A torcida aprovou a ousadia. O elenco sentiu a pressão.' },
+    { t: 'Eles são favoritos, mas temos nossas armas', fx: { board: 1, rep: 1, fan: -1 }, res: 'A imprensa destacou a humildade do discurso.' },
+  ] },
+  { id: 'base', q: 'Os jovens da base pedem espaço. Vai dar chance a eles?', opts: [
+    { t: 'Sim: quem treina bem joga', fx: { morale: 2, board: 1, fan: 2 }, res: 'A torcida e o vestiário aprovaram a valorização da base.' },
+    { t: 'O momento é de resultados, não de testes', fx: { board: 2, morale: -2, fan: -1 }, res: 'A diretoria concordou. Os jovens ficaram desanimados.' },
+    { t: 'Vou avaliar caso a caso', fx: { rep: 1, board: 1, fan: 1 }, res: 'Resposta prudente, bem recebida pela imprensa.' },
+  ] },
+  { id: 'mercado', q: 'A torcida pede reforços. Vai ao mercado?', opts: [
+    { t: 'Confio no elenco que tenho', fx: { morale: 2, fan: -2, board: 1 }, res: 'O elenco gostou da confiança. A torcida ficou desconfiada.' },
+    { t: 'Estamos atentos ao mercado', fx: { board: 1, fan: 1, rep: 1 }, res: 'A resposta agradou à diretoria e à torcida.' },
+    { t: 'Vamos buscar um nome de peso', fx: { fan: 4, board: -1, morale: 1 }, res: 'A torcida se empolgou. A diretoria pediu cuidado com o caixa.' },
+  ] },
+  { id: 'torcida', q: 'O que você espera da torcida nesta semana?', opts: [
+    { t: 'A torcida é o nosso 12º jogador', fx: { fan: 4, morale: 1 }, res: 'A torcida respondeu com carinho nas redes do clube.' },
+    { t: 'Precisamos de mais apoio nas arquibancadas', fx: { fan: -2, board: 1, form: 1 }, res: 'A torcida estranhou a cobrança. O time treinou em silêncio.' },
+    { t: 'O foco é dentro de campo', fx: { board: 2, rep: 1 }, res: 'A diretoria aprovou o foco no trabalho.' },
+  ] },
+  { id: 'comissao', q: 'Como avalia o trabalho da sua comissão técnica?', opts: [
+    { t: 'Excelente: o time evolui a cada treino', fx: { board: 1, fan: 1, morale: 1 }, res: 'A comissão recebeu o reconhecimento em público.' },
+    { t: 'Temos muito a melhorar ainda', fx: { form: 2, board: 1, morale: -1 }, res: 'A comissão trabalhou mais forte. O elenco sentiu a cobrança.' },
+    { t: 'O mérito é todo dos jogadores', fx: { morale: 3, fan: 1 }, res: 'O vestiário retribuiu com moral alta.' },
+  ] },
+];
+function pressQuestion() {
+  if (!S || !S.teams || !S.teams[0]) return PRESS_POOL[0];
+  const idx = hashStr(String(S.season || 1) + '|' + String(S.round || 0) + '|' + (S.teams[0].name || '')) % PRESS_POOL.length;
+  return PRESS_POOL[idx];
+}
+function pressDoneThisWeek() { return !!(S && S.press && S.press.round === S.round && S.press.season === S.season); }
+function pressFxText(fx) {
+  if (!fx) return '';
+  const p = [];
+  if (fx.fan) p.push(`torcida ${fx.fan > 0 ? '+' : ''}${fx.fan}`);
+  if (fx.board) p.push(`diretoria ${fx.board > 0 ? '+' : ''}${fx.board}`);
+  if (fx.rep) p.push(`reputação ${fx.rep > 0 ? '+' : ''}${fx.rep}`);
+  if (fx.morale) p.push(`moral do elenco ${fx.morale > 0 ? '+' : ''}${fx.morale}`);
+  if (fx.form) p.push(`forma ${fx.form > 0 ? '+' : ''}${fx.form}`);
+  return p.join(' · ');
+}
+function pressAnswer(optIdx) {
+  if (!S || S.seasonOver) { toast('A temporada acabou.'); return; }
+  if (pressDoneThisWeek()) { toast('Você já atendeu a imprensa nesta semana.'); return; }
+  const q = pressQuestion(); const o = q && q.opts[optIdx]; if (!o) return;
+  const fx = o.fx || {};
+  if (fx.board) S.board = Math.round(clamp(S.board + fx.board, 5, 100));
+  if (fx.fan) S.fanHappiness = Math.round(clamp((S.fanHappiness == null ? 60 : S.fanHappiness) + fx.fan, 0, 100));
+  if (fx.rep) S.rep = clamp(S.rep + fx.rep, 5, 100);
+  if (fx.morale) S.squad.forEach((p) => { p.morale = clamp(p.morale + fx.morale, 10, 100); });
+  if (fx.form) S.squad.forEach((p) => { p.form = clamp(p.form + fx.form, 5, 100); });
+  S.press = { round: S.round, season: S.season, id: q.id, opt: optIdx, q: q.q, optText: o.t, res: o.res, fx: fx };
+  S.pressDone = (S.pressDone || 0) + 1;
+  if (S.pressDone >= 10) unlockAch('imprensa');
+  toast('🎙️ Coletiva: ' + o.res);
+  saveCareer(false); render();
+}
+
 // ===== Navegação e renderização =====
 const NAV = [
   ['home', '🏠', 'Central'], ['missions', '📋', 'Missões'], ['squad', '👥', 'Elenco'], ['lineup', '👕', 'Escalação'], ['medical', '🏥', 'Departamento Médico'], ['tactics', '🎯', 'Tática e treino'], ['stats', '📊', 'Estatísticas'],
-  ['calendar', '📅', 'Calendário'], ['league', '🏆', 'Campeonato'], ['cup', '🏅', 'Copa'], ['continental', '🌎', 'Continental'], ['market', '🔄', 'Mercado'],
+  ['calendar', '📅', 'Calendário'], ['league', '🏆', 'Campeonato'], ['cup', '🏅', 'Copa'], ['continental', '🌎', 'Continental'], ['market', '🔄', 'Mercado'], ['youth', '🌱', 'Categorias de base'], ['scout', '🔭', 'Olheiros'],
   ['offers', '📨', 'Propostas'], ['staff', '🧑‍🏫', 'Comissão e obras'],   ['club', '🏟️', 'Meu clube'], ['career', '📜', 'Carreira'], ['skills', '🧠', 'Atributos'], ['inbox', '✉️', 'Mensagens'], ['save', '💾', 'Salvar carreira'],
 ];
 function go(screen) {
@@ -4115,6 +4649,7 @@ function render() {
     return;
   }
   try { ensureMissions(); } catch (e) {}
+  try { ensureYouth(); ensureScout(); } catch (e) {}
   landing.style.display = 'none';
   shell.hidden = false;
   shell.classList.toggle('in-match', ui.screen === 'match');
@@ -4137,6 +4672,8 @@ function render() {
     case 'cup': html = renderCup(); break;
     case 'continental': html = renderContinental(); break;
     case 'market': html = renderMarket(); break;
+    case 'youth': html = renderYouth(); break;
+    case 'scout': html = renderScout(); break;
     case 'offers': html = renderOffers(); break;
     case 'staff': html = renderStaff(); break;
     case 'club': html = renderClub(); break;
@@ -4312,6 +4849,7 @@ function homeAlertsHTML() {
     else push('gold', '🏁', 'Temporada encerrada. Confira o resumo e inicie a próxima.', 'Resumo', 'go', 'data-screen="summary"');
   } else {
     if (S.trainedRound !== S.round) push('blue', '🏋️', 'O treino desta semana ainda não foi aplicado.', 'Treinar', 'go', 'data-screen="tactics"');
+    if (matchFixture(S.round) && !pressDoneThisWeek()) push('blue', '🎙️', 'A coletiva de imprensa desta semana ainda não foi feita.', 'Atender', 'go', 'data-screen="prematch"');
   }
   const pend = (S.inbox || []).filter((m) => m.choices && !m.done && !m.read).length + (S.inbox || []).filter((m) => m.choices && !m.done).length;
   if (pend) push('gold', '✉️', `${pend} mensagem(ns) esperando uma decisão sua.`, 'Ler', 'go', 'data-screen="inbox"');
@@ -4415,7 +4953,8 @@ function renderHome() {
         <b>3.</b> Prepare a partida em Preparar partida e apite o início.<br>
         <b>4.</b> Use substituições e mudanças de postura durante o jogo.<br>
         <b>5.</b> Gerencie finanças, contrate reforços e cuide da comissão em Meu clube.<br>
-        <b>6.</b> Salve sua carreira regularmente em Salvar carreira.
+        <b>6.</b> Salve sua carreira regularmente em Salvar carreira.<br>
+        <b>7.</b> Trabalhe as categorias de base, envie olheiros e atenda a coletiva de imprensa toda semana.
       </div>
       <button class="btn small gold" data-action="tutorial-done">Entendi, não mostrar mais</button>
     </div>` : ''}
@@ -4452,6 +4991,8 @@ function renderHome() {
       <button class="quick" data-action="go" data-screen="calendar"><span class="qi">📅</span>Calendário<span class="qs">${S.schedule.length} semanas</span></button>
       <button class="quick" data-action="go" data-screen="league"><span class="qi">🏆</span>Campeonato<span class="qs">tabela e artilharia</span></button>
       <button class="quick" data-action="go" data-screen="cup"><span class="qi">🏅</span>Copa<span class="qs">${cupStatusShort()}</span></button>
+      <button class="quick" data-action="go" data-screen="youth"><span class="qi">🌱</span>Categorias de base<span class="qs">${(S.youth || []).length} jovem(ns) · peneira</span></button>
+      <button class="quick" data-action="go" data-screen="scout"><span class="qi">🔭</span>Olheiros<span class="qs">${(S.scoutMissions || []).length ? 'missão em andamento' : 'enviar olheiro'}</span></button>
       <button class="quick" data-action="go" data-screen="missions"><span class="qi">📋</span>Central de missões<span class="qs">${claimableMissionsCount()} pronta(s) · bônus diário</span></button>
       <button class="quick" data-action="go" data-screen="career"><span class="qi">📜</span>Carreira<span class="qs">rep ${S.rep} · ${S.coachRecord.seasons} temp.</span></button>
     </div>
@@ -4583,7 +5124,7 @@ function renderSquad() {
     <div class="chips" style="margin-bottom:.5rem">${SQUAD_QUICK.map(([k, l]) => `<button class="chip sm ${(ui.squadQuick || 'all') === k ? 'on' : ''}" data-action="squad-quick" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="sq-grid">${list.length ? list.map((p) => pcardHTML(p)).join('') : '<div class="card small muted">Nenhum jogador encontrado com esses filtros.</div>'}</div>
     <p class="small muted" style="margin-top:.5rem">Toque em um jogador para ver a ficha completa, comparar, renovar ou vender.</p>
-    <div class="row wrap" style="margin-top:.5rem;justify-content:center"><button class="btn small gold" data-action="youth-promote" ${S.cash >= 500000 ? '' : 'disabled'}>🌱 Promover jovem da base (R$ 500k)</button></div>
+    <div class="row wrap" style="margin-top:.5rem;justify-content:center"><button class="btn small gold" data-action="go" data-screen="youth">🌱 Categorias de base${(S.youth || []).length ? ' · ' + (S.youth || []).length + ' jovem(ns)' : ''}</button><button class="btn small ghost" data-action="go" data-screen="scout">🔭 Olheiros</button></div>
   `;
 }
 function statLine(st, label, extra) {
@@ -4862,6 +5403,8 @@ function renderTactics() {
           ${reps.indiv.length ? `<div class="small">Individuais: ${reps.indiv.map(esc).join(', ')}.</div>` : ''}
           ${reps.healed.length ? `<div class="small" style="color:#46e0a1">Liberados pelo DM: ${reps.healed.map(esc).join(', ')}.</div>` : ''}
           ${reps.injured.length ? `<div class="small" style="color:#ff9a9a">Lesões no treino: ${reps.injured.map((x) => esc(x.name) + ' (' + x.weeks + ' sem)').join(', ')}.</div>` : ''}
+          ${reps.youth && reps.youth.length ? `<div class="small" style="color:#7df0bd">🌱 Base: ${reps.youth.map((g) => esc(shortName(g.name)) + (g.attrs && g.attrs.length ? ' (+' + g.attrs.map(esc).join(' + ') + ')' : '')).join(', ')}.</div>` : ''}
+          ${reps.scout && reps.scout.length ? `<div class="small" style="color:#8ad4ff">🔭 Olheiros: ${reps.scout.map(esc).join('; ')} — relatório pronto na tela Olheiros.</div>` : ''}
           <div class="small muted">Entrosamento do plano: ${reps.fit}% · auxiliar ${reps.coachQ} · preparador ${reps.fitQ} · médico ${reps.medQ} · sinergia ${Math.round((reps.synergy || 1) * 100)}%</div></div>` : ''}
       </div>
     </div>
@@ -5124,7 +5667,7 @@ function renderMarket() {
         const disputed = club ? isDisputed(p) : false;
         return `<div class="pcard mk-card" style="cursor:default;flex-wrap:wrap">
           <button type="button" class="ov ${ovClass(p.ovr)}" style="border:none" data-action="player-info" data-id="${p.id}">${p.ovr}</button>
-          <div class="grow"><span class="mk-top"><span class="nm">${esc(p.name)}</span><span class="val">${club ? money(ask || p.value) : 'Livre'}</span></span><span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span>${p.pos2 ? `<span>${p.pos2}</span>` : ''}<span class="tag club">${club ? flagOf(club.country) + ' ' + esc(club.name) : 'Agente livre'}</span>${club && club.league ? `<span class="tag">${esc(club.league)}</span>` : ''}${disputed ? '<span class="tag warn">🔥 Disputado</span>' : ''}${club ? ((p.contract || 1) <= 1 ? '<span class="tag warn">Contrato acaba</span>' : `<span class="tag">Contrato ${p.contract} temp.</span>`) : '<span class="tag">Sem contrato</span>'}</span><span class="cond">${club ? `${flagOf(club.country)} ${esc(club.country || '')}${club.league ? ' · ' + esc(club.league) : ''} · valor ${money(p.value)}${ask ? ' · pedem ' + money(ask) : ''} · ` : 'sem vínculo · '}potencial ${p.pot} · ${money(p.wage)}/sem</span></div>
+          <div class="grow"><span class="mk-top"><span class="nm">${esc(p.name)}</span><span class="val">${club ? money(ask || p.value) : 'Livre'}</span></span><span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span>${p.pos2 ? `<span>${p.pos2}</span>` : ''}<span class="tag club">${club ? flagOf(club.country) + ' ' + esc(club.name) : 'Agente livre'}</span>${club && club.league ? `<span class="tag">${esc(club.league)}</span>` : ''}${disputed ? '<span class="tag warn">🔥 Disputado</span>' : ''}${p.scoutDeal ? `<span class="tag trait-tag">🔭 Observado -${p.scoutDeal}%</span>` : ''}${club ? ((p.contract || 1) <= 1 ? '<span class="tag warn">Contrato acaba</span>' : `<span class="tag">Contrato ${p.contract} temp.</span>`) : '<span class="tag">Sem contrato</span>'}</span><span class="cond">${club ? `${flagOf(club.country)} ${esc(club.country || '')}${club.league ? ' · ' + esc(club.league) : ''} · valor ${money(p.value)}${ask ? ' · pedem ' + money(ask) : ''} · ` : 'sem vínculo · '}potencial ${p.pot} · ${money(p.wage)}/sem</span></div>
           <div class="mk-acts"><button class="btn ${busy ? '' : 'primary'} small" data-action="buy" data-id="${p.id}" ${busy ? 'disabled' : ''}>${!isWindowOpen() ? 'Janela fechada' : S.squad.length >= 80 ? 'Elenco cheio' : club ? 'Negociar' : 'Negociar contrato'}</button>${club && club.teamIdx != null ? `<button class="btn ghost small" data-action="loan" data-id="${p.id}" ${busy ? 'disabled' : ''}>Empréstimo</button>` : ''}</div>
         </div>`;
       }).join('') : '<div class="card small muted">Nenhum atleta encontrado com esses filtros. Limpe a busca para ver todos.</div>'}</div>`;
@@ -5665,6 +6208,9 @@ function renderPrematch() {
   } else {
     rep.push('<div class="kv"><span class="k">Observação</span><span class="v">Relatório parcial. Um observador acima de 72 revela escalação provável e pontos fracos.</span></div>');
   }
+  const pQ = pressQuestion();
+  const pDone = pressDoneThisWeek();
+  const pressCard = `<div class="card press-card"><h3>🎙️ Coletiva de imprensa</h3>${pDone && S.press ? `<div class="small"><b>Pergunta:</b> ${esc(S.press.q || '')}</div><div class="small" style="margin-top:.2rem"><b>Sua resposta:</b> <span class="gold">${esc(S.press.optText || '')}</span></div><div class="small muted" style="margin-top:.2rem">${esc(S.press.res || '')}</div>` : `<div class="small muted" style="margin-bottom:.3rem">${esc(pQ.q)}</div><div class="stack" style="gap:.3rem">${pQ.opts.map((o, i) => `<button class="btn small ghost" style="justify-content:flex-start;text-align:left" data-action="press-answer" data-v="${i}">${esc(o.t)}<span class="small muted" style="display:block">${esc(pressFxText(o.fx))}</span></button>`).join('')}</div><div class="small muted" style="margin-top:.3rem">Uma coletiva por semana. As respostas mudam torcida, diretoria, moral, forma e reputação — e a coletiva feita entra no relatório do treino.</div>`}</div>`;
   return `${head(`Preparação · ${eventTitle(S.round)}`, `${weekDate(S.round)} · ${isHome ? '🏠 Em casa' : '✈️ Fora de casa'} · ${esc(opp.name)}${isCup ? ' · mata-mata' : ''}`)}
     <div class="grid cols-2">
       <div class="card">
@@ -5687,6 +6233,7 @@ function renderPrematch() {
         <div class="small muted" style="margin-top:.3rem">✓ ${notes.pros.slice(0, 2).join(' ')} ${notes.cons.slice(0, 1).join(' ')}</div>
       </div>
       <div class="stack">
+        ${pressCard}
         <div class="card">
           <h3>Relatório do adversário · observador ${scout ? scout.quality : 40}</h3>
           <div class="stack" style="gap:.25rem">${rep.join('')}</div>
@@ -7195,6 +7742,16 @@ const handlers = {
   'alerts-toggle': () => { ui.alertsAll = !ui.alertsAll; render(); },
   'claim-daily': () => claimDaily(),
   'claim-mission': (el) => claimMission(el.dataset.id),
+  'youth-focus': (el) => youthSetFocus(el.dataset.id, el.dataset.v),
+  'youth-release': (el) => youthRelease(el.dataset.id),
+  'youth-release-do': (el) => youthReleaseDo(el.dataset.id),
+  'youth-peneira': () => youthPeneira(),
+  'youth-peneira-do': () => youthPeneiraDo(),
+  'scout-set': (el) => { const s = scoutSel(); s[el.dataset.k] = el.dataset.v; render(); },
+  'scout-start': () => scoutStart(),
+  'scout-start-do': () => scoutStartDo(),
+  'scout-cancel': (el) => scoutCancel(el.dataset.id),
+  'press-answer': (el) => pressAnswer(+el.dataset.v),
   'new-form': () => { ui.landingForm = true; ui.nc.step = 'country'; ui.nc.country = null; ui.nc.leagueId = null; ui.nc.teamName = null; renderLanding(); },
   'back-landing': () => { ui.landingForm = false; renderLanding(); },
   'nc-color': (el) => { syncNcInputs(); ui.nc.color = el.dataset.v; renderLanding(); },
@@ -7234,20 +7791,7 @@ const handlers = {
   'tutorial-done': () => { S.tutorialDone = true; saveCareer(false); toast('Tutorial concluído!'); render(); },
   'save-gameplan': (el) => { if (!S.gamePlans) S.gamePlans = {}; S.gamePlans[el.dataset.id] = JSON.parse(JSON.stringify(S.plans[S.plan] || {})); saveCareer(false); toast('Plano de jogo salvo para ' + el.dataset.id + '.'); render(); },
   'load-gameplan': (el) => { if (!S.gamePlans || !S.gamePlans[el.dataset.id]) return; const p = S.gamePlans[el.dataset.id]; if (!S.plans[S.plan]) S.plans[S.plan] = {}; Object.assign(S.plans[S.plan], p); S.tactics = S.plans[S.plan]; saveCareer(false); toast('Plano de jogo carregado.'); render(); },
-  'youth-promote': () => {
-    if (S.cash < 500000) { toast('Caixa insuficiente.'); return; }
-    S.cash -= 500000;
-    const pos = pick(['GOL', 'ZAG', 'LAT', 'MEI', 'ATA']);
-    const age = randi(16, 19);
-    const pot = clamp(S.teams[0].strength + randi(5, 15), 70, 95);
-    const ovr = clamp(pot - randi(8, 18), 50, 80);
-    const p = genPlayer(pos, ovr, pot, age, S.teams[0].strength);
-    p.name = pick(FIRST) + ' ' + pick(LAST);
-    S.squad.push(p);
-    ensureLineup();
-    mail('Categorias de base', 'Novo talento promovido', `${p.name} (${p.pos}, ${p.age} anos, geral ${p.ovr}, potencial ${p.pot}) foi promovido da base para o profissional.`, false, { link: 'squad' });
-    saveCareer(false); toast('Jovem promovido: ' + p.name + '!'); render();
-  },
+  'youth-promote': (el) => { if (el.dataset.id) promoteYouth(el.dataset.id); else go('youth'); },
   'talk-player': (el) => {
     const p = findSquadPlayer(el.dataset.id); if (!p) return;
     p.morale = clamp(p.morale + 12, 30, 95);
@@ -7502,5 +8046,6 @@ window.__jogo = {
   genMarket, genWorldMarketPlayers, playerClub, isFreeAgent, isDisputed, rivalInterestFor, auctionBid, negoSatisfaction, negoSeller,
   openArrivalModal, openNextArrival, arrivalAnswer, arrivalPlan, arrivalStatus, progressIntegration, travelWeeksFor, isAbsent, setClubInMarket, clearArrival, renderMarket,
   openClubProfile, clubProfileHTML, ensureWorldClub, ensureCareerWorld, ensureMarketSearch, sellerSaleVerdict, aiWeeklyActivity, aiSeasonTransition, sfx, findAnyPlayer,
+  ensureYouth, genYouthProspect, developYouth, promoteYouth, youthPeneira, youthPeneiraDo, youthRelease, youthReleaseDo, youthSetFocus, ensureScout, scoutStart, scoutStartDo, scoutCancel, advanceScoutMissions, buildScoutReport, pressQuestion, pressDoneThisWeek, pressAnswer, pressFxText, renderYouth, renderScout,
 };
 })();

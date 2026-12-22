@@ -911,3 +911,12 @@ body.theme-swap { animation: sfc-flash .45s ease; }
 .daily-day.done { border-color: rgba(70,224,161,.55); background: rgba(70,224,161,.1); }
 .daily-day.done .dd-v { color: #7df0bd; }
 @media (max-width: 700px) { .daily-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ===== v29: categorias de base, olheiros e coletiva de imprensa ===== */
+.youth-card { border-color: rgba(70,224,161,.22); }
+.youth-card .bar i { background: linear-gradient(90deg,#46e0a1,#3fa9ff); }
+.press-card { border-color: rgba(176,124,255,.3); background: linear-gradient(160deg, rgba(176,124,255,.07), transparent); }
+.scout-report { border-color: rgba(63,169,255,.25); }
+.scout-report .lrow { align-items: center; }
+.evo-chip.up { background: rgba(70,224,161,.14); border-color: rgba(70,224,161,.45); }
+@media (max-width: 700px) { .youth-card .mc-head { flex-wrap: wrap; } }

@@ -1805,8 +1805,9 @@ function stadiumIncome(level) { return 250000 + level * 450000; }
 function roundIncome(isHome) {
   const factor = 1 + 0.1 * coachSkillLevel('finance');
   let income = Math.round(1800000 * factor + (isHome ? stadiumIncome(S.stadium) * factor : 250000));
-  // Patrocínio semanal
-  if (S.sponsorDeal && S.sponsorDeal.weekly) income += S.sponsorDeal.weekly;
+  // Patrocínio semanal (master, material esportivo e CT) + sócios-torcedores
+  income += sponsorWeeklyTotal();
+  income += fansIncomeWeekly();
   // Merchandising baseado na felicidade da torcida
   const merch = Math.round((S.fanHappiness || 60) * 15000 * (S.stadium || 1));
   income += merch;
@@ -2065,6 +2066,13 @@ function hydrate(o) {
   if (typeof o.scoutDone !== 'number') o.scoutDone = 0;
   if (o.press === undefined) o.press = null;
   if (typeof o.pressDone !== 'number') o.pressDone = 0;
+  // v30: torcida e sócios, central de patrocínios e foco tático da semana
+  if (!o.fans || typeof o.fans !== 'object') o.fans = { plan: null, members: 0, campaignRound: -99, total: 0, campaigns: 0, history: [], lastWeek: null };
+  if (!o.sponsors || typeof o.sponsors !== 'object') o.sponsors = { master: null, kit: null, ct: null };
+  ['master', 'kit', 'ct'].forEach((k) => { if (o.sponsors[k] === undefined) o.sponsors[k] = null; });
+  if (o.weekPrep === undefined) o.weekPrep = null;
+  if (!Array.isArray(o.sponsorOffers)) o.sponsorOffers = [];
+  if (typeof o.sponsorOffersSeason !== 'number') o.sponsorOffersSeason = 0;
   return o;
 }
 function saveCareer(showMsg) {
@@ -2151,6 +2159,10 @@ const ACHS = [
   { id: 'olheiro_1', label: 'Olho de águia', desc: 'Conclua uma missão de olheiro.' },
   { id: 'olheiro_5', label: 'Rede de olheiros', desc: 'Conclua 5 missões de olheiro.' },
   { id: 'imprensa', label: 'Amigo da imprensa', desc: 'Atenda 10 coletivas de imprensa.' },
+  { id: 'socios', label: 'Torcida apaixonada', desc: 'Chegue a 5.000 sócios-torcedores.' },
+  { id: 'patrocinio', label: 'Casa cheia de patrocínio', desc: 'Assine um patrocínio master.' },
+  { id: 'marketing', label: 'Marketing de rua', desc: 'Faça 5 campanhas de marketing.' },
+  { id: 'foco_tatico', label: 'Estudo do jogo', desc: 'Vença uma partida usando um foco tático da semana.' },
 ];
 function unlockAch(id) {
   if (!S.ach) S.ach = [];
@@ -2596,6 +2608,8 @@ function newSeason() {
   resetSeasonTrack();
   ensureWeeklyChallenge(); ensureCareerChallenges();
   S.preMatchTalk = null; S.streakLosses = 0; S.press = null;
+  if (S.fans) S.fans.campaignRound = -99;
+  S.weekPrep = null; S.sponsorOffers = []; S.sponsorOffersSeason = 0;
   // Aposentadoria de jogadores (35+ anos)
   const retiring = S.squad.filter((p) => p.age >= 35 && Math.random() < 0.35);
   retiring.forEach((p) => { mail('Aposentadoria', `${p.name} se aposenta`, `${p.name} (${p.pos}, ${p.age} anos) anunciou sua aposentadoria do futebol. Agradecemos pelos serviços prestados!`, false, { link: 'squad' }); });
@@ -2727,6 +2741,8 @@ function acceptJob(idx) {
   S.fanHappiness = 55; S.ticketPrice = 100; S.sponsorDeal = null; S.bankLoan = 0; S.favorites = []; S.gamePlans = {}; S.merchRevenue = 0;
   resetSeasonTrack();
   S.preMatchTalk = null; S.streakLosses = 0; S.press = null;
+  if (S.fans) S.fans.campaignRound = -99;
+  S.weekPrep = null; S.sponsorOffers = []; S.sponsorOffersSeason = 0;
   S.cash = Math.round((8000000 + Math.max(0, newClub.strength - 70) * 1000000) / 100000) * 100000;
   S.stadium = clamp(1 + Math.floor((newClub.strength - 70) / 8), 1, 3); S.fac = { training: 2, medical: 2, youth: 2, analysis: 2, goleiros: 2 }; S.works = null;
   S.staff = {}; STAFF_KEYS.forEach((k) => { S.staff[k] = makeStaff(k, randi(52, 68)); });
@@ -4623,10 +4639,386 @@ function pressAnswer(optIdx) {
   saveCareer(false); render();
 }
 
+// ===== v30: torcida e sócios, central de patrocínios e foco tático da semana =====
+const FAN_PLANS = {
+  basico: { label: 'Sócio Bronze', fee: 40, appeal: 1.25, desc: 'Mensalidade de R$ 40 por semana. Atrai muito mais gente, mas rende menos por sócio.' },
+  premium: { label: 'Sócio Prata', fee: 75, appeal: 1.0, desc: 'Mensalidade de R$ 75 por semana. Equilíbrio entre receita e número de sócios.' },
+  elite: { label: 'Sócio Ouro', fee: 130, appeal: 0.72, desc: 'Mensalidade de R$ 130 por semana. Rende mais por sócio, mas o crescimento é mais lento.' },
+};
+const FAN_PLAN_KEYS = ['basico', 'premium', 'elite'];
+const FANS_MAX = 25000;
+const FAN_CAMPAIGNS = {
+  redes: { label: 'Campanha nas redes sociais', icon: '📱', cost: 150000, fan: 5, members: 250, desc: 'torcida +5 e sócios +250' },
+  aberto: { label: 'Treino aberto à torcida', icon: '🏟️', cost: 100000, fan: 5, members: 200, morale: 2, desc: 'torcida +5, moral do elenco +2 e sócios +200' },
+  radio: { label: 'Campanha no rádio e na TV local', icon: '📻', cost: 350000, fan: 8, members: 600, desc: 'torcida +8 e sócios +600' },
+  bairro: { label: 'Ação social no bairro', icon: '🤝', cost: 250000, fan: 9, members: 350, board: 2, desc: 'torcida +9, diretoria +2 e sócios +350' },
+};
+const FAN_CAMPAIGN_KEYS = ['redes', 'aberto', 'radio', 'bairro'];
+function ensureFansState() {
+  if (!S) return null;
+  if (!S.fans || typeof S.fans !== 'object') S.fans = { plan: null, members: 0, campaignRound: -99, total: 0, campaigns: 0, history: [], lastWeek: null };
+  const f = S.fans;
+  if (f.plan !== null && !FAN_PLANS[f.plan]) f.plan = null;
+  if (typeof f.members !== 'number') f.members = 0;
+  if (typeof f.campaignRound !== 'number') f.campaignRound = -99;
+  if (typeof f.total !== 'number') f.total = 0;
+  if (typeof f.campaigns !== 'number') f.campaigns = 0;
+  if (!Array.isArray(f.history)) f.history = [];
+  if (f.lastWeek === undefined) f.lastWeek = null;
+  return f;
+}
+function fanPlan() { const f = ensureFansState(); return f && f.plan ? FAN_PLANS[f.plan] : null; }
+function fansTarget() {
+  const f = ensureFansState();
+  const plan = fanPlan(); if (!plan) return 0;
+  const fan = S.fanHappiness == null ? 60 : S.fanHappiness;
+  const base = fan * 20 + (S.stadium || 1) * 220 + (S.rep || 35) * 10 + (S.board || 60) * 5;
+  return Math.round(clamp(base * plan.appeal, 0, FANS_MAX));
+}
+function fansIncomeWeekly() {
+  const f = ensureFansState();
+  const plan = fanPlan(); if (!plan || !f.members) return 0;
+  const fan = S.fanHappiness == null ? 60 : S.fanHappiness;
+  return Math.round(f.members * plan.fee * (0.9 + 0.2 * (fan / 100)));
+}
+function fansSetPlan(key) {
+  if (!S) return;
+  if (!FAN_PLANS[key]) return;
+  const f = ensureFansState();
+  if (f.plan === key) { toast('Você já está nesse plano de sócio.'); return; }
+  const had = f.plan && f.members > 0;
+  f.plan = key;
+  if (had) f.members = Math.max(0, Math.round(f.members * 0.9));
+  else f.members = Math.round(fansTarget() * 0.35);
+  saveCareer(false);
+  toast(had ? `Plano alterado para ${FAN_PLANS[key].label}. Parte dos sócios não migrou.` : `Programa de sócios criado: ${FAN_PLANS[key].label}!`);
+  render();
+}
+function fanCampaign(key) {
+  if (!S) return;
+  const c = FAN_CAMPAIGNS[key]; const f = ensureFansState();
+  if (!c) return;
+  if (S.seasonOver) { toast('A temporada acabou.'); return; }
+  const plan = fanPlan();
+  if (!plan) { toast('Crie primeiro um plano de sócio em Torcida e sócios.'); return; }
+  if (f.campaignRound === S.round) { toast('Você já fez uma campanha nesta semana. A próxima libera na semana seguinte.'); return; }
+  if (S.cash < c.cost) { toast('Caixa insuficiente: essa campanha custa ' + money(c.cost) + '.'); return; }
+  fin('Campanha de marketing: ' + c.label, -c.cost, 'outros');
+  f.campaignRound = S.round;
+  f.campaigns = (f.campaigns || 0) + 1;
+  if (c.fan) S.fanHappiness = Math.round(clamp((S.fanHappiness == null ? 60 : S.fanHappiness) + c.fan, 0, 100));
+  if (c.board) S.board = Math.round(clamp(S.board + c.board, 5, 100));
+  if (c.morale) S.squad.forEach((p) => { p.morale = clamp(p.morale + c.morale, 10, 100); });
+  if (c.members) f.members = Math.min(FANS_MAX, f.members + Math.round(c.members * plan.appeal));
+  if (f.campaigns >= 5) unlockAch('marketing');
+  toast(`${c.icon} ${c.label}: ${c.desc}.`);
+  saveCareer(false); render();
+}
+function updateFansWeekly() {
+  if (!S) return 0;
+  const f = ensureFansState();
+  const plan = fanPlan();
+  const before = f.members || 0;
+  let income = 0;
+  if (plan) {
+    const target = fansTarget();
+    const diff = target - f.members;
+    const delta = Math.abs(diff) < 40 ? diff : Math.round(diff * 0.28);
+    f.members = Math.round(clamp(f.members + delta, 0, FANS_MAX));
+    if (f.members >= 5000) unlockAch('socios');
+    if (f.members >= 2000) S.fanHappiness = Math.round(clamp((S.fanHappiness == null ? 60 : S.fanHappiness) + 1, 0, 100));
+    if (f.members >= 8000) S.fanHappiness = Math.round(clamp((S.fanHappiness == null ? 60 : S.fanHappiness) + 1, 0, 100));
+    income = fansIncomeWeekly();
+    f.total = (f.total || 0) + income;
+  }
+  f.lastWeek = { week: (S.round || 0) + 1, members: f.members, delta: f.members - before, income, plan: f.plan || null };
+  if (!Array.isArray(f.history)) f.history = [];
+  f.history.push({ week: (S.round || 0) + 1, members: f.members, income });
+  if (f.history.length > 8) f.history = f.history.slice(-8);
+  return income;
+}
+function renderFans() {
+  const f = ensureFansState();
+  const plan = fanPlan();
+  const fan = Math.round(S.fanHappiness == null ? 60 : S.fanHappiness);
+  const target = fansTarget();
+  const inc = fansIncomeWeekly();
+  const pct = target > 0 ? Math.min(100, Math.round(f.members / target * 100)) : 0;
+  const plansHtml = FAN_PLAN_KEYS.map((k) => {
+    const p = FAN_PLANS[k]; const on = f.plan === k;
+    const est = Math.round((fan * 20 + (S.stadium || 1) * 220 + (S.rep || 35) * 10 + (S.board || 60) * 5) * p.appeal);
+    return `<div class="fan-plan ${on ? 'on' : ''}">
+      <div class="row wrap"><b>${p.label}</b><span class="tag gold">R$ ${p.fee}/semana por sócio</span>${on ? '<span class="tag">plano ativo</span>' : ''}</div>
+      <div class="small muted" style="margin-top:.2rem">${esc(p.desc)}</div>
+      <div class="small muted">Com a torcida, o estádio e a reputação de agora: até <b>${est.toLocaleString('pt-BR')}</b> sócios · cerca de <b class="gold">${money(Math.round(est * p.fee))}</b>/semana.</div>
+      <button class="btn small ${on ? 'ghost' : 'primary'}" style="margin-top:.35rem" data-action="fan-set-plan" data-v="${k}" ${on ? 'disabled' : ''}>${on ? 'Plano ativo' : (f.plan ? 'Trocar para ' + p.label : 'Criar programa ' + p.label)}</button>
+    </div>`;
+  }).join('');
+  const campHtml = FAN_CAMPAIGN_KEYS.map((k) => {
+    const c = FAN_CAMPAIGNS[k];
+    const done = f.campaignRound === S.round;
+    return `<div class="fan-plan">
+      <div class="row wrap"><b>${c.icon} ${c.label}</b><span class="tag gold">${money(c.cost)}</span></div>
+      <div class="small muted" style="margin-top:.2rem">Efeito: ${esc(c.desc)}.</div>
+      <button class="btn small primary" style="margin-top:.35rem" data-action="fan-campaign" data-v="${k}" ${(done || !plan || S.seasonOver) ? 'disabled' : ''}>${!plan ? 'Crie um plano de sócio primeiro' : done ? 'Feita nesta semana' : 'Fazer campanha'}</button>
+    </div>`;
+  }).join('');
+  const lw = f.lastWeek;
+  const lwTxt = lw ? `Na última semana: <b class="${lw.delta >= 0 ? 'gold' : 'red'}">${lw.delta >= 0 ? '+' : ''}${lw.delta}</b> sócios · renda <b class="gold">${money(lw.income)}</b>.` : 'A primeira atualização dos sócios acontece quando você avançar a semana (jogar a partida).';
+  const hist = (f.history || []).slice(-6).reverse();
+  const histHtml = hist.length ? hist.map((h) => `<div class="lrow"><span class="grow"><span class="nm">Semana ${h.week}</span></span><span>${Number(h.members || 0).toLocaleString('pt-BR')} sócios</span><span class="gold" style="margin-left:.6rem">+ ${money(h.income || 0)}</span></div>`).join('') : '<div class="small muted">Ainda sem histórico. Avance uma semana com jogo para começar a registrar.</div>';
+  return `${head('Torcida e sócios', `Torcida <b>${fan}%</b> · <b>${Number(f.members || 0).toLocaleString('pt-BR')}</b> sócios · plano: <b>${plan ? esc(plan.label) : 'nenhum'}</b> · caixa ${money(S.cash)}`, `<button class="btn small ghost" data-action="go" data-screen="sponsors">🤝 Central de patrocínios →</button>`)}
+    <div class="stack">
+      ${plan ? `<div class="card">
+        <h3>🎟️ Programa de sócios-torcedores</h3>
+        <div class="tiles" style="margin-bottom:.45rem">
+          <div class="tile"><div class="k">Sócios ativos</div><div class="v gold">${Number(f.members || 0).toLocaleString('pt-BR')}</div><div class="s">meta para o momento: ${target.toLocaleString('pt-BR')}</div></div>
+          <div class="tile"><div class="k">Renda semanal estimada</div><div class="v gold">${money(inc)}</div><div class="s">${esc(plan.label)} · R$ ${plan.fee}/sócio</div></div>
+          <div class="tile"><div class="k">Total arrecadado</div><div class="v">${money(f.total || 0)}</div><div class="s">desde o início do programa</div></div>
+          <div class="tile"><div class="k">Campanhas feitas</div><div class="v">${f.campaigns || 0}</div><div class="s">${f.campaignRound === S.round ? 'uma nesta semana' : 'pode fazer uma agora'}</div></div>
+        </div>
+        <div class="row small muted"><span class="grow">Sócios x meta do momento</span><span>${pct}%</span></div>
+        <div class="bar"><i style="width:${pct}%;background:#f5c542"></i></div>
+        <div class="small muted" style="margin-top:.35rem">${lwTxt} A meta sobe com torcida feliz, estádio maior, boa reputação e diretoria confiante. Com 2.000 sócios a torcida ganha +1 de felicidade por semana; com 8.000, mais +1.</div>
+      </div>` : `<div class="card" style="border-color:rgba(255,210,63,.4)"><h3>🎟️ Crie o programa de sócios-torcedores</h3><div class="small muted">Escolha um plano abaixo para começar. Todos os sócios pagam uma mensalidade semanal ao clube: a renda entra na receita toda semana, junto com patrocínio e bilheteria.</div></div>`}
+      ${plan ? '' : '<div class="section-title">Planos de sócio</div>'}
+      <div class="fan-plans">${plansHtml}</div>
+      ${plan ? `<div class="section-title">Campanhas de marketing</div><div class="small muted" style="margin-bottom:.35rem">Uma campanha por semana (é preciso ter um plano de sócio ativo). O custo sai do caixa na hora e o efeito é imediato.</div><div class="fan-plans">${campHtml}</div>` : ''}
+      ${plan ? `<div class="card"><h3>📈 Últimas semanas</h3>${histHtml}<div class="small muted" style="margin-top:.35rem">A renda dos sócios entra na receita semanal da partida. O valor estimado acima usa a felicidade atual da torcida (varia de -10% a +10%).</div></div>` : ''}
+      <div class="card"><h3>Como a torcida e os sócios mexem no jogo</h3><div class="small muted">Torcida mais feliz aumenta o merchandising semanal e atrai mais sócios. Sócios rendem dinheiro todo jogo, ajudam a pagar a folha e a diretoria observa caixa e apoio popular. Preço do ingresso e campanhas também mudam a felicidade da torcida.</div></div>
+    </div>`;
+}
+
+const SPONSOR_SLOTS = {
+  master: { label: 'Patrocínio master', icon: '👕', base: 450000, desc: 'Marca principal no peito da camisa e nas placas do estádio.' },
+  kit: { label: 'Material esportivo', icon: '👟', base: 220000, desc: 'Fornecedor de uniformes, bolas e material de treino.' },
+  ct: { label: 'Naming rights do CT', icon: '🏗️', base: 150000, desc: 'Marca que dá nome ao centro de treinamento.' },
+};
+const SPONSOR_SLOT_KEYS = ['master', 'kit', 'ct'];
+const SPONSOR_BRANDS = {
+  master: ['Banco Vale', 'Energia Sul', 'Grupo Aurora', 'TeleSul', 'Ouro Verde Seguros', 'Mega Refrigerantes', 'Construtora Horizonte', 'Rede Farol', 'Pague Fácil', 'Varejo União'],
+  kit: ['Kampe', 'Vértice Sports', 'Atleta BR', 'Corrida Norte', 'UniSports', 'Driblar', 'Esportiva Real', 'Toque Certo'],
+  ct: ['Arena Fit', 'Centro Médico Vida', 'Clínica Mais', 'Academia Forte', 'Instituto Saúde+', 'Farma Popular', 'Rede Bem-Estar'],
+};
+const SPONSOR_BONUSES = {
+  win: { label: 'bônus por vitória', unit: 'por vitória' },
+  clean: { label: 'bônus por jogo sem sofrer gol', unit: 'por jogo sem sofrer gol' },
+  goal: { label: 'bônus por gol marcado', unit: 'por gol (até 4 por jogo)' },
+};
+function ensureSponsorsState() {
+  if (!S) return null;
+  if (!S.sponsors || typeof S.sponsors !== 'object') S.sponsors = { master: null, kit: null, ct: null };
+  SPONSOR_SLOT_KEYS.forEach((k) => { if (S.sponsors[k] === undefined) S.sponsors[k] = null; });
+  // migra o contrato antigo de patrocínio (save anterior à v30)
+  if (!S.sponsors.master && S.sponsorDeal && typeof S.sponsorDeal === 'object' && S.sponsorDeal.weekly) {
+    S.sponsors.master = { slot: 'master', name: S.sponsorDeal.name || 'Patrocínio', weekly: S.sponsorDeal.weekly, weeksLeft: S.sponsorDeal.weeksLeft == null ? 10 : S.sponsorDeal.weeksLeft, weeks: 20, bonus: null, signing: 0, legacy: true };
+  }
+  S.sponsorDeal = S.sponsors.master || null;
+  if (!Array.isArray(S.sponsorOffers)) S.sponsorOffers = [];
+  if (typeof S.sponsorOffersSeason !== 'number') S.sponsorOffersSeason = 0;
+  return S.sponsors;
+}
+function sponsorWeeklyTotal() {
+  if (!S) return 0;
+  if (S.sponsors && typeof S.sponsors === 'object') {
+    let sum = 0;
+    SPONSOR_SLOT_KEYS.forEach((k) => { const d = S.sponsors[k]; if (d && d.weekly) sum += d.weekly; });
+    return sum;
+  }
+  return (S.sponsorDeal && S.sponsorDeal.weekly) || 0;
+}
+function sponsorBonusText(d) {
+  if (!d || !d.bonus || !d.bonus.amount || !SPONSOR_BONUSES[d.bonus.type]) return 'Sem cláusula de bônus.';
+  const b = d.bonus;
+  return `${SPONSOR_BONUSES[b.type].label}: ${money(b.amount)} ${SPONSOR_BONUSES[b.type].unit}`;
+}
+function reqOk(req) {
+  if (!req) return true;
+  if (req.board != null && (S.board || 0) < req.board) return false;
+  if (req.fan != null && (S.fanHappiness == null ? 60 : S.fanHappiness) < req.fan) return false;
+  if (req.rep != null && (S.rep || 0) < req.rep) return false;
+  return true;
+}
+function reqText(req) {
+  if (!req) return '';
+  const p = [];
+  if (req.board != null) p.push(`diretoria ${req.board} (atual ${Math.round(S.board || 0)})`);
+  if (req.fan != null) p.push(`torcida ${req.fan} (atual ${Math.round(S.fanHappiness == null ? 60 : S.fanHappiness)})`);
+  if (req.rep != null) p.push(`reputação ${req.rep} (atual ${Math.round(S.rep || 0)})`);
+  return 'Exige ' + p.join(', ');
+}
+function makeSponsorOffer(slot, usedNames) {
+  const def = SPONSOR_SLOTS[slot];
+  const pool = SPONSOR_BRANDS[slot].filter((n) => !(usedNames || []).includes(n));
+  const name = pick(pool.length ? pool : SPONSOR_BRANDS[slot]);
+  const fan = S.fanHappiness == null ? 60 : S.fanHappiness;
+  const factor = 0.7 + ((S.board || 60) - 50) * 0.006 + (fan - 50) * 0.005 + ((S.rep || 35) - 35) * 0.008 + Math.random() * 0.3;
+  let req = null;
+  const r = Math.random();
+  if (r < 0.5) {
+    const t = Math.random();
+    if (t < 0.34) req = { board: Math.round(clamp((S.board || 60) + randi(3, 12), 5, 95)) };
+    else if (t < 0.67) req = { fan: Math.round(clamp(fan + randi(4, 14), 0, 95)) };
+    else req = { rep: Math.round(clamp((S.rep || 35) + randi(3, 12), 5, 95)) };
+  }
+  const rawWeekly = def.base * clamp(factor, 0.5, 1.8) * (req ? 1.22 : 1);
+  const weekly = Math.max(40000, Math.round(rawWeekly / 10000) * 10000);
+  const weeks = randi(10, 18);
+  const btype = pick(['win', 'clean', 'goal']);
+  const bmult = btype === 'win' ? 1.3 : btype === 'clean' ? 1.6 : 0.4;
+  const bonus = { type: btype, label: SPONSOR_BONUSES[btype].label, amount: Math.max(20000, Math.round(weekly * bmult / 10000) * 10000) };
+  return { id: uid('sp'), slot, name, weekly, weeks, bonus, req, signing: Math.max(40000, Math.round(weekly * 2 / 10000) * 10000) };
+}
+function genSponsorOffers() {
+  ensureSponsorsState();
+  S.sponsorOffers = [];
+  SPONSOR_SLOT_KEYS.forEach((slot) => {
+    const used = [];
+    for (let i = 0; i < 2; i++) { const o = makeSponsorOffer(slot, used); used.push(o.name); S.sponsorOffers.push(o); }
+  });
+  S.sponsorOffersSeason = S.season;
+  return S.sponsorOffers;
+}
+function ensureSponsorOffers() {
+  ensureSponsorsState();
+  if (S.sponsorOffersSeason !== S.season || !S.sponsorOffers.length) genSponsorOffers();
+  const used = S.sponsorOffers.map((o) => o.name);
+  SPONSOR_SLOT_KEYS.forEach((slot) => {
+    if (!S.sponsors[slot] && !S.sponsorOffers.some((o) => o.slot === slot)) {
+      for (let i = 0; i < 2; i++) { const o = makeSponsorOffer(slot, used); used.push(o.name); S.sponsorOffers.push(o); }
+    }
+  });
+  return S.sponsorOffers;
+}
+function sponsorSign(id) {
+  ensureSponsorsState();
+  const o = (S.sponsorOffers || []).find((x) => x.id === id); if (!o) return;
+  if (!reqOk(o.req)) { toast('O clube ainda não cumpre a exigência desse contrato.'); return; }
+  const cur = S.sponsors[o.slot];
+  const def = SPONSOR_SLOTS[o.slot];
+  const desc = `<p>${def.icon} <b>${esc(def.label)}</b> — proposta de <b>${esc(o.name)}</b>.</p>
+    <ul class="small" style="margin:.4rem 0 .4rem 1.1rem">
+      <li>Pagamento semanal: <b class="gold">${money(o.weekly)}</b> durante <b>${o.weeks} semanas</b>.</li>
+      <li>Luvas na assinatura: <b class="gold">${money(o.signing)}</b> (entra agora no caixa).</li>
+      <li>Cláusula: ${esc(sponsorBonusText(o))}.</li>
+      <li>Exigência: ${esc(reqText(o.req) || 'nenhuma')}.</li>
+    </ul>${cur ? `<p class="small" style="color:#ffd23f">Atenção: o contrato atual com ${esc(cur.name)} será encerrado sem multa.</p>` : ''}`;
+  confirmModal('Assinar patrocínio', desc, cur ? 'Trocar e assinar' : 'Assinar contrato', 'sponsor-offer-do', id, false);
+}
+function sponsorSignDo(id) {
+  closeModal(); ensureSponsorsState();
+  const o = (S.sponsorOffers || []).find((x) => x.id === id); if (!o) return;
+  if (!reqOk(o.req)) { toast('O clube ainda não cumpre a exigência desse contrato.'); return; }
+  const cur = S.sponsors[o.slot];
+  S.sponsors[o.slot] = { slot: o.slot, name: o.name, weekly: o.weekly, weeks: o.weeks, weeksLeft: o.weeks, bonus: o.bonus ? Object.assign({}, o.bonus) : null, signing: o.signing, signedSeason: S.season };
+  S.sponsorDeal = S.sponsors.master || null;
+  S.sponsorOffers = S.sponsorOffers.filter((x) => x.id !== id);
+  if (o.signing > 0) fin('Luvas de patrocínio: ' + o.name, o.signing, 'receita');
+  if (o.slot === 'master') unlockAch('patrocinio');
+  mail('Patrocínio', `${SPONSOR_SLOTS[o.slot].label}: ${o.name}`, `${cur ? 'O contrato anterior (' + cur.name + ') foi encerrado. ' : ''}Novo contrato assinado com ${o.name} para o ${SPONSOR_SLOTS[o.slot].label.toLowerCase()}: ${money(o.weekly)}/semana por ${o.weeks} semanas, luvas de ${money(o.signing)} e ${sponsorBonusText(o)}.`, false, { link: 'sponsors' });
+  saveCareer(false); toast(`🤝 Patrocínio assinado: ${o.name}! Luvas de ${money(o.signing)}.`); render();
+}
+function sponsorCancelSlot(slot) {
+  ensureSponsorsState();
+  const d = S.sponsors[slot]; if (!d) return;
+  confirmModal('Encerrar patrocínio', `Encerrar o contrato com <b>${esc(d.name)}</b> (${esc(SPONSOR_SLOTS[slot].label)})? Você deixa de receber ${money(d.weekly)}/semana e os bônus. Não há multa.`, 'Encerrar contrato', 'sponsor-cancel-do', slot, true);
+}
+function sponsorCancelDo(slot) {
+  closeModal(); ensureSponsorsState();
+  const d = S.sponsors[slot]; if (!d) return;
+  S.sponsors[slot] = null; S.sponsorDeal = S.sponsors.master || null;
+  saveCareer(false); toast('Contrato encerrado.'); render();
+}
+function tickSponsorsWeekly(userWon, ug, og) {
+  ensureSponsorsState();
+  const notes = [];
+  SPONSOR_SLOT_KEYS.forEach((slot) => {
+    const d = S.sponsors[slot]; if (!d) return;
+    if (d.bonus && d.bonus.amount && SPONSOR_BONUSES[d.bonus.type]) {
+      let amt = 0;
+      if (d.bonus.type === 'win' && userWon) amt = d.bonus.amount;
+      else if (d.bonus.type === 'clean' && og === 0) amt = d.bonus.amount;
+      else if (d.bonus.type === 'goal' && ug > 0) amt = Math.min(4, ug) * d.bonus.amount;
+      if (amt > 0) { fin('Bônus de patrocínio (' + d.name + '): ' + SPONSOR_BONUSES[d.bonus.type].label, amt, 'premio'); notes.push(`${d.name}: +${money(amt)} (${SPONSOR_BONUSES[d.bonus.type].label})`); }
+    }
+    d.weeksLeft = (d.weeksLeft == null ? 0 : d.weeksLeft) - 1;
+    if (d.weeksLeft <= 0) {
+      mail('Patrocínio', 'Contrato encerrado', `O contrato com ${d.name} (${SPONSOR_SLOTS[slot].label}) terminou. A Central de Patrocínios já tem novas propostas para você avaliar.`, false, { link: 'sponsors' });
+      S.sponsors[slot] = null;
+    }
+  });
+  S.sponsorDeal = S.sponsors.master || null;
+  return notes;
+}
+function renderSponsors() {
+  ensureSponsorsState(); ensureSponsorOffers();
+  const offs = S.sponsorOffers || [];
+  const activeN = SPONSOR_SLOT_KEYS.filter((k) => S.sponsors[k]).length;
+  const slotsHtml = SPONSOR_SLOT_KEYS.map((slot) => {
+    const def = SPONSOR_SLOTS[slot]; const d = S.sponsors[slot];
+    if (d) {
+      return `<div class="card sponsor-slot active">
+        <div class="row wrap"><h3 style="margin:0">${def.icon} ${def.label}</h3><span class="tag gold">${money(d.weekly)}/semana</span></div>
+        <div class="strong" style="margin-top:.25rem">${esc(d.name)}</div>
+        <div class="small muted">${esc(def.desc)}</div>
+        <div class="small" style="margin-top:.25rem">Contrato: <b>${Math.max(0, d.weeksLeft)}</b> semana(s) restante(s) · Cláusula: ${esc(sponsorBonusText(d))}.</div>
+        <div class="row wrap" style="margin-top:.4rem"><button class="btn small danger" data-action="sponsor-cancel-slot" data-id="${slot}">Encerrar contrato</button><span class="small muted" style="align-self:center">Encerrar libera propostas novas para este espaço.</span></div>
+      </div>`;
+    }
+    const list = offs.filter((o) => o.slot === slot);
+    const cards = list.length ? list.map((o) => {
+      const ok = reqOk(o.req);
+      return `<div class="fan-plan">
+        <div class="row wrap"><b>${esc(o.name)}</b><span class="tag gold">${money(o.weekly)}/semana</span>${o.req ? `<span class="tag ${ok ? '' : 'red'}">${esc(reqText(o.req))}</span>` : '<span class="tag">Sem exigências</span>'}</div>
+        <div class="small muted" style="margin-top:.2rem">${o.weeks} semanas · luvas na assinatura: <b class="gold">${money(o.signing)}</b> · ${esc(sponsorBonusText(o))}.</div>
+        <button class="btn small ${ok ? 'primary' : 'ghost'}" style="margin-top:.35rem" data-action="sponsor-offer-sign" data-id="${esc(o.id)}" ${ok ? '' : 'disabled'}>${ok ? 'Assinar contrato' : 'Exigência não cumprida'}</button>
+      </div>`;
+    }).join('') : '<div class="small muted">Nenhuma proposta para este espaço agora. Novas propostas chegam na próxima temporada ou quando um contrato terminar.</div>';
+    return `<div class="card sponsor-slot"><h3>${def.icon} ${def.label} <span class="tag">livre</span></h3><div class="small muted" style="margin-bottom:.4rem">${esc(def.desc)}</div>${cards}</div>`;
+  }).join('');
+  return `${head('Central de patrocínios', `Patrocínio semanal: <b class="gold">${money(sponsorWeeklyTotal())}</b> · ${activeN} de 3 espaços com contrato · caixa ${money(S.cash)}`, `<button class="btn small ghost" data-action="go" data-screen="fans">🎟️ Torcida e sócios →</button>`)}
+    <div class="stack">
+      <div class="card"><div class="small muted">Três espaços: patrocínio master, material esportivo e naming rights do CT. O valor semanal de cada contrato entra na receita toda semana; as luvas entram no caixa na assinatura; e os bônus caem no extrato quando a cláusula é cumprida (vitória, jogo sem sofrer gol ou gols marcados). Quando as semanas acabam, o contrato termina e o espaço recebe propostas novas. Propostas com exigência pagam mais, mas só podem ser assinadas quando o clube cumpre o requisito.</div></div>
+      ${slotsHtml}
+    </div>`;
+}
+
+const WEEK_PREP = {
+  ofensivo: { label: 'Ataque', icon: '⚽', desc: 'Trabalho de finalização e movimentação: +7% de força de ataque no próximo jogo.' },
+  defensivo: { label: 'Defesa', icon: '🛡️', desc: 'Trabalho de linha defensiva e marcação: +7% de força de defesa no próximo jogo.' },
+  posse: { label: 'Posse de bola', icon: '🎯', desc: 'Trabalho de circulação: +6% de meio-campo e +3% de recuperação de bola no próximo jogo.' },
+  pressao: { label: 'Pressão', icon: '🔥', desc: 'Trabalho de pressão e transição: +8% de recuperação de bola e -5% de desgaste no próximo jogo.' },
+};
+const WEEK_PREP_KEYS = ['ofensivo', 'defensivo', 'posse', 'pressao'];
+function ensurePrep() {
+  if (!S) return null;
+  if (!S.weekPrep || typeof S.weekPrep !== 'object') return null;
+  if (S.weekPrep.round !== S.round || S.weekPrep.season !== S.season) return null;
+  if (!WEEK_PREP[S.weekPrep.key]) return null;
+  return S.weekPrep;
+}
+function setWeekPrep(key) {
+  if (!S) return;
+  if (S.seasonOver) { toast('A temporada acabou.'); return; }
+  if (!WEEK_PREP[key]) return;
+  const cur = ensurePrep();
+  if (cur && cur.key === key) { S.weekPrep = null; saveCareer(false); toast('Foco tático da semana removido.'); render(); return; }
+  S.weekPrep = { round: S.round, season: S.season, key };
+  saveCareer(false); toast(`${WEEK_PREP[key].icon} Foco tático da semana: ${WEEK_PREP[key].label}.`); render();
+}
+function applyWeekPrep(eff) {
+  const p = ensurePrep(); if (!p || !eff) return eff;
+  if (p.key === 'ofensivo') eff.atk *= 1.07;
+  else if (p.key === 'defensivo') eff.def *= 1.07;
+  else if (p.key === 'posse') { eff.mid *= 1.06; eff.recover *= 1.03; }
+  else if (p.key === 'pressao') { eff.recover *= 1.08; eff.drain *= 0.95; }
+  return eff;
+}
+
 // ===== Navegação e renderização =====
 const NAV = [
   ['home', '🏠', 'Central'], ['missions', '📋', 'Missões'], ['squad', '👥', 'Elenco'], ['lineup', '👕', 'Escalação'], ['medical', '🏥', 'Departamento Médico'], ['tactics', '🎯', 'Tática e treino'], ['stats', '📊', 'Estatísticas'],
-  ['calendar', '📅', 'Calendário'], ['league', '🏆', 'Campeonato'], ['cup', '🏅', 'Copa'], ['continental', '🌎', 'Continental'], ['market', '🔄', 'Mercado'], ['youth', '🌱', 'Categorias de base'], ['scout', '🔭', 'Olheiros'],
+  ['calendar', '📅', 'Calendário'], ['league', '🏆', 'Campeonato'], ['cup', '🏅', 'Copa'], ['continental', '🌎', 'Continental'], ['market', '🔄', 'Mercado'], ['youth', '🌱', 'Categorias de base'], ['scout', '🔭', 'Olheiros'], ['fans', '🎟️', 'Torcida e sócios'], ['sponsors', '🤝', 'Patrocínios'],
   ['offers', '📨', 'Propostas'], ['staff', '🧑‍🏫', 'Comissão e obras'],   ['club', '🏟️', 'Meu clube'], ['career', '📜', 'Carreira'], ['skills', '🧠', 'Atributos'], ['inbox', '✉️', 'Mensagens'], ['save', '💾', 'Salvar carreira'],
 ];
 function go(screen) {
@@ -4649,7 +5041,7 @@ function render() {
     return;
   }
   try { ensureMissions(); } catch (e) {}
-  try { ensureYouth(); ensureScout(); } catch (e) {}
+  try { ensureYouth(); ensureScout(); ensureFansState(); ensureSponsorsState(); } catch (e) {}
   landing.style.display = 'none';
   shell.hidden = false;
   shell.classList.toggle('in-match', ui.screen === 'match');
@@ -4674,6 +5066,8 @@ function render() {
     case 'market': html = renderMarket(); break;
     case 'youth': html = renderYouth(); break;
     case 'scout': html = renderScout(); break;
+    case 'fans': html = renderFans(); break;
+    case 'sponsors': html = renderSponsors(); break;
     case 'offers': html = renderOffers(); break;
     case 'staff': html = renderStaff(); break;
     case 'club': html = renderClub(); break;
@@ -4954,7 +5348,8 @@ function renderHome() {
         <b>4.</b> Use substituições e mudanças de postura durante o jogo.<br>
         <b>5.</b> Gerencie finanças, contrate reforços e cuide da comissão em Meu clube.<br>
         <b>6.</b> Salve sua carreira regularmente em Salvar carreira.<br>
-        <b>7.</b> Trabalhe as categorias de base, envie olheiros e atenda a coletiva de imprensa toda semana.
+        <b>7.</b> Trabalhe as categorias de base, envie olheiros e atenda a coletiva de imprensa toda semana.<br>
+        <b>8.</b> Cuide da torcida: crie o programa de sócios, faça campanhas, assine patrocínios e escolha o foco tático da semana.
       </div>
       <button class="btn small gold" data-action="tutorial-done">Entendi, não mostrar mais</button>
     </div>` : ''}
@@ -4993,6 +5388,8 @@ function renderHome() {
       <button class="quick" data-action="go" data-screen="cup"><span class="qi">🏅</span>Copa<span class="qs">${cupStatusShort()}</span></button>
       <button class="quick" data-action="go" data-screen="youth"><span class="qi">🌱</span>Categorias de base<span class="qs">${(S.youth || []).length} jovem(ns) · peneira</span></button>
       <button class="quick" data-action="go" data-screen="scout"><span class="qi">🔭</span>Olheiros<span class="qs">${(S.scoutMissions || []).length ? 'missão em andamento' : 'enviar olheiro'}</span></button>
+      <button class="quick" data-action="go" data-screen="fans"><span class="qi">🎟️</span>Torcida e sócios<span class="qs">${(S.fans && S.fans.members ? Number(S.fans.members).toLocaleString('pt-BR') : 0)} sócios · torcida ${Math.round(S.fanHappiness == null ? 60 : S.fanHappiness)}%</span></button>
+      <button class="quick" data-action="go" data-screen="sponsors"><span class="qi">🤝</span>Patrocínios<span class="qs">${money(sponsorWeeklyTotal())}/sem</span></button>
       <button class="quick" data-action="go" data-screen="missions"><span class="qi">📋</span>Central de missões<span class="qs">${claimableMissionsCount()} pronta(s) · bônus diário</span></button>
       <button class="quick" data-action="go" data-screen="career"><span class="qi">📜</span>Carreira<span class="qs">rep ${S.rep} · ${S.coachRecord.seasons} temp.</span></button>
     </div>
@@ -5308,6 +5705,7 @@ function renderTactics() {
   const intenPct = Math.max(0, Math.min(100, Math.round(INTENSITY[tr.intensity].gain / 1.5 * 100)));
   const perPct = Math.max(0, Math.min(100, Math.round(per.gain / 1.25 * 100)));
   const growthPct = Math.round(focuses.reduce((a, k) => a + Object.values((TRAINING[k] || {}).gain || {}).reduce((x, y) => x + y, 0), 0) * multiF * INTENSITY[tr.intensity].gain * per.gain * synNow * (1 + 0.25 * coachSkillLevel('training')) * 100);
+  const wp = ensurePrep();
   const tGoal = ensureTrainingGoal();
   const tHist = (S.trainHistory || []).slice(-8);
   const DIFF_LABEL = { atk: 'Ataque', def: 'Defesa', mid: 'Meio-campo', counter: 'Contra-ataque', drain: 'Desgaste', fouls: 'Faltas' };
@@ -5322,6 +5720,12 @@ function renderTactics() {
           ${FORM_KEYS.map((k) => `<button class="chip sm ${S.formation === k ? 'on' : ''}" data-action="formation" data-v="${k}">${k}</button>`).join('')}
           <span class="small muted" style="align-self:center">Formação do time (muda a escalação automaticamente)</span>
         </div>
+      </div>
+      <div class="card">
+        <h3>🎯 Foco tático da semana</h3>
+        <div class="small muted" style="margin-bottom:.35rem">Escolha um trabalho extra para o próximo jogo. Vale só para esta semana e muda de verdade a força do time em campo.</div>
+        <div class="row wrap">${WEEK_PREP_KEYS.map((k) => `<button class="chip sm ${wp && wp.key === k ? 'on' : ''}" data-action="week-prep" data-v="${k}">${WEEK_PREP[k].icon} ${WEEK_PREP[k].label}</button>`).join('')}</div>
+        <div class="small muted" style="margin-top:.3rem">${wp ? `Ativo: <b class="gold">${WEEK_PREP[wp.key].label}</b> — ${esc(WEEK_PREP[wp.key].desc)} Clique de novo para cancelar.` : 'Nenhum foco escolhido nesta semana.'}</div>
       </div>
       <div class="grid cols-2">
         <div class="stack">
@@ -5793,7 +6197,7 @@ function renderClub() {
             <div class="tile"><div class="k">Folha semanal</div><div class="v">${money(wage)}</div><div class="s">jogadores ${money(squadWage())} + comissão ${money(staffWage())}</div></div>
           </div>
           <div class="stack" style="margin-top:.5rem;gap:.25rem">
-            <div class="lrow"><span class="grow"><span class="nm">Patrocínio por semana</span></span><span class="gold">+ ${money(1500000)}</span></div>
+            <div class="lrow"><span class="grow"><span class="nm">Patrocínio por semana</span></span><span class="gold">+ ${money(sponsorWeeklyTotal())}</span></div>
             <div class="lrow"><span class="grow"><span class="nm">Bilheteria em casa (estádio nível ${S.stadium})</span></span><span class="gold">+ ${money(stadiumIncome(S.stadium))}</span></div>
             <div class="lrow"><span class="grow"><span class="nm">Cota de jogo fora de casa</span></span><span class="gold">+ ${money(250000)}</span></div>
             <div class="lrow"><span class="grow"><span class="nm">Folha salarial (jogadores + comissão)</span></span><span class="red">- ${money(wage)}</span></div>
@@ -5808,7 +6212,7 @@ function renderClub() {
           <h3>Banco e empréstimos</h3>
           <div class="tiles" style="margin-bottom:.5rem">
             <div class="tile"><div class="k">Dívida atual</div><div class="v ${S.bankLoan > 0 ? 'red' : ''}">${money(S.bankLoan || 0)}</div><div class="s">Juros: 2% por semana</div></div>
-            <div class="tile"><div class="k">Patrocínio</div><div class="v gold">${money((S.sponsorDeal && S.sponsorDeal.weekly) || 0)}/sem</div><div class="s">${S.sponsorDeal ? S.sponsorDeal.name : 'Sem contrato'}</div></div>
+            <div class="tile"><div class="k">Patrocínio</div><div class="v gold">${money(sponsorWeeklyTotal())}/sem</div><div class="s">${SPONSOR_SLOT_KEYS.filter((k) => S.sponsors && S.sponsors[k]).length} de 3 contratos ativos</div></div>
           </div>
           <div class="section-title" style="margin-top:.5rem">Preço do ingresso</div>
           <div class="small muted" style="margin-bottom:.35rem">Preço atual: ${S.ticketPrice || 100}% do padrão. Afeta a bilheteria em casa.</div>
@@ -5824,13 +6228,11 @@ function renderClub() {
             <button class="btn small ghost" data-action="bank-repay" ${S.bankLoan > 0 ? '' : 'disabled'}>Pagar dívida</button>
           </div>
           <div class="small muted" style="margin-top:.25rem">Empréstimos do banco: 2% de juros por semana. O pagamento é descontado automaticamente da receita semanal.</div>
-          <div class="section-title" style="margin-top:.5rem">Patrocínio</div>
-          <div class="small muted" style="margin-bottom:.35rem">${S.sponsorDeal ? `Contrato ativo: ${esc(S.sponsorDeal.name)} · ${money(S.sponsorDeal.weekly)}/sem · ${S.sponsorDeal.weeksLeft} semanas restantes` : 'Sem contrato de patrocínio ativo.'}</div>
+          <div class="section-title" style="margin-top:.5rem">Patrocínio e torcida</div>
+          <div class="small muted" style="margin-bottom:.35rem">${SPONSOR_SLOT_KEYS.some((k) => S.sponsors[k]) ? 'Contratos ativos: ' + SPONSOR_SLOT_KEYS.filter((k) => S.sponsors[k]).map((k) => esc(S.sponsors[k].name) + ' (' + SPONSOR_SLOTS[k].label.toLowerCase() + ', ' + Math.max(0, S.sponsors[k].weeksLeft) + ' sem)').join(' · ') : 'Nenhum contrato de patrocínio ativo.'}</div>
           <div class="row wrap" style="gap:.3rem">
-            <button class="btn small ghost" data-action="sponsor-sign" data-id="local" ${S.sponsorDeal ? 'disabled' : ''}>Local · ${money(200000)}/sem</button>
-            <button class="btn small ghost" data-action="sponsor-sign" data-id="regional" ${S.sponsorDeal ? 'disabled' : ''}>Regional · ${money(500000)}/sem</button>
-            <button class="btn small ghost" data-action="sponsor-sign" data-id="nacional" ${S.sponsorDeal ? 'disabled' : ''}>Nacional · ${money(1200000)}/sem</button>
-            <button class="btn small danger" data-action="sponsor-cancel" ${S.sponsorDeal ? '' : 'disabled'}>Cancelar contrato</button>
+            <button class="btn small ghost" data-action="go" data-screen="sponsors">🤝 Abrir Central de Patrocínios</button>
+            <button class="btn small ghost" data-action="go" data-screen="fans">🎟️ Torcida e sócios</button>
           </div>
         </div>
         <div class="card">
@@ -6210,6 +6612,7 @@ function renderPrematch() {
   }
   const pQ = pressQuestion();
   const pDone = pressDoneThisWeek();
+  const wp = ensurePrep();
   const pressCard = `<div class="card press-card"><h3>🎙️ Coletiva de imprensa</h3>${pDone && S.press ? `<div class="small"><b>Pergunta:</b> ${esc(S.press.q || '')}</div><div class="small" style="margin-top:.2rem"><b>Sua resposta:</b> <span class="gold">${esc(S.press.optText || '')}</span></div><div class="small muted" style="margin-top:.2rem">${esc(S.press.res || '')}</div>` : `<div class="small muted" style="margin-bottom:.3rem">${esc(pQ.q)}</div><div class="stack" style="gap:.3rem">${pQ.opts.map((o, i) => `<button class="btn small ghost" style="justify-content:flex-start;text-align:left" data-action="press-answer" data-v="${i}">${esc(o.t)}<span class="small muted" style="display:block">${esc(pressFxText(o.fx))}</span></button>`).join('')}</div><div class="small muted" style="margin-top:.3rem">Uma coletiva por semana. As respostas mudam torcida, diretoria, moral, forma e reputação — e a coletiva feita entra no relatório do treino.</div>`}</div>`;
   return `${head(`Preparação · ${eventTitle(S.round)}`, `${weekDate(S.round)} · ${isHome ? '🏠 Em casa' : '✈️ Fora de casa'} · ${esc(opp.name)}${isCup ? ' · mata-mata' : ''}`)}
     <div class="grid cols-2">
@@ -6230,6 +6633,7 @@ function renderPrematch() {
         ${isCup ? '<p class="small muted" style="margin-top:.4rem">Mata-mata: em caso de empate, a vaga é decidida nos pênaltis. O campeão leva ' + money(CUP_PRIZE) + '.</p>' : ''}
         ${trained ? '' : `<div class="lrow" style="margin-top:.5rem;border-color:rgba(255,210,63,.4)"><span class="grow"><span class="nm">Você ainda não aplicou o treino desta semana.</span></span><button class="btn small gold" data-action="go" data-screen="tactics">Treinar agora</button></div>`}
         <div class="row wrap" style="margin-top:.5rem"><span class="small muted">Plano rápido:</span>${PLAN_KEYS.map((k) => `<button class="chip sm ${S.plan === k ? 'on' : ''}" data-action="plan-select" data-v="${k}">${PLAN_LABEL[k]}</button>`).join('')}</div>
+        <div class="row wrap" style="margin-top:.35rem"><span class="small muted">Foco tático da semana:</span>${WEEK_PREP_KEYS.map((k) => `<button class="chip sm ${wp && wp.key === k ? 'on' : ''}" data-action="week-prep" data-v="${k}">${WEEK_PREP[k].icon} ${WEEK_PREP[k].label}</button>`).join('')}</div>
         <div class="small muted" style="margin-top:.3rem">✓ ${notes.pros.slice(0, 2).join(' ')} ${notes.cons.slice(0, 1).join(' ')}</div>
       </div>
       <div class="stack">
@@ -6494,7 +6898,7 @@ function startMatch() {
     fx, oppIdx, userIsHome, comp: ev.c, cupRound: ev.c === 'copa' ? ev.r : null,
     minute: 0, userScore: 0, oppScore: 0, posture: 'eq', planKey: S.plan,
     onField: ids, bench, startIds: ids.slice(), subsLeft: 3,
-    callUsed: false, callMinutes: 0,
+    callUsed: false, callMinutes: 0, prepKey: (ensurePrep() || {}).key || null,
     stamina: 100, oppStamina: 100,
     ballX: .5, ballY: .5, adv: 0, possTeam: null, poss: 50,
     vis: { pts: [{ x: .5, y: .5 }], t0: 0, dur: 1, kind: 'idle', team: 'user', push: 0.4, slot: null },
@@ -7063,6 +7467,7 @@ function tick() {
   m.justScored = false;
   const pl = curPlan();
   const eff = planEffect(pl);
+  applyWeekPrep(eff);
   const rm = roleMods(m);
   const po = POSTURE_M[m.posture];
   const opp = S.teams[m.oppIdx];
@@ -7377,6 +7782,7 @@ function applyAfterMatch(m) {
   // Felicidade da torcida: sobe com vitórias, cai com derrotas
   const fanD = userWon ? (ug - og >= 3 ? 6 : 3) : userLost ? (og - ug >= 3 ? -6 : -3) : 1;
   S.fanHappiness = Math.round(clamp((S.fanHappiness || 60) + fanD, 0, 100));
+  try { updateFansWeekly(); } catch (e) {}
   // Jogadores com moral muito baixa podem pedir para sair
   S.squad.forEach((p) => {
     if (p.morale < 30 && Math.random() < 0.3) {
@@ -7402,7 +7808,8 @@ function applyAfterMatch(m) {
   S.round = playedWeek + 1;
   // Auto-save: salva automaticamente a cada semana avançada
   // Patrocínio: conta semanas restantes
-  if (S.sponsorDeal) { S.sponsorDeal.weeksLeft = (S.sponsorDeal.weeksLeft || 0) - 1; if (S.sponsorDeal.weeksLeft <= 0) { mail('Patrocínio', 'Contrato encerrado', `O contrato de patrocínio ${S.sponsorDeal.name} expirou. Renove ou busque um novo patrocinador.`, false, { link: 'club' }); S.sponsorDeal = null; } }
+  const sponsorNotes = tickSponsorsWeekly(userWon, ug, og);
+  if (userWon && m.prepKey) unlockAch('foco_tatico');
   saveCareer(false);
   aiWeeklyActivity();
   if (userLost) S.streakLosses = (S.streakLosses || 0) + 1; else S.streakLosses = 0;
@@ -7816,6 +8223,13 @@ const handlers = {
     mail('Diretoria', 'Super Copa', won ? `Parabéns! O ${S.teams[0].name} venceu a Super Copa e ganhou ${money(prize)}.` : `A Super Copa foi disputada. Premiação: ${money(prize)}.`, true, { link: 'home' });
     render();
   },
+  'week-prep': (el) => setWeekPrep(el.dataset.v),
+  'fan-set-plan': (el) => fansSetPlan(el.dataset.v),
+  'fan-campaign': (el) => fanCampaign(el.dataset.v),
+  'sponsor-offer-sign': (el) => sponsorSign(el.dataset.id),
+  'sponsor-offer-do': (el) => sponsorSignDo(el.dataset.id),
+  'sponsor-cancel-slot': (el) => sponsorCancelSlot(el.dataset.id),
+  'sponsor-cancel-do': (el) => sponsorCancelDo(el.dataset.id),
   'share-result': () => {
     const r = S.lastResult; if (!r) return;
     const u = S.teams[0], opp = S.teams[r.oppIdx];
@@ -7826,10 +8240,10 @@ const handlers = {
   'sponsor-sign': (el) => {
     const deals = { local: { name: 'Patrocínio Local', weekly: 200000, weeks: 20 }, regional: { name: 'Patrocínio Regional', weekly: 500000, weeks: 20 }, nacional: { name: 'Patrocínio Nacional', weekly: 1200000, weeks: 20 } };
     const d = deals[el.dataset.id]; if (!d) return;
-    S.sponsorDeal = { name: d.name, weekly: d.weekly, weeksLeft: d.weeks };
+    ensureSponsorsState(); S.sponsors.master = { slot: 'master', name: d.name, weekly: d.weekly, weeks: d.weeks, weeksLeft: d.weeks, bonus: null, signing: 0 }; S.sponsorDeal = S.sponsors.master;
     saveCareer(false); toast('Contrato de patrocínio assinado: ' + d.name + '.'); render();
   },
-  'sponsor-cancel': () => { if (!S.sponsorDeal) return; S.sponsorDeal = null; saveCareer(false); toast('Contrato de patrocínio cancelado.'); render(); },
+  'sponsor-cancel': () => { ensureSponsorsState(); if (!S.sponsors.master) return; S.sponsors.master = null; S.sponsorDeal = null; saveCareer(false); toast('Contrato de patrocínio cancelado.'); render(); },
   'compare-start': (el) => { ui.compare = el.dataset.id; comparePickList(el.dataset.id); },
   'fav-toggle': (el) => { if (!S.favorites) S.favorites = []; const idx = S.favorites.indexOf(el.dataset.id); if (idx >= 0) S.favorites.splice(idx, 1); else S.favorites.push(el.dataset.id); saveCareer(false); toast(idx >= 0 ? 'Removido dos favoritos.' : 'Adicionado aos favoritos.'); const p = findAnyPlayer(el.dataset.id); if (p) openPlayerInfo(p.id); },
   'compare-pick': (el) => { if (ui.compare) openCompare(ui.compare, el.dataset.id); },
@@ -8046,6 +8460,7 @@ window.__jogo = {
   genMarket, genWorldMarketPlayers, playerClub, isFreeAgent, isDisputed, rivalInterestFor, auctionBid, negoSatisfaction, negoSeller,
   openArrivalModal, openNextArrival, arrivalAnswer, arrivalPlan, arrivalStatus, progressIntegration, travelWeeksFor, isAbsent, setClubInMarket, clearArrival, renderMarket,
   openClubProfile, clubProfileHTML, ensureWorldClub, ensureCareerWorld, ensureMarketSearch, sellerSaleVerdict, aiWeeklyActivity, aiSeasonTransition, sfx, findAnyPlayer,
+  ensureFansState, fansIncomeWeekly, fansTarget, fansSetPlan, fanCampaign, updateFansWeekly, ensureSponsorsState, sponsorWeeklyTotal, genSponsorOffers, ensureSponsorOffers, sponsorSign, sponsorSignDo, sponsorCancelSlot, sponsorCancelDo, tickSponsorsWeekly, makeSponsorOffer, ensurePrep, setWeekPrep, applyWeekPrep,
   ensureYouth, genYouthProspect, developYouth, promoteYouth, youthPeneira, youthPeneiraDo, youthRelease, youthReleaseDo, youthSetFocus, ensureScout, scoutStart, scoutStartDo, scoutCancel, advanceScoutMissions, buildScoutReport, pressQuestion, pressDoneThisWeek, pressAnswer, pressFxText, renderYouth, renderScout,
 };
 })();

@@ -746,3 +746,78 @@ body.light-theme .fac-pips i { background: rgba(0,0,0,.08); }
 body.light-theme .fac-pips i.on { background: linear-gradient(90deg, #2dd4a0, #f5c542); }
 
 .report { animation: sfc-pop-in .35s ease both; }
+
+/* ============ Treino e comissão: efeitos elaborados ============ */
+@keyframes sfc-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+@keyframes sfc-hammer { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(22deg); } }
+@keyframes sfc-evo-in { 0% { transform: scale(.6) translateY(6px); opacity: 0; } 60% { transform: scale(1.1) translateY(-2px); opacity: 1; } 100% { transform: scale(1) translateY(0); opacity: 1; } }
+@keyframes sfc-evo-glow { 0%, 100% { box-shadow: 0 0 0 rgba(245,197,66,0); } 50% { box-shadow: 0 0 14px rgba(245,197,66,.55); } }
+@keyframes sfc-sweep { 0% { transform: translateX(-130%) skewX(-18deg); } 100% { transform: translateX(240%) skewX(-18deg); } }
+@keyframes sfc-fx-ball { 0% { left: 4%; bottom: 10%; } 25% { bottom: 46%; } 50% { left: 50%; bottom: 10%; } 75% { bottom: 42%; } 100% { left: 94%; bottom: 10%; } }
+@keyframes sfc-fx-fill { from { width: 0; } to { width: 100%; } }
+@keyframes sfc-fx-fade { 0%, 78% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sfc-fx-card { 0% { transform: translateY(18px) scale(.9); opacity: 0; } 60% { transform: translateY(-4px) scale(1.02); opacity: 1; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+@keyframes sfc-fx-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+
+.evo-head { font-weight: 800; color: var(--gold); margin: .15rem 0 .25rem; }
+.evo-grid { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .2rem; }
+.evo-chip {
+  display: inline-flex; align-items: center; gap: .2rem;
+  padding: .16rem .45rem; border-radius: 999px; font-size: .68rem;
+  background: rgba(245,197,66,.12); border: 1px solid rgba(245,197,66,.35);
+  animation: sfc-evo-in .45s cubic-bezier(.2,.8,.2,1) both, sfc-evo-glow 1.8s ease-in-out .5s 2;
+}
+.evo-chip b { color: var(--gold); font-weight: 800; }
+.evo-chip em { font-style: normal; font-weight: 900; color: #46e0a1; }
+.evo-more { font-size: .68rem; opacity: .7; align-self: center; }
+
+/* Overlay de treino aplicado */
+.train-fx {
+  position: fixed; inset: 0; z-index: 55; display: grid; place-items: center;
+  background: rgba(4, 10, 18, .62); backdrop-filter: blur(2px);
+  pointer-events: none; animation: sfc-fx-fade 2.2s ease both;
+}
+.tfx-card {
+  width: min(92vw, 340px); padding: 1rem 1rem .9rem; border-radius: 1rem;
+  background: linear-gradient(165deg, rgba(22,34,48,.98), rgba(10,18,28,.98));
+  border: 1px solid rgba(45,212,160,.4); box-shadow: 0 18px 50px rgba(0,0,0,.55), 0 0 26px rgba(45,212,160,.18);
+  text-align: center; animation: sfc-fx-card .45s cubic-bezier(.2,.8,.2,1) both;
+}
+body.light-theme .tfx-card { background: linear-gradient(165deg, #fff, #eef4fa); }
+.tfx-pitch {
+  position: relative; height: 74px; border-radius: .7rem; overflow: hidden; margin-bottom: .6rem;
+  background: repeating-linear-gradient(90deg, #1f9d55 0 24px, #1b8a4b 24px 48px);
+  border: 1px solid rgba(255,255,255,.15);
+}
+.tfx-pitch::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,.25); }
+.tfx-cone { position: absolute; bottom: 8px; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid #ff9f45; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+.tfx-cone.c1 { left: 24%; } .tfx-cone.c2 { left: 49%; } .tfx-cone.c3 { left: 74%; }
+.tfx-ball { position: absolute; bottom: 10%; left: 4%; font-size: 1.15rem; animation: sfc-fx-ball .9s ease-in-out infinite; filter: drop-shadow(0 3px 3px rgba(0,0,0,.45)); }
+.tfx-title { font-size: 1.25rem; font-weight: 900; color: var(--gold); letter-spacing: .02em; animation: sfc-fx-pulse .9s ease-in-out .4s 2; }
+.tfx-sub { font-size: .72rem; opacity: .75; margin-top: .1rem; }
+.tfx-bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; margin: .6rem 0 .45rem; }
+.tfx-bar > i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #2dd4a0, #f5c542, #ff9f45); animation: sfc-fx-fill .9s cubic-bezier(.2,.8,.2,1) forwards; }
+.tfx-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .22rem; }
+.tfx-chip { display: inline-flex; gap: .2rem; padding: .14rem .42rem; border-radius: 999px; font-size: .66rem; font-weight: 700; animation: sfc-evo-in .5s ease .35s both; }
+.tfx-chip em { font-style: normal; color: #46e0a1; }
+.tfx-chip.evo { background: rgba(245,197,66,.15); border: 1px solid rgba(245,197,66,.4); color: var(--gold); }
+.tfx-chip.heal { background: rgba(70,224,161,.14); border: 1px solid rgba(70,224,161,.4); color: #46e0a1; }
+.tfx-chip.hurt { background: rgba(255,110,110,.14); border: 1px solid rgba(255,110,110,.4); color: #ff9a9a; }
+
+/* Comissão e obras */
+.staff-card { position: relative; overflow: hidden; }
+.staff-card::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 45%; left: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.08), transparent);
+  transform: translateX(-130%) skewX(-18deg); pointer-events: none;
+}
+.staff-card:hover::after { animation: sfc-sweep .8s ease; }
+.staff-card:hover .staff-ico { animation: sfc-wiggle .5s ease; }
+.staff-card .stars { display: inline-block; transition: transform .2s ease; }
+.staff-card:hover .stars { animation: sfc-fx-pulse .7s ease; }
+.staff-card .train-progress > i { background-size: 200% 100%; background-image: linear-gradient(90deg, #2dd4a0, #f5c542, #2dd4a0); animation: sfc-shimmer 2.2s linear infinite; }
+.staff-ico.sfc-hammer { animation: sfc-hammer .9s ease-in-out infinite; transform-origin: 70% 80%; }
+.staff-card.is-building { border-color: rgba(245,197,66,.45); animation: sfc-glow 1.8s ease-in-out infinite; box-shadow: 0 0 0 1px rgba(245,197,66,.18); }
+.obra-bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: .3rem; }
+.obra-bar > i { display: block; height: 100%; border-radius: 999px; background: repeating-linear-gradient(45deg, #f5c542 0 7px, rgba(245,197,66,.25) 7px 14px); background-size: 20px 20px; animation: sfc-stripes .7s linear infinite; }
+body.light-theme .obra-bar { background: rgba(0,0,0,.08); }

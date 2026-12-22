@@ -2115,8 +2115,8 @@ function saveCareer(showMsg) {
   return true;
 }
 function snapshotUndo(label) {
-  if (!S) return;
-  try { S.lastUndo = { label: label || 'última ação', at: Date.now(), data: JSON.parse(JSON.stringify(S)) }; } catch (e) {}
+  // Recurso de desfazer removido a pedido: não guarda mais cópias do save.
+  return;
 }
 function undoLast() {
   if (!S || !S.lastUndo || !S.lastUndo.data) { toast('Nada para desfazer.'); return; }
@@ -2801,7 +2801,7 @@ function applyTraining() { snapshotUndo('Treino aplicado');
   const period = PERIODS[tr.period] || PERIODS.manutencao;
   const coachQ = staffQ('assistant'), fitQ = staffQ('fitness'), medQ = staffQ('medical');
   const fitLv = S.fac.training, medLv = S.fac.medical;
-  const evolved = [], injured = [], healed = [], indivDone = [], integrated = [];
+  const evolved = [], evolvedAttr = {}, injured = [], healed = [], indivDone = [], integrated = [];
   const indivMap = {}; (tr.indiv || []).forEach((x) => { indivMap[x.pid] = x.focus; });
   S.squad.forEach((p) => {
     if (p.age >= 35) { /* veteranos treinam, mas evoluem menos */ }
@@ -2845,7 +2845,7 @@ function applyTraining() { snapshotUndo('Treino aplicado');
         const periodGain = period.gain || 1;
         const synergy = staffSynergyBonus();
         const ch = clamp(ff.gain[a] * it.gain * ageF * facF * capF * (isInd ? 1.7 : 1) * (1 + 0.25 * coachSkillLevel('training')) * periodGain * synergy, 0, 0.75);
-        if (Math.random() < ch) { p[a] = clamp(p[a] + 1, 15, 99); if (!evolved.includes(p.name)) evolved.push(p.name); }
+        if (Math.random() < ch) { p[a] = clamp(p[a] + 1, 15, 99); if (!evolved.includes(p.name)) evolved.push(p.name); (evolvedAttr[p.name] = evolvedAttr[p.name] || []).push(ATTR_LABEL[a] || a); }
       });
       refreshPlayer(p);
     }
@@ -2871,7 +2871,7 @@ function applyTraining() { snapshotUndo('Treino aplicado');
   if (fitGain) S.fit = clamp(S.fit + fitGain, 20, 100);
   else S.fit = clamp(S.fit + 1, 20, 100);
   S.trainedRound = S.round;
-  S.trainReport = { week: S.round + 1, focus: tr.focus, intensity: tr.intensity, period: tr.period, evolved: evolved.slice(0, 8), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ, synergy: staffSynergyBonus() };
+  S.trainReport = { week: S.round + 1, focus: tr.focus, intensity: tr.intensity, period: tr.period, evolved: evolved.slice(0, 8), evolvedInfo: evolved.slice(0, 8).map((n) => ({ name: n, attrs: (evolvedAttr[n] || []).filter((v, i, arr) => arr.indexOf(v) === i) })), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ, synergy: staffSynergyBonus() };
   const parts = [];
   parts.push(`Treino coletivo: ${f.label} (intensidade ${it.label.toLowerCase()}).`);
   if (indivDone.length) parts.push(`Individual: ${indivDone.join(', ')}.`);
@@ -2884,7 +2884,21 @@ function applyTraining() { snapshotUndo('Treino aplicado');
   toast(`Treino de ${f.label.toLowerCase()} concluído.`);
   saveCareer(false);
   render();
+  try { trainShowFx(f, it, evolvedAttr, healed, injured, indivDone); } catch (e) {}
   if (!openNextArrival() && injured.length) openNextDMDecision();
+}
+function trainShowFx(f, it, evolvedAttr, healed, injured, indivDone) {
+  if (typeof document === 'undefined' || !document.body) return;
+  const old = document.getElementById('train-fx'); if (old) old.remove();
+  const evo = Object.keys(evolvedAttr).slice(0, 4).map((n) => `<span class="tfx-chip evo">⭐ ${esc(shortName(n))}${evolvedAttr[n].length ? ' <em>+' + evolvedAttr[n].slice(0, 2).map(esc).join(' +') + '</em>' : ''}</span>`).join('');
+  const good = healed.slice(0, 2).map((n) => `<span class="tfx-chip heal">💚 ${esc(shortName(n))}</span>`).join('');
+  const bad = injured.slice(0, 2).map((x) => `<span class="tfx-chip hurt">🩹 ${esc(shortName(x.name))}</span>`).join('');
+  const d = document.createElement('div');
+  d.id = 'train-fx';
+  d.className = 'train-fx';
+  d.innerHTML = `<div class="tfx-card"><div class="tfx-pitch"><i class="tfx-cone c1"></i><i class="tfx-cone c2"></i><i class="tfx-cone c3"></i><span class="tfx-ball">⚽</span></div><div class="tfx-title">Treino concluído!</div><div class="tfx-sub">${esc(f.label)} · ${esc(it.label)}</div><div class="tfx-bar"><i></i></div>${(evo || good || bad) ? `<div class="tfx-tags">${evo}${good}${bad}</div>` : ''}</div>`;
+  document.body.appendChild(d);
+  setTimeout(() => { try { d.remove(); } catch (e) {} }, 2200);
 }
 
 // ===== Comissão técnica e instalações =====
@@ -4170,7 +4184,6 @@ function renderHome() {
       <button class="btn small gold" data-action="tutorial-done">Entendi, não mostrar mais</button>
     </div>` : ''}
     ${S.superCupPending ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(255,210,63,.4)"><h3>🏆 Super Copa</h3><div class="small muted" style="margin-bottom:.4rem">Você é o campeão da Copa da temporada passada. Dispute a Super Copa contra o campeão do campeonato anterior. Premiação: R$ 3 milhões.</div><button class="btn small gold" data-action="super-cup-play">Jogar Super Copa</button></div>` : ''}
-    ${S.lastUndo ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(255,210,63,.4)"><div class="row"><span class="grow"><b>Desfazer última ação</b><div class="small muted">${esc(S.lastUndo.label)}</div></span><button class="btn small gold" data-action="undo-last">Desfazer</button></div></div>` : ''}
     ${S.weeklyChallenge && !S.weeklyChallenge.claimed ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.4)"><h3>🎯 Desafio da semana</h3><div class="small muted" style="margin-bottom:.3rem">${esc(S.weeklyChallenge.desc)} · Progresso: ${S.weeklyChallenge.progress || 0}/${S.weeklyChallenge.target}</div><div class="bar sm"><i style="width:${Math.round(((S.weeklyChallenge.progress || 0) / S.weeklyChallenge.target) * 100)}%"></i></div></div>` : ''}
     <div class="alert-list">${homeAlertsHTML()}</div>
     <div class="grid cols-2" style="margin-top:.5rem">
@@ -4485,8 +4498,8 @@ function renderLineup() {
 }
 
 // ===== Tática e treino =====
-function optButtons(action, cur, map) {
-  return Object.keys(map).map((k) => `<button type="button" class="opt ${cur === k ? 'on' : ''}" data-action="${action}" data-v="${k}"><span class="t">${map[k].label}</span><span class="d">${map[k].desc}</span></button>`).join('');
+function optButtons(key, cur, map) {
+  return Object.keys(map).map((k) => `<button type="button" class="opt ${cur === k ? 'on' : ''}" data-action="tac-set" data-k="${key}" data-v="${k}"><span class="t">${map[k].label}</span><span class="d">${map[k].desc}</span></button>`).join('');
 }
 function renderTactics() {
   const pl = curPlan();
@@ -4521,18 +4534,18 @@ function renderTactics() {
       </div>
       <div class="grid cols-2">
         <div class="stack">
-          <div class="card"><h3>Estilo de jogo</h3><div class="opts">${optButtons('tac-set', pl.style, STYLES)}</div></div>
+          <div class="card"><h3>Estilo de jogo</h3><div class="opts">${optButtons('style', pl.style, STYLES)}</div></div>
           <div class="card"><h3>Mentalidade</h3><div class="opts">${Object.keys(POSTURE_M).map((k) => `<button type="button" class="opt ${pl.ment === k ? 'on' : ''}" data-action="tac-set" data-k="ment" data-v="${k}"><span class="t">${POSTURE_M[k].label}</span></button>`).join('')}</div></div>
-          <div class="card"><h3>Ritmo</h3><div class="opts">${optButtons('tac-set', pl.tempo, TEMPO)}</div></div>
-          <div class="card"><h3>Pressão</h3><div class="opts">${optButtons('tac-set', pl.press, PRESS)}</div></div>
-          <div class="card"><h3>Construção de jogadas</h3><div class="opts">${optButtons('tac-set', pl.build, BUILD)}</div></div>
+          <div class="card"><h3>Ritmo</h3><div class="opts">${optButtons('tempo', pl.tempo, TEMPO)}</div></div>
+          <div class="card"><h3>Pressão</h3><div class="opts">${optButtons('press', pl.press, PRESS)}</div></div>
+          <div class="card"><h3>Construção de jogadas</h3><div class="opts">${optButtons('build', pl.build, BUILD)}</div></div>
         </div>
         <div class="stack">
-          <div class="card"><h3>Largura</h3><div class="opts">${optButtons('tac-set', pl.width, WIDTH)}</div></div>
-          <div class="card"><h3>Linha defensiva</h3><div class="opts">${optButtons('tac-set', pl.line, LINE)}</div></div>
-          <div class="card"><h3>Marcação</h3><div class="opts">${optButtons('tac-set', pl.mark, MARK)}</div></div>
-          <div class="card"><h3>Transição ofensiva</h3><div class="opts">${optButtons('tac-set', pl.tOf, TRANS_OF)}</div></div>
-          <div class="card"><h3>Transição defensiva</h3><div class="opts">${optButtons('tac-set', pl.tDef, TRANS_DEF)}</div></div>
+          <div class="card"><h3>Largura</h3><div class="opts">${optButtons('width', pl.width, WIDTH)}</div></div>
+          <div class="card"><h3>Linha defensiva</h3><div class="opts">${optButtons('line', pl.line, LINE)}</div></div>
+          <div class="card"><h3>Marcação</h3><div class="opts">${optButtons('mark', pl.mark, MARK)}</div></div>
+          <div class="card"><h3>Transição ofensiva</h3><div class="opts">${optButtons('tOf', pl.tOf, TRANS_OF)}</div></div>
+          <div class="card"><h3>Transição defensiva</h3><div class="opts">${optButtons('tDef', pl.tDef, TRANS_DEF)}</div></div>
         </div>
       </div>
       <div class="card">
@@ -4591,7 +4604,7 @@ function renderTactics() {
         <div class="small muted" style="margin-top:.35rem">Comissão: auxiliar ${staffQ('assistant')} · preparador ${staffQ('fitness')} · médico ${staffQ('medical')} · CT nível ${S.fac.training} · DM nível ${S.fac.medical} · sinergia ${Math.round(staffSynergyBonus() * 100)}%. <button class="btn small ghost" data-action="go" data-screen="staff">Melhorar</button></div>
         ${applied ? `<div class="report sfc-pop" style="margin-top:.5rem"><div class="lbl">Resultado do último treino · Semana ${reps.week}</div>
           <div class="small">${TRAINING[reps.focus] ? TRAINING[reps.focus].label : reps.focus} (${INTENSITY[reps.intensity] ? INTENSITY[reps.intensity].label : reps.intensity}) · ${PERIODS[reps.period] ? PERIODS[reps.period].label : 'Manutenção'}</div>
-          <div class="small">${reps.evolvedN ? `Evoluíram (${reps.evolvedN}): ${reps.evolved.map(esc).join(', ')}${reps.evolvedN > reps.evolved.length ? ' e mais' : ''}.` : 'Nenhum atributo evoluiu neste treino.'}</div>
+          <div class="small">${reps.evolvedN ? `<div class="evo-head">Evoluíram (${reps.evolvedN}):</div><div class="evo-grid">${(reps.evolvedInfo && reps.evolvedInfo.length ? reps.evolvedInfo : reps.evolved.map((n) => ({ name: n, attrs: [] }))).map((e, i) => `<span class="evo-chip" style="animation-delay:${i * 0.07}s"><b>${esc(shortName(e.name))}</b>${e.attrs && e.attrs.length ? ` <em>+${e.attrs.map(esc).join(' +')}</em>` : ''}</span>`).join('')}${reps.evolvedN > reps.evolved.length ? '<span class="evo-more">e mais…</span>' : ''}</div>` : 'Nenhum atributo evoluiu neste treino.'}</div>
           ${reps.indiv.length ? `<div class="small">Individuais: ${reps.indiv.map(esc).join(', ')}.</div>` : ''}
           ${reps.healed.length ? `<div class="small" style="color:#46e0a1">Liberados pelo DM: ${reps.healed.map(esc).join(', ')}.</div>` : ''}
           ${reps.injured.length ? `<div class="small" style="color:#ff9a9a">Lesões no treino: ${reps.injured.map((x) => esc(x.name) + ' (' + x.weeks + ' sem)').join(', ')}.</div>` : ''}
@@ -4929,8 +4942,9 @@ function renderStaff() {
     const cost = lv < 5 ? def.cost[lv] : 0;
     const building = S.works && S.works.key === k;
     const effTxt = k === 'stadium' ? `Bilheteria em casa: ${money(stadiumIncome(lv))}/jogo · ${lv * 10} mil lugares` : k === 'training' ? `Bônus de evolução nos treinos: +${(0.85 + lv * 0.05).toFixed(2).replace('.', ',')}x` : k === 'medical' ? `Recuperação e prevenção de lesões (DM nível ${lv})` : `Base: ${Math.min(5, Math.max(2, 2 + Math.floor(lv / 2)))} jovens por temporada, potencial melhor com nível alto`;
-    return `<div class="card staff-card" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico">${def.icon}</span><div class="grow"><div class="strong">${def.label}</div><div class="small muted">${def.desc}</div></div><span class="gold" style="letter-spacing:.06em">${'★'.repeat(lv)}${'☆'.repeat(5 - lv)}</span></div>
+    return `<div class="card staff-card ${building ? 'is-building' : ''}" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico ${building ? 'sfc-hammer' : ''}">${def.icon}</span><div class="grow"><div class="strong">${def.label}</div><div class="small muted">${def.desc}</div></div><span class="gold stars" style="letter-spacing:.06em">${'★'.repeat(lv)}${'☆'.repeat(5 - lv)}</span></div>
       <div class="fac-pips">${[1, 2, 3, 4, 5].map((n) => `<i class="${building && n === S.works.level ? 'building' : n <= lv ? 'on' : ''}"></i>`).join('')}</div>
+      ${building ? '<div class="obra-bar"><i></i></div>' : ''}
       <div class="small" style="margin-top:.25rem">${effTxt}</div>
       <div class="row" style="margin-top:.3rem"><span class="grow small muted">${building ? `<span class="sfc-blink">🏗️</span> Obra em andamento para o nível ${S.works.level} — pronta na semana ${S.works.ready + 1}.` : lv >= 5 ? 'Nível máximo.' : `Próximo nível: ${money(cost)} · manutenção +${money(80000)}/sem`}</span>${!building && lv < 5 ? `<button class="btn small ${S.cash >= cost && !S.works ? 'primary' : ''}" data-action="fac-upgrade" data-id="${k}" ${S.cash < cost || S.works ? 'disabled' : ''}>${S.works ? 'Obra em andamento' : S.cash < cost ? 'Caixa insuficiente' : 'Melhorar'}</button>` : ''}</div></div>`;
   }).join('');

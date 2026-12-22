@@ -2073,6 +2073,18 @@ function hydrate(o) {
   if (o.weekPrep === undefined) o.weekPrep = null;
   if (!Array.isArray(o.sponsorOffers)) o.sponsorOffers = [];
   if (typeof o.sponsorOffersSeason !== 'number') o.sponsorOffersSeason = 0;
+  // v31: vestiário e liderança, rivalidades e análise de adversário
+  if (!o.dressing || typeof o.dressing !== 'object') o.dressing = { cohesion: 60, leaders: [], conflicts: [], talks: 0, lastTalkRound: -1, classicWins: 0 };
+  if (!Array.isArray(o.dressing.leaders)) o.dressing.leaders = [];
+  if (!Array.isArray(o.dressing.conflicts)) o.dressing.conflicts = [];
+  if (typeof o.dressing.cohesion !== 'number') o.dressing.cohesion = 60;
+  if (typeof o.dressing.lastTalkRound !== 'number') o.dressing.lastTalkRound = -1;
+  if (typeof o.dressing.talks !== 'number') o.dressing.talks = 0;
+  if (typeof o.dressing.classicWins !== 'number') o.dressing.classicWins = 0;
+  if (!o.rivalries || typeof o.rivalries !== 'object') o.rivalries = {};
+  if (o.oppStudy === undefined) o.oppStudy = null;
+  if (typeof o.classicWins !== 'number') o.classicWins = 0;
+  if (typeof o.oppStudies !== 'number') o.oppStudies = 0;
   return o;
 }
 function saveCareer(showMsg) {
@@ -2163,6 +2175,9 @@ const ACHS = [
   { id: 'patrocinio', label: 'Casa cheia de patrocínio', desc: 'Assine um patrocínio master.' },
   { id: 'marketing', label: 'Marketing de rua', desc: 'Faça 5 campanhas de marketing.' },
   { id: 'foco_tatico', label: 'Estudo do jogo', desc: 'Vença uma partida usando um foco tático da semana.' },
+  { id: 'vestiario', label: 'Vestiário unido', desc: 'Chegue a 85 de coesão no vestiário.' },
+  { id: 'classico', label: 'Senhor dos clássicos', desc: 'Vença 3 clássicos na carreira.' },
+  { id: 'estudo_rival', label: 'Estudioso', desc: 'Estude o adversário antes de 5 partidas.' },
 ];
 function unlockAch(id) {
   if (!S.ach) S.ach = [];
@@ -2465,6 +2480,7 @@ function startCareer() {
     staff, staffMarket: genStaffMarket(), fac: { training: 1, medical: 1, youth: 1, analysis: 1, goleiros: 1 }, works: null,
     finance: { ledger: [] }, rep: 34, unbeaten: 0,
     fanHappiness: 60, ticketPrice: 100, sponsorDeal: null, bankLoan: 0, favorites: [], gamePlans: {}, theme: 'dark', tutorialDone: false, merchRevenue: 0,
+    dressing: { cohesion: 60, leaders: [], conflicts: [], talks: 0, lastTalkRound: -1, classicWins: 0 }, rivalries: {}, oppStudy: null, classicWins: 0, oppStudies: 0,
     weeklyChallenge: null, challenges: [], division: 1, prevCupChamp: null, superCupPending: false, continental: null, lastUndo: null,
     coachRecord: { seasons: 0, matches: 0, w: 0, d: 0, l: 0, leagueTitles: 0, cupTitles: 0, clubs: [{ name: realName, from: 1, to: null }] },
     history: [], ach: [], jobOffers: [], sacked: false, promises: [], retired: [], seasonSummary: null,
@@ -2610,6 +2626,8 @@ function newSeason() {
   S.preMatchTalk = null; S.streakLosses = 0; S.press = null;
   if (S.fans) S.fans.campaignRound = -99;
   S.weekPrep = null; S.sponsorOffers = []; S.sponsorOffersSeason = 0;
+  ensureDressing(); S.dressing.conflicts = []; S.dressing.cohesion = clamp(S.dressing.cohesion, 50, 75); S.dressing.lastTalkRound = -1;
+  ensureRivalries(); S.oppStudy = null;
   // Aposentadoria de jogadores (35+ anos)
   const retiring = S.squad.filter((p) => p.age >= 35 && Math.random() < 0.35);
   retiring.forEach((p) => { mail('Aposentadoria', `${p.name} se aposenta`, `${p.name} (${p.pos}, ${p.age} anos) anunciou sua aposentadoria do futebol. Agradecemos pelos serviços prestados!`, false, { link: 'squad' }); });
@@ -2743,6 +2761,8 @@ function acceptJob(idx) {
   S.preMatchTalk = null; S.streakLosses = 0; S.press = null;
   if (S.fans) S.fans.campaignRound = -99;
   S.weekPrep = null; S.sponsorOffers = []; S.sponsorOffersSeason = 0;
+  ensureDressing(); S.dressing.conflicts = []; S.dressing.cohesion = clamp(S.dressing.cohesion, 50, 75); S.dressing.lastTalkRound = -1;
+  ensureRivalries(); S.oppStudy = null;
   S.cash = Math.round((8000000 + Math.max(0, newClub.strength - 70) * 1000000) / 100000) * 100000;
   S.stadium = clamp(1 + Math.floor((newClub.strength - 70) / 8), 1, 3); S.fac = { training: 2, medical: 2, youth: 2, analysis: 2, goleiros: 2 }; S.works = null;
   S.staff = {}; STAFF_KEYS.forEach((k) => { S.staff[k] = makeStaff(k, randi(52, 68)); });
@@ -5015,11 +5035,228 @@ function applyWeekPrep(eff) {
   return eff;
 }
 
+// ===== v31: vestiário e liderança, rivalidades e análise de adversário =====
+function ensureDressing() {
+  if (!S) return null;
+  if (!S.dressing || typeof S.dressing !== 'object') S.dressing = { cohesion: 60, leaders: [], conflicts: [], talks: 0, lastTalkRound: -1, classicWins: 0 };
+  const d = S.dressing;
+  if (!Array.isArray(d.leaders)) d.leaders = [];
+  if (!Array.isArray(d.conflicts)) d.conflicts = [];
+  if (typeof d.cohesion !== 'number') d.cohesion = 60;
+  d.cohesion = clamp(d.cohesion, 0, 100);
+  if (typeof d.lastTalkRound !== 'number') d.lastTalkRound = -1;
+  if (typeof d.talks !== 'number') d.talks = 0;
+  if (typeof d.classicWins !== 'number') d.classicWins = 0;
+  return d;
+}
+function dressingFactor() {
+  ensureDressing();
+  const d = S.dressing;
+  const leadBonus = (d.leaders || []).length * 0.005;
+  return clamp(0.94 + (d.cohesion / 100) * 0.12 + leadBonus, 0.90, 1.12);
+}
+function dressingLeaders() { ensureDressing(); return (S.dressing.leaders || []).map(findSquadPlayer).filter(Boolean); }
+function dressingConflicts() { ensureDressing(); return S.dressing.conflicts || []; }
+function dressingTalkOptions() {
+  return [
+    { key: 'calmo', label: 'Tom calmo', desc: 'Reduz a pressão e melhora a moral e a coesão.', fx: { morale: 2, cohesion: 4, form: 1 } },
+    { key: 'motivar', label: 'Motivar', desc: 'Eleva a forma e a moral para a partida.', fx: { morale: 3, form: 3, cohesion: 2 } },
+    { key: 'cobrar', label: 'Cobrar', desc: 'Aumenta a intensidade, mas pode gerar atrito.', fx: { form: 4, cohesion: -2, morale: -1 } },
+    { key: 'tatico', label: 'Foco tático', desc: 'Melhora o entrosamento e a organização.', fx: { fit: 4, cohesion: 3 } }
+  ];
+}
+function dressingTalk(key) {
+  ensureDressing();
+  if (S.seasonOver) { toast('A temporada acabou.'); return; }
+  if (S.dressing.lastTalkRound === S.round) { toast('Você já fez a conversa com o elenco nesta semana.'); return; }
+  const opt = dressingTalkOptions().find((x) => x.key === key); if (!opt) return;
+  const fx = opt.fx || {};
+  if (fx.morale) S.squad.forEach((p) => { p.morale = clamp(p.morale + fx.morale, 10, 100); });
+  if (fx.form) S.squad.forEach((p) => { p.form = clamp(p.form + fx.form, 5, 100); });
+  if (fx.fit) S.fit = clamp((S.fit || 55) + fx.fit, 40, 100);
+  if (fx.cohesion) S.dressing.cohesion = clamp(S.dressing.cohesion + fx.cohesion, 0, 100);
+  S.dressing.lastTalkRound = S.round;
+  S.dressing.talks = (S.dressing.talks || 0) + 1;
+  toast('💬 Conversa com o elenco: ' + opt.label + '.');
+  saveCareer(false); render();
+}
+function dressingPromoteLeader(pid) {
+  ensureDressing();
+  const p = findSquadPlayer(pid); if (!p) return;
+  if (S.dressing.leaders.includes(pid)) { toast('Jogador já é líder do vestiário.'); return; }
+  if (S.dressing.leaders.length >= 3) { toast('Máximo de 3 líderes no vestiário.'); return; }
+  S.dressing.leaders.push(pid);
+  S.dressing.cohesion = clamp(S.dressing.cohesion + 3, 0, 100);
+  toast('⭐ ' + p.name + ' virou líder do vestiário.');
+  saveCareer(false); render();
+}
+function dressingResolveConflict(idx) {
+  ensureDressing();
+  const c = (S.dressing.conflicts || [])[idx]; if (!c) return;
+  const p = findSquadPlayer(c.pid);
+  if (p) p.morale = clamp(p.morale + 6, 10, 100);
+  S.dressing.cohesion = clamp(S.dressing.cohesion + 5, 0, 100);
+  S.dressing.conflicts.splice(idx, 1);
+  toast('🤝 Conflito resolvido.');
+  saveCareer(false); render();
+}
+function updateDressingWeekly(m) {
+  ensureDressing();
+  const d = S.dressing;
+  S.squad.forEach((p) => {
+    if (p.morale < 45 && Math.random() < 0.12) {
+      if (!(d.conflicts || []).some((c) => c.pid === p.id)) d.conflicts.push({ pid: p.id, reason: 'Insatisfação com minutos ou resultado', weeks: 2 });
+    }
+  });
+  let delta = 0;
+  if (m) {
+    if (m.userScore > m.oppScore) delta += 3;
+    else if (m.userScore < m.oppScore) delta -= 2;
+    if (m.userScore - m.oppScore >= 3) delta += 2;
+  }
+  if ((d.conflicts || []).length) delta -= (d.conflicts || []).length * 2;
+  if ((d.leaders || []).length) delta += (d.leaders || []).length;
+  d.cohesion = clamp(d.cohesion + delta, 0, 100);
+  d.conflicts = (d.conflicts || []).map((c) => ({ ...c, weeks: c.weeks - 1 })).filter((c) => c.weeks > 0);
+  if (d.cohesion >= 75) S.squad.forEach((p) => { p.morale = clamp(p.morale + 1, 10, 100); });
+  if (d.cohesion <= 35) S.squad.forEach((p) => { p.morale = clamp(p.morale - 1, 10, 100); });
+  if (d.cohesion >= 80) S.fanHappiness = clamp((S.fanHappiness == null ? 60 : S.fanHappiness) + 1, 0, 100);
+  if ((d.conflicts || []).length >= 3) S.board = clamp(S.board - 1, 5, 100);
+  if (d.cohesion >= 85 && !S.ach.some((a) => a.id === 'vestiario')) unlockAch('vestiario');
+}
+function renderDressing() {
+  ensureDressing();
+  const d = S.dressing;
+  const leaders = dressingLeaders();
+  const conflicts = dressingConflicts();
+  const opts = dressingTalkOptions();
+  const canTalk = d.lastTalkRound !== S.round && !S.seasonOver;
+  const leaderIds = new Set(leaders.map((p) => p.id));
+  return `${head('Vestiário e liderança', `Coesão ${Math.round(d.cohesion)}% · ${leaders.length} líder(es) · ${conflicts.length} conflito(s) · conversas ${d.talks || 0}`)}
+    <div class="tiles" style="margin-bottom:.5rem">
+      <div class="tile"><div class="k">Coesão</div><div class="v">${Math.round(d.cohesion)}%</div><div class="s">impacta a força do time</div></div>
+      <div class="tile"><div class="k">Líderes</div><div class="v">${leaders.length}</div><div class="s">até 3 líderes</div></div>
+      <div class="tile"><div class="k">Conflitos</div><div class="v ${conflicts.length ? 'red' : ''}">${conflicts.length}</div><div class="s">resolva para subir a coesão</div></div>
+      <div class="tile"><div class="k">Bônus em jogo</div><div class="v gold">+${Math.round((dressingFactor() - 1) * 100)}%</div><div class="s">força do time na simulação</div></div>
+    </div>
+    <div class="card">
+      <h3>Coesão do vestiário</h3>
+      <div class="row" style="gap:.4rem"><span class="bar" style="flex:1"><i style="width:${d.cohesion}%;background:${condColor(d.cohesion)}"></i></span><b>${Math.round(d.cohesion)}%</b></div>
+      <div class="small muted" style="margin-top:.35rem">Vitórias, líderes e conversas sobem a coesão. Derrotas e conflitos derrubam. A coesão afeta a força do time em jogo e a moral do elenco a cada semana.</div>
+    </div>
+    <div class="card">
+      <h3>Líderes do vestiário</h3>
+      <div class="small muted" style="margin-bottom:.4rem">Escolha até 3 jogadores para liderar o grupo. Líderes dão bônus de força e ajudam a resolver conflitos.</div>
+      <div class="stack" style="gap:.3rem">
+        ${S.squad.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 12).map((p) => `<div class="lrow"><span class="grow"><span class="nm">${esc(p.name)}</span><span class="small muted" style="display:block">${p.pos} · geral ${p.ovr} · moral ${p.morale}%</span></span>${leaderIds.has(p.id) ? '<span class="tag gold">Líder</span>' : `<button class="btn small ghost" data-action="dressing-promote" data-id="${p.id}">Promover líder</button>`}</div>`).join('')}
+      </div>
+    </div>
+    ${conflicts.length ? `<div class="card"><h3>Conflitos no vestiário</h3><div class="stack" style="gap:.3rem">${conflicts.map((c, i) => { const p = findSquadPlayer(c.pid); return `<div class="lrow"><span class="grow"><span class="nm">${p ? esc(p.name) : 'Jogador'}</span><span class="small muted" style="display:block">${esc(c.reason)} · ${c.weeks} semana(s) restante(s)</span></span><button class="btn small primary" data-action="dressing-resolve" data-id="${i}">Resolver</button></div>`; }).join('')}</div></div>` : ''}
+    <div class="card">
+      <h3>Conversa com o elenco</h3>
+      <div class="small muted" style="margin-bottom:.4rem">Uma conversa por semana. Escolha o tom antes da próxima partida.</div>
+      <div class="row wrap" style="gap:.3rem">
+        ${opts.map((o) => `<button class="btn small ${canTalk ? 'ghost' : ''}" data-action="dressing-talk" data-id="${o.key}" ${canTalk ? '' : 'disabled'}">${esc(o.label)}</button>`).join('')}
+      </div>
+      <div class="stack" style="gap:.25rem;margin-top:.4rem">
+        ${opts.map((o) => `<div class="small muted"><b>${esc(o.label)}:</b> ${esc(o.desc)}</div>`).join('')}
+      </div>
+      ${canTalk ? '' : '<div class="small muted" style="margin-top:.35rem">Você já fez a conversa do vestiário nesta semana.</div>'}
+    </div>
+  `;
+}
+
+// ===== Rivalidades e clássicos =====
+function ensureRivalries() {
+  if (!S) return null;
+  if (!S.rivalries || typeof S.rivalries !== 'object') S.rivalries = {};
+  if (typeof S.classicWins !== 'number') S.classicWins = 0;
+  if (typeof S.oppStudies !== 'number') S.oppStudies = 0;
+  return S.rivalries;
+}
+function rivalryScore(name) { ensureRivalries(); const r = S.rivalries[name]; return r ? (r.score || 0) : 0; }
+function isDerby(name) { return rivalryScore(name) >= 60; }
+function rivalryLabel(score) { if (score >= 80) return 'Clássico acirrado'; if (score >= 60) return 'Rivalidade forte'; if (score >= 35) return 'Adversário incômodo'; return 'Jogo normal'; }
+function updateRivalry(name, m) {
+  ensureRivalries();
+  if (!S.rivalries[name]) S.rivalries[name] = { score: 25, matches: 0, w: 0, d: 0, l: 0 };
+  const r = S.rivalries[name];
+  r.matches = (r.matches || 0) + 1;
+  if (m.userScore > m.oppScore) r.w = (r.w || 0) + 1;
+  else if (m.userScore === m.oppScore) r.d = (r.d || 0) + 1;
+  else r.l = (r.l || 0) + 1;
+  let delta = 5;
+  if (Math.abs(m.userScore - m.oppScore) <= 1) delta += 4;
+  if (m.userScore === m.oppScore) delta += 3;
+  if (r.matches >= 3) delta += 2;
+  r.score = clamp((r.score || 0) + delta, 0, 100);
+  Object.keys(S.rivalries).forEach((k) => { if (k !== name) S.rivalries[k].score = clamp((S.rivalries[k].score || 0) - 1, 0, 100); });
+  if (isDerby(name) && m.userScore > m.oppScore) {
+    S.classicWins = (S.classicWins || 0) + 1;
+    if (S.classicWins >= 3 && !S.ach.some((a) => a.id === 'classico')) unlockAch('classico');
+  }
+}
+function renderRivals() {
+  ensureRivalries();
+  const rows = Object.keys(S.rivalries).map((name) => ({ name, ...S.rivalries[name] })).sort((a, b) => (b.score || 0) - (a.score || 0));
+  return `${head('Rivalidades e clássicos', `${rows.length} adversário(s) acompanhado(s) · ${S.classicWins || 0} clássico(s) vencido(s)`)}
+    <div class="tiles" style="margin-bottom:.5rem">
+      <div class="tile"><div class="k">Rivais</div><div class="v">${rows.length}</div></div>
+      <div class="tile"><div class="k">Clássicos</div><div class="v">${rows.filter((r) => (r.score || 0) >= 60).length}</div><div class="s">rivalidade forte ou acirrada</div></div>
+      <div class="tile"><div class="k">Clássicos vencidos</div><div class="v gold">${S.classicWins || 0}</div></div>
+      <div class="tile"><div class="k">Estudo do rival</div><div class="v">${S.oppStudies || 0}</div><div class="s">partidas estudadas</div></div>
+    </div>
+    <div class="card">
+      <h3>Como funciona a rivalidade</h3>
+      <div class="small muted" style="line-height:1.45">Toda vez que você enfrenta um adversário, a rivalidade cresce. Jogos apertados e empates aceleram. A partir de 60 pontos o jogo vira clássico: moral mais alta, torcida mais quente, mas também mais desgaste e risco de lesão. Vença 3 clássicos para a conquista Senhor dos clássicos.</div>
+    </div>
+    ${rows.length ? `<div class="card"><h3>Rivais acompanhados</h3><div class="stack" style="gap:.35rem">${rows.map((r) => `<div class="lrow"><span class="grow"><span class="nm">${esc(r.name)}</span><span class="small muted" style="display:block">${rivalryLabel(r.score || 0)} · ${r.matches || 0} jogos (${r.w || 0}V ${r.d || 0}E ${r.l || 0}D)</span></span><span class="bar" style="width:7rem"><i style="width:${r.score || 0}%;background:${condColor(r.score || 0)}"></i></span><b>${r.score || 0}</b></div>`).join('')}</div></div>` : '<div class="card small muted">Nenhuma rivalidade ainda. Jogue partidas para criar adversários incômodos e clássicos.</div>'}
+  `;
+}
+
+// ===== Análise de adversário =====
+function ensureOppStudy() {
+  if (!S) return null;
+  if (S.oppStudy === undefined) S.oppStudy = null;
+  if (typeof S.oppStudies !== 'number') S.oppStudies = 0;
+  return S.oppStudy;
+}
+function oppStudyOptions() {
+  return [
+    { key: 'ataque', label: 'Estudar o ataque rival', desc: 'Melhora a organização defensiva contra o rival.', fx: { atk: 1, def: 1.04, mid: 1, recover: 1 } },
+    { key: 'defesa', label: 'Estudar a defesa rival', desc: 'Melhora a criação ofensiva e as finalizações.', fx: { atk: 1.04, def: 1, mid: 1, recover: 1 } },
+    { key: 'transicao', label: 'Estudar a transição', desc: 'Melhora o meio-campo e a recuperação.', fx: { atk: 1, def: 1, mid: 1.03, recover: 1.03 } }
+  ];
+}
+function studyOpponent(key) {
+  ensureOppStudy();
+  if (S.seasonOver) { toast('A temporada acabou.'); return; }
+  const fx = matchFixture(S.round); if (!fx) { toast('Sem partida nesta semana.'); return; }
+  if (S.oppStudy && S.oppStudy.round === S.round && S.oppStudy.season === S.season) { toast('Você já estudou o rival desta semana.'); return; }
+  const opt = oppStudyOptions().find((x) => x.key === key); if (!opt) return;
+  const oppIdx = fx.home === 0 ? fx.away : fx.home;
+  S.oppStudy = { round: S.round, season: S.season, oppIdx, key };
+  S.oppStudies = (S.oppStudies || 0) + 1;
+  if (S.oppStudies >= 5 && !S.ach.some((a) => a.id === 'estudo_rival')) unlockAch('estudo_rival');
+  toast('📊 Estudo do adversário: ' + opt.label + '.');
+  saveCareer(false); render();
+}
+function oppStudyFx() {
+  ensureOppStudy();
+  if (!S.oppStudy || S.oppStudy.round !== S.round || S.oppStudy.season !== S.season) return { atk: 1, def: 1, mid: 1, recover: 1 };
+  const opt = oppStudyOptions().find((x) => x.key === S.oppStudy.key);
+  return opt ? opt.fx : { atk: 1, def: 1, mid: 1, recover: 1 };
+}
+function oppStudyActive() {
+  ensureOppStudy();
+  return !!(S.oppStudy && S.oppStudy.round === S.round && S.oppStudy.season === S.season);
+}
+
 // ===== Navegação e renderização =====
 const NAV = [
   ['home', '🏠', 'Central'], ['missions', '📋', 'Missões'], ['squad', '👥', 'Elenco'], ['lineup', '👕', 'Escalação'], ['medical', '🏥', 'Departamento Médico'], ['tactics', '🎯', 'Tática e treino'], ['stats', '📊', 'Estatísticas'],
   ['calendar', '📅', 'Calendário'], ['league', '🏆', 'Campeonato'], ['cup', '🏅', 'Copa'], ['continental', '🌎', 'Continental'], ['market', '🔄', 'Mercado'], ['youth', '🌱', 'Categorias de base'], ['scout', '🔭', 'Olheiros'], ['fans', '🎟️', 'Torcida e sócios'], ['sponsors', '🤝', 'Patrocínios'],
-  ['offers', '📨', 'Propostas'], ['staff', '🧑‍🏫', 'Comissão e obras'],   ['club', '🏟️', 'Meu clube'], ['career', '📜', 'Carreira'], ['skills', '🧠', 'Atributos'], ['inbox', '✉️', 'Mensagens'], ['save', '💾', 'Salvar carreira'],
+  ['dressing', '🏟️', 'Vestiário'], ['rivals', '⚔️', 'Rivalidades'], ['offers', '📨', 'Propostas'], ['staff', '🧑‍🏫', 'Comissão e obras'],   ['club', '🏟️', 'Meu clube'], ['career', '📜', 'Carreira'], ['skills', '🧠', 'Atributos'], ['inbox', '✉️', 'Mensagens'], ['save', '💾', 'Salvar carreira'],
 ];
 function go(screen) {
   ui.screen = screen;
@@ -5041,7 +5278,7 @@ function render() {
     return;
   }
   try { ensureMissions(); } catch (e) {}
-  try { ensureYouth(); ensureScout(); ensureFansState(); ensureSponsorsState(); } catch (e) {}
+  try { ensureYouth(); ensureScout(); ensureFansState(); ensureSponsorsState(); ensureDressing(); ensureRivalries(); ensureOppStudy(); } catch (e) {}
   landing.style.display = 'none';
   shell.hidden = false;
   shell.classList.toggle('in-match', ui.screen === 'match');
@@ -5068,6 +5305,8 @@ function render() {
     case 'scout': html = renderScout(); break;
     case 'fans': html = renderFans(); break;
     case 'sponsors': html = renderSponsors(); break;
+    case 'dressing': html = renderDressing(); break;
+    case 'rivals': html = renderRivals(); break;
     case 'offers': html = renderOffers(); break;
     case 'staff': html = renderStaff(); break;
     case 'club': html = renderClub(); break;
@@ -6596,6 +6835,7 @@ function renderPrematch() {
   const rep = [];
   rep.push(`<div class="kv"><span class="k">Posição na tabela</span><span class="v">${oppSorted}º lugar · ${pts(oppRow)} pts em ${oppRow.p} jogos (${oppRow.w}V ${oppRow.d}E ${oppRow.l}D)</span></div>`);
   rep.push(`<div class="kv"><span class="k">Forma recente</span><span class="v">${formChips(formO)}</span></div>`);
+  if (isDerby(opp.name)) rep.push(`<div class="kv"><span class="k">Rivalidade</span><span class="v">⚔️ ${esc(rivalryLabel(rivalryScore(opp.name)))} (${rivalryScore(opp.name)} pts) · clássico: moral mais alta, mais desgaste e risco de lesão</span></div>`);
   if (lvl !== 'baixo') {
     rep.push(`<div class="kv"><span class="k">Formação provável</span><span class="v">${esc(opp.formation)} · plano ${esc(PLAN_LABEL[planKeyOfOpp(opp)] || 'equilibrado')}</span></div>`);
     rep.push(`<div class="kv"><span class="k">Pontos fortes</span><span class="v">${opp.strength >= 84 ? 'Elenco muito forte tecnicamente; cuidado com o volume de jogo.' : opp.strength >= 78 ? 'Time organizado, forte no duelo físico e na bola aérea.' : 'Time compacto que aposta no erro do adversário.'}</span></div>`);
@@ -6637,6 +6877,12 @@ function renderPrematch() {
         <div class="small muted" style="margin-top:.3rem">✓ ${notes.pros.slice(0, 2).join(' ')} ${notes.cons.slice(0, 1).join(' ')}</div>
       </div>
       <div class="stack">
+        <div class="card">
+          <h3>📊 Estudo do adversário</h3>
+          ${oppStudyActive() ? `<div class="small muted">Estudo ativo: <b class="gold">${esc((oppStudyOptions().find((x) => x.key === S.oppStudy.key) || {}).label || S.oppStudy.key)}</b> · bônus aplicado na partida.</div>` : `<div class="small muted" style="margin-bottom:.35rem">Escolha um foco de estudo para esta partida. Um estudo por semana.</div>
+          <div class="row wrap" style="gap:.3rem">${oppStudyOptions().map((o) => `<button class="btn small ghost" data-action="study-opp" data-id="${o.key}">${esc(o.label)}</button>`).join('')}</div>
+          <div class="stack" style="gap:.2rem;margin-top:.35rem">${oppStudyOptions().map((o) => `<div class="small muted"><b>${esc(o.label)}:</b> ${esc(o.desc)}</div>`).join('')}</div>`}
+        </div>
         ${pressCard}
         <div class="card">
           <h3>Relatório do adversário · observador ${scout ? scout.quality : 40}</h3>
@@ -7474,13 +7720,17 @@ function tick() {
   const oppPl = opp.plan || PLAN_DEFS.principal;
   const oEff = planEffect(oppPl);
   const fitQ = staffQ('fitness');
+  const dressF = dressingFactor();
+  const osFx = oppStudyFx();
+  const derby = isDerby(S.teams[m.oppIdx].name);
+  const derbyF = derby ? 1.02 : 1;
   const onF = (m.onField || []).map(findSquadPlayer).filter(Boolean);
   const cntTrait = (k) => onF.filter((p) => traitOf(p) === k).length;
   const nXer = Math.min(2, cntTrait('xerife'));
   const nCer = Math.min(2, cntTrait('cerebro'));
   const nMar = Math.min(3, cntTrait('maratonista'));
   // fôlego: a tática (pressão, ritmo, mentalidade, marcação, transições) muda o desgaste
-  m.stamina = clamp(m.stamina - Math.max(0.22, (0.50 + 0.24 * (eff.drain * po.drain - 1)) * (1 - (fitQ - 55) * 0.003)) * (1 - 0.06 * nMar), 15, 100);
+  m.stamina = clamp(m.stamina - Math.max(0.22, (0.50 + 0.24 * (eff.drain * po.drain - 1)) * (1 - (fitQ - 55) * 0.003)) * (1 - 0.06 * nMar) * (derby ? 1.05 : 1), 15, 100);
   m.oppStamina = clamp(m.oppStamina - Math.max(0.22, 0.48 * oEff.drain * (0.95 + Math.random() * 0.1)), 15, 100);
   if (m.callMinutes > 0) m.callMinutes--;
   const fatU = 0.72 + 0.28 * (m.stamina / 100);
@@ -7493,9 +7743,9 @@ function tick() {
   const menF = Math.pow(0.80, nulls + hurtN * 0.5);
   const oppMenF = Math.pow(0.80, m.oppSent || 0);
   m.uRating = teamRatingFor(m.onField, S.formation);
-  const uAtk = m.uRating * menF * fatU * fitF * po.atk * eff.atk * rm.atk * call * homeF;
-  const uDef = m.uRating * menF * fatU * fitF * po.def * eff.def * rm.def * call * homeF * (1 + 0.03 * nXer);
-  const uMid = m.uRating * menF * fatU * fitF * eff.mid * rm.mid * call;
+  const uAtk = m.uRating * menF * fatU * fitF * po.atk * eff.atk * rm.atk * call * homeF * dressF * (osFx.atk || 1) * derbyF;
+  const uDef = m.uRating * menF * fatU * fitF * po.def * eff.def * rm.def * call * homeF * (1 + 0.03 * nXer) * dressF * (osFx.def || 1) * derbyF;
+  const uMid = m.uRating * menF * fatU * fitF * eff.mid * rm.mid * call * dressF * (osFx.mid || 1);
   const oAtk = opp.strength * oppMenF * fatO * oEff.atk;
   const oDef = opp.strength * oppMenF * fatO * oEff.def;
   const oMid = opp.strength * oppMenF * fatO * oEff.mid;
@@ -7783,6 +8033,13 @@ function applyAfterMatch(m) {
   const fanD = userWon ? (ug - og >= 3 ? 6 : 3) : userLost ? (og - ug >= 3 ? -6 : -3) : 1;
   S.fanHappiness = Math.round(clamp((S.fanHappiness || 60) + fanD, 0, 100));
   try { updateFansWeekly(); } catch (e) {}
+  try { updateDressingWeekly(m); } catch (e) {}
+  try { updateRivalry(S.teams[oppIdx].name, m); } catch (e) {}
+  if (isDerby(S.teams[oppIdx].name)) {
+    if (userWon) S.fanHappiness = clamp((S.fanHappiness || 60) + 3, 0, 100);
+    else if (userLost) S.fanHappiness = clamp((S.fanHappiness || 60) - 2, 0, 100);
+  }
+  S.oppStudy = null;
   // Jogadores com moral muito baixa podem pedir para sair
   S.squad.forEach((p) => {
     if (p.morale < 30 && Math.random() < 0.3) {
@@ -8224,6 +8481,10 @@ const handlers = {
     render();
   },
   'week-prep': (el) => setWeekPrep(el.dataset.v),
+  'dressing-talk': (el) => dressingTalk(el.dataset.id),
+  'dressing-promote': (el) => dressingPromoteLeader(el.dataset.id),
+  'dressing-resolve': (el) => dressingResolveConflict(+el.dataset.id),
+  'study-opp': (el) => studyOpponent(el.dataset.id),
   'fan-set-plan': (el) => fansSetPlan(el.dataset.v),
   'fan-campaign': (el) => fanCampaign(el.dataset.v),
   'sponsor-offer-sign': (el) => sponsorSign(el.dataset.id),
@@ -8461,6 +8722,7 @@ window.__jogo = {
   openArrivalModal, openNextArrival, arrivalAnswer, arrivalPlan, arrivalStatus, progressIntegration, travelWeeksFor, isAbsent, setClubInMarket, clearArrival, renderMarket,
   openClubProfile, clubProfileHTML, ensureWorldClub, ensureCareerWorld, ensureMarketSearch, sellerSaleVerdict, aiWeeklyActivity, aiSeasonTransition, sfx, findAnyPlayer,
   ensureFansState, fansIncomeWeekly, fansTarget, fansSetPlan, fanCampaign, updateFansWeekly, ensureSponsorsState, sponsorWeeklyTotal, genSponsorOffers, ensureSponsorOffers, sponsorSign, sponsorSignDo, sponsorCancelSlot, sponsorCancelDo, tickSponsorsWeekly, makeSponsorOffer, ensurePrep, setWeekPrep, applyWeekPrep,
+  ensureDressing, dressingFactor, dressingTalk, dressingPromoteLeader, dressingResolveConflict, updateDressingWeekly, renderDressing, ensureRivalries, rivalryScore, isDerby, updateRivalry, renderRivals, ensureOppStudy, oppStudyOptions, studyOpponent, oppStudyFx, oppStudyActive,
   ensureYouth, genYouthProspect, developYouth, promoteYouth, youthPeneira, youthPeneiraDo, youthRelease, youthReleaseDo, youthSetFocus, ensureScout, scoutStart, scoutStartDo, scoutCancel, advanceScoutMissions, buildScoutReport, pressQuestion, pressDoneThisWeek, pressAnswer, pressFxText, renderYouth, renderScout,
 };
 })();

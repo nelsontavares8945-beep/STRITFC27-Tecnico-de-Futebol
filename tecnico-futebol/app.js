@@ -3861,7 +3861,7 @@ function go(screen) {
 function openDrawer() { $('#drawer').classList.add('open'); $('#scrim').classList.add('show'); }
 function closeDrawer() { $('#drawer').classList.remove('open'); $('#scrim').classList.remove('show'); }
 function render() {
-  try { music.sync(!(ui.screen === 'match' && M && !M.ended)); } catch (e) {}
+  try { music.sync(ui.screen === 'match' && M && !M.ended); } catch (e) {}
   const shell = $('#shell');
   const landing = $('#landing');
   if (ui.screen === 'landing' || !S) {
@@ -4500,6 +4500,13 @@ function renderTactics() {
   const reps = S.trainReport;
   const applied = trained && reps;
   const indiv = (tr.indiv || []).map((it) => ({ it, p: findSquadPlayer(it.pid) })).filter((x) => x.p);
+  const per = PERIODS[tr.period || 'manutencao'] || PERIODS.manutencao;
+  const avgCond = Math.round(S.squad.reduce((a, p) => a + (p.cond || 0), 0) / Math.max(1, S.squad.length));
+  const synNow = staffSynergyBonus();
+  const synPct = Math.max(0, Math.min(100, Math.round((synNow - 0.85) / 0.4 * 100)));
+  const intenPct = Math.max(0, Math.min(100, Math.round(INTENSITY[tr.intensity].gain / 1.5 * 100)));
+  const perPct = Math.max(0, Math.min(100, Math.round(per.gain / 1.25 * 100)));
+  const growthPct = Math.round(Object.values(f.gain).reduce((a, b) => a + b, 0) * INTENSITY[tr.intensity].gain * per.gain * synNow * (1 + 0.25 * coachSkillLevel('training')) * 100);
   return `
     ${head('Tática e treino', `Formação ${S.formation} · força do XI <b class="gold">${fmt1(rating)}</b> · entrosamento ${Math.round(S.fit)}%`, `<button class="btn small ghost" data-action="go" data-screen="lineup">Escalação →</button>`)}
     <div class="stack">
@@ -4547,6 +4554,13 @@ function renderTactics() {
       </div>
       <div class="card">
         <h3>Treino da semana · Semana ${S.round + 1}</h3>
+        <div class="tp-dash">
+          <div class="tp-meter"><div class="k">Condição média</div><div class="v">${avgCond}%</div><div class="train-progress"><i style="width:${avgCond}%"></i></div></div>
+          <div class="tp-meter"><div class="k">Intensidade</div><div class="v">${INTENSITY[tr.intensity].label}</div><div class="train-progress striped"><i style="width:${intenPct}%"></i></div></div>
+          <div class="tp-meter"><div class="k">Periodização</div><div class="v">${per.label}</div><div class="train-progress"><i style="width:${perPct}%;background:linear-gradient(90deg,#3fa9ff,#b07cff)"></i></div></div>
+          <div class="tp-meter"><div class="k">Sinergia da comissão</div><div class="v">${Math.round(synNow * 100)}%</div><div class="train-progress"><i style="width:${synPct}%;background:linear-gradient(90deg,#2dd4a0,#46e0a1)"></i></div></div>
+          <div class="tp-meter"><div class="k">Evolução estimada</div><div class="v">+${growthPct}%</div><div class="train-progress"><i style="width:${Math.min(100, growthPct * 6)}%;background:linear-gradient(90deg,#f5c542,#ff9f45)"></i></div></div>
+        </div>
         <div class="grid cols-2" style="gap:.5rem">
           <div>
             <div class="lbl" style="margin-bottom:.15rem">Treino coletivo</div>
@@ -4575,7 +4589,7 @@ function renderTactics() {
           <span class="small muted">${trained ? 'O elenco já treinou nesta semana. Depois da partida você escolhe outro foco.' : 'O treino vale para a semana atual. Jogadores lesionados só fazem recuperação.'}</span>
         </div>
         <div class="small muted" style="margin-top:.35rem">Comissão: auxiliar ${staffQ('assistant')} · preparador ${staffQ('fitness')} · médico ${staffQ('medical')} · CT nível ${S.fac.training} · DM nível ${S.fac.medical} · sinergia ${Math.round(staffSynergyBonus() * 100)}%. <button class="btn small ghost" data-action="go" data-screen="staff">Melhorar</button></div>
-        ${applied ? `<div class="report" style="margin-top:.5rem"><div class="lbl">Resultado do último treino · Semana ${reps.week}</div>
+        ${applied ? `<div class="report sfc-pop" style="margin-top:.5rem"><div class="lbl">Resultado do último treino · Semana ${reps.week}</div>
           <div class="small">${TRAINING[reps.focus] ? TRAINING[reps.focus].label : reps.focus} (${INTENSITY[reps.intensity] ? INTENSITY[reps.intensity].label : reps.intensity}) · ${PERIODS[reps.period] ? PERIODS[reps.period].label : 'Manutenção'}</div>
           <div class="small">${reps.evolvedN ? `Evoluíram (${reps.evolvedN}): ${reps.evolved.map(esc).join(', ')}${reps.evolvedN > reps.evolved.length ? ' e mais' : ''}.` : 'Nenhum atributo evoluiu neste treino.'}</div>
           ${reps.indiv.length ? `<div class="small">Individuais: ${reps.indiv.map(esc).join(', ')}.</div>` : ''}
@@ -4900,11 +4914,14 @@ function renderOffers() {
 // ===== Comissão e obras =====
 function renderStaff() {
   const cur = S.staff || {};
+  const synVal = staffSynergyBonus();
+  const synRing = Math.max(0, Math.min(100, Math.round((synVal - 0.85) / 0.4 * 100)));
   const cands = (S.staffMarket || []).filter((c) => c.role === ui.staffRole).sort((a, b) => b.quality - a.quality);
   const roleCards = STAFF_KEYS.map((k) => {
     const s = cur[k];
-    return `<div class="card staff-card" style="padding:.5rem .6rem"><div class="row"><span style="font-size:1.1rem">${STAFF_ROLES[k].icon}</span><div class="grow"><div class="strong">${STAFF_ROLES[k].label}</div><div class="small muted">${esc(STAFF_ROLES[k].desc)}</div></div></div>
-      ${s ? `<div class="row" style="margin-top:.3rem"><span class="grow"><b>${esc(s.name)}</b> · <span class="gold">${stars(s.quality)}</span> ${s.quality} · ${money(s.wage)}/sem</span><button class="btn small ghost" data-action="staff-fire" data-id="${k}">Dispensar</button></div>` : '<div class="row" style="margin-top:.3rem"><span class="grow small" style="color:#ff9a9a">Cargo vago — qualidade 40</span><button class="btn small ghost" data-action="staff-tab" data-id="' + k + '">Contratar</button></div>'}</div>`;
+    return `<div class="card staff-card" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico">${STAFF_ROLES[k].icon}</span><div class="grow"><div class="strong">${STAFF_ROLES[k].label}</div><div class="small muted">${esc(STAFF_ROLES[k].desc)}</div></div></div>
+      ${s ? `<div class="row" style="margin-top:.3rem"><span class="grow"><b>${esc(s.name)}</b> · <span class="gold">${stars(s.quality)}</span> ${s.quality} · ${money(s.wage)}/sem</span><button class="btn small ghost" data-action="staff-fire" data-id="${k}">Dispensar</button></div>` : '<div class="row" style="margin-top:.3rem"><span class="grow small" style="color:#ff9a9a">Cargo vago — qualidade 40</span><button class="btn small ghost" data-action="staff-tab" data-id="' + k + '">Contratar</button></div>'}
+      <div class="train-progress" style="margin-top:.3rem"><i style="width:${s ? s.quality : 40}%;background:${s ? 'linear-gradient(90deg,#2dd4a0,#f5c542)' : 'rgba(255,255,255,.25)'}"></i></div></div>`;
   }).join('');
   const facCards = FAC_KEYS.map((k) => {
     const lv = facLevel(k);
@@ -4912,20 +4929,21 @@ function renderStaff() {
     const cost = lv < 5 ? def.cost[lv] : 0;
     const building = S.works && S.works.key === k;
     const effTxt = k === 'stadium' ? `Bilheteria em casa: ${money(stadiumIncome(lv))}/jogo · ${lv * 10} mil lugares` : k === 'training' ? `Bônus de evolução nos treinos: +${(0.85 + lv * 0.05).toFixed(2).replace('.', ',')}x` : k === 'medical' ? `Recuperação e prevenção de lesões (DM nível ${lv})` : `Base: ${Math.min(5, Math.max(2, 2 + Math.floor(lv / 2)))} jovens por temporada, potencial melhor com nível alto`;
-    return `<div class="card staff-card" style="padding:.5rem .6rem"><div class="row"><span style="font-size:1.1rem">${def.icon}</span><div class="grow"><div class="strong">${def.label}</div><div class="small muted">${def.desc}</div></div><span class="gold" style="letter-spacing:.06em">${'★'.repeat(lv)}${'☆'.repeat(5 - lv)}</span></div>
+    return `<div class="card staff-card" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico">${def.icon}</span><div class="grow"><div class="strong">${def.label}</div><div class="small muted">${def.desc}</div></div><span class="gold" style="letter-spacing:.06em">${'★'.repeat(lv)}${'☆'.repeat(5 - lv)}</span></div>
+      <div class="fac-pips">${[1, 2, 3, 4, 5].map((n) => `<i class="${building && n === S.works.level ? 'building' : n <= lv ? 'on' : ''}"></i>`).join('')}</div>
       <div class="small" style="margin-top:.25rem">${effTxt}</div>
-      <div class="row" style="margin-top:.3rem"><span class="grow small muted">${building ? `🏗️ Obra em andamento para o nível ${S.works.level} — pronta na semana ${S.works.ready + 1}.` : lv >= 5 ? 'Nível máximo.' : `Próximo nível: ${money(cost)} · manutenção +${money(80000)}/sem`}</span>${!building && lv < 5 ? `<button class="btn small ${S.cash >= cost && !S.works ? 'primary' : ''}" data-action="fac-upgrade" data-id="${k}" ${S.cash < cost || S.works ? 'disabled' : ''}>${S.works ? 'Obra em andamento' : S.cash < cost ? 'Caixa insuficiente' : 'Melhorar'}</button>` : ''}</div></div>`;
+      <div class="row" style="margin-top:.3rem"><span class="grow small muted">${building ? `<span class="sfc-blink">🏗️</span> Obra em andamento para o nível ${S.works.level} — pronta na semana ${S.works.ready + 1}.` : lv >= 5 ? 'Nível máximo.' : `Próximo nível: ${money(cost)} · manutenção +${money(80000)}/sem`}</span>${!building && lv < 5 ? `<button class="btn small ${S.cash >= cost && !S.works ? 'primary' : ''}" data-action="fac-upgrade" data-id="${k}" ${S.cash < cost || S.works ? 'disabled' : ''}>${S.works ? 'Obra em andamento' : S.cash < cost ? 'Caixa insuficiente' : 'Melhorar'}</button>` : ''}</div></div>`;
   }).join('');
   return `${head('Comissão e obras', `Comissão: ${money(staffWage())}/sem · manutenção: ${money(upkeepCost())}/sem · caixa ${money(S.cash)}`)}
     <div class="grid cols-2">
       <div class="stack">
-        <div class="card" style="padding:.5rem .6rem"><div class="row"><span style="font-size:1.1rem">🤝</span><div class="grow"><div class="strong">Sinergia da comissão</div><div class="small muted">Quanto mais cargos preenchidos e mais qualidade, maior o bônus de treino, recuperação e desenvolvimento.</div></div><span class="gold" style="letter-spacing:.06em">${Math.round(staffSynergyBonus() * 100)}%</span></div><div class="row" style="margin-top:.3rem"><span class="bar" style="flex:1"><i style="width:${Math.round((staffSynergyBonus() - 0.85) / 0.4 * 100)}%;background:#46e0a1"></i></span></div><div class="small muted" style="margin-top:.2rem">Cargos preenchidos: ${STAFF_KEYS.filter((k) => S.staff && S.staff[k]).length}/${STAFF_KEYS.length}.</div></div>
+        <div class="card syn-card" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico">🤝</span><div class="grow"><div class="strong">Sinergia da comissão</div><div class="small muted">Quanto mais cargos preenchidos e mais qualidade, maior o bônus de treino, recuperação e desenvolvimento.</div></div><div class="syn-ring" style="--p:${synRing}"><b>${Math.round(synVal * 100)}%</b></div></div><div class="row" style="margin-top:.3rem"><span class="bar shimmer" style="flex:1"><i style="width:${synRing}%;background:#46e0a1"></i></span></div><div class="small muted" style="margin-top:.2rem">Cargos preenchidos: ${STAFF_KEYS.filter((k) => S.staff && S.staff[k]).length}/${STAFF_KEYS.length}.</div></div>
         <div class="section-title" style="margin-top:0">Sua comissão técnica</div>
         ${roleCards}
         <div class="card">
           <h3>Contratar · ${STAFF_ROLES[ui.staffRole].label}</h3>
           <div class="chips" style="margin-bottom:.4rem">${STAFF_KEYS.map((k) => `<button class="chip sm ${ui.staffRole === k ? 'on' : ''}" data-action="staff-tab" data-id="${k}">${STAFF_ROLES[k].icon} ${STAFF_ROLES[k].label}</button>`).join('')}</div>
-          <div class="stack" style="gap:.3rem">${cands.length ? cands.map((c) => `<div class="lrow"><span class="grow"><b>${esc(c.name)}</b> <span class="gold">${stars(c.quality)}</span> ${c.quality}<span class="small muted"> · ${money(c.wage)}/sem · contratação ${money(staffSignCost(c.quality))}</span></span><button class="btn small primary" data-action="staff-hire" data-id="${c.id}" ${S.cash < staffSignCost(c.quality) ? 'disabled' : ''}>Contratar</button></div>`).join('') : '<div class="small muted">Nenhum candidato disponível neste cargo. Novos profissionais aparecem a cada temporada.</div>'}</div>
+          <div class="stack" style="gap:.3rem">${cands.length ? cands.map((c) => `<div class="lrow"><span class="grow"><b>${esc(c.name)}</b> <span class="gold">${stars(c.quality)}</span> ${c.quality}<div class="small muted">${money(c.wage)}/sem · contratação ${money(staffSignCost(c.quality))}</div><div class="train-progress" style="margin-top:.2rem"><i style="width:${c.quality}%"></i></div></span><button class="btn small primary" data-action="staff-hire" data-id="${c.id}" ${S.cash < staffSignCost(c.quality) ? 'disabled' : ''}>Contratar</button></div>`).join('') : '<div class="small muted">Nenhum candidato disponível neste cargo. Novos profissionais aparecem a cada temporada.</div>'}</div>
           <div class="small muted" style="margin-top:.35rem">Contratar custa 4 semanas de salário adiantadas e o salário entra na folha semanal. Demitir paga multa de 4 semanas de salário.</div>
         </div>
       </div>
@@ -6810,7 +6828,7 @@ const handlers = {
   'club-back': () => { if (ui.clubView) { ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
   'club-tab': (el) => { if (ui.clubView) { ui.clubView.tab = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
   'club-sector': (el) => { if (ui.clubView) { ui.clubView.sector = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
-  'sound-toggle': () => { sfx.toggle(); try { if (sfx.enabled) music.start(); else music.stop(); } catch (e) {} renderTop(); },
+  'sound-toggle': () => { sfx.toggle(); try { if (sfx.enabled) music.sync(ui.screen === 'match' && M && !M.ended); else music.stop(); } catch (e) {} renderTop(); },
   'quick-save': () => { if (!S) { toast('Nenhuma carreira ativa.'); return; } saveCareer(true); },
   'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); saveCareer(false); renderTop(); },
   'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); saveCareer(false); renderTop(); },
@@ -7066,7 +7084,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMod
 // ===== Início =====
 render();
 requestAnimationFrame(loop);
-document.addEventListener('visibilitychange', () => { try { if (document.hidden) music.stop(); else music.sync(!(ui.screen === 'match' && M && !M.ended)); } catch (e) {} });
+document.addEventListener('visibilitychange', () => { try { if (document.hidden) music.stop(); else music.sync(ui.screen === 'match' && M && !M.ended); } catch (e) {} });
 // Auto-save silencioso a cada 3 minutos quando há carreira ativa.
 setInterval(() => { try { if (S && !ui.landingForm) saveCareer(false); } catch (e) {} }, 180000);
 // Atalho de teclado: Ctrl/Cmd+S salva a carreira.

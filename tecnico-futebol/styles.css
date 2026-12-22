@@ -692,3 +692,57 @@ body.light-theme #pitch { background: linear-gradient(180deg,#22c55e,#16a34a); }
 /* card de sinergia */
 .staff-card { transition: transform .18s ease, border-color .18s ease; }
 .staff-card:hover { transform: translateY(-2px); border-color: rgba(45,212,160,.3); }
+
+/* ============ Treino e comissão: novos efeitos ============ */
+@keyframes sfc-pop-in { 0% { transform: scale(.86); opacity: 0; } 60% { transform: scale(1.06); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes sfc-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes sfc-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes sfc-stripes { from { background-position: 0 0; } to { background-position: 24px 0; } }
+@keyframes sfc-bump { 0% { transform: scale(1); } 40% { transform: scale(1.2); } 100% { transform: scale(1); } }
+@keyframes sfc-ring-glow { 0%, 100% { box-shadow: 0 0 0 rgba(70,224,161,0); } 50% { box-shadow: 0 0 16px rgba(70,224,161,.45); } }
+
+.sfc-pop { animation: sfc-pop-in .34s ease both; }
+.sfc-float { animation: sfc-float 2.4s ease-in-out infinite; }
+.sfc-blink { display: inline-block; animation: sfc-blink 1.2s ease-in-out infinite; }
+
+.tp-dash { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: .4rem; margin: .5rem 0; }
+.tp-meter { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: .6rem; padding: .45rem .55rem; animation: sfc-fade-in .35s ease both; transition: transform .18s ease, border-color .18s ease; }
+.tp-meter:hover { transform: translateY(-2px); border-color: rgba(45,212,160,.3); }
+.tp-meter .k { font-size: .6rem; text-transform: uppercase; letter-spacing: .06em; opacity: .65; }
+.tp-meter .v { font-size: 1.05rem; font-weight: 900; color: var(--gold); margin: .1rem 0 .25rem; animation: sfc-pop-in .4s ease both; }
+.tp-meter .train-progress { animation: sfc-fade-in .4s ease both; }
+body.light-theme .tp-meter { background: rgba(0,0,0,.03); border-color: rgba(0,0,0,.08); }
+
+.train-progress.striped > i {
+  background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.28) 0 6px, transparent 6px 12px), linear-gradient(90deg, #2dd4a0, #f5c542);
+  background-size: 24px 24px, 100% 100%;
+  animation: sfc-stripes .8s linear infinite;
+}
+
+.syn-card .bar.shimmer i { position: relative; }
+.syn-ring {
+  --p: 0;
+  width: 66px; height: 66px; border-radius: 50%;
+  background: conic-gradient(#46e0a1 calc(var(--p) * 1%), rgba(255,255,255,.08) 0);
+  display: grid; place-items: center; position: relative; flex: none;
+  animation: sfc-pop-in .45s ease both, sfc-ring-glow 2.4s ease-in-out infinite;
+}
+.syn-ring::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: #0e1620; }
+body.light-theme .syn-ring::before { background: #fff; }
+.syn-ring b { position: relative; font-size: .92rem; font-weight: 900; color: var(--gold); }
+
+.staff-ico { font-size: 1.25rem; display: inline-block; }
+.staff-card:hover .staff-ico { animation: sfc-bump .5s ease; }
+
+.fac-pips { display: flex; gap: .15rem; margin-top: .3rem; }
+.fac-pips i { flex: 1; height: 5px; border-radius: 99px; background: rgba(255,255,255,.1); }
+.fac-pips i.on { background: linear-gradient(90deg, #2dd4a0, #f5c542); animation: sfc-fade-in .35s ease both; }
+.fac-pips i.building {
+  background: repeating-linear-gradient(90deg, #f5c542 0 4px, rgba(245,197,66,.2) 4px 8px);
+  background-size: 16px 100%;
+  animation: sfc-stripes .9s linear infinite;
+}
+body.light-theme .fac-pips i { background: rgba(0,0,0,.08); }
+body.light-theme .fac-pips i.on { background: linear-gradient(90deg, #2dd4a0, #f5c542); }
+
+.report { animation: sfc-pop-in .35s ease both; }

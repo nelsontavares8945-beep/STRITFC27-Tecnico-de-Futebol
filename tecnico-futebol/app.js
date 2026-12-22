@@ -324,6 +324,9 @@ const sfx = (() => {
       case 'injury': tone(440, .25, 'sawtooth', .07, 220); tone(220, .35, 'sine', .06, 150, .18); break;
       case 'error': tone(200, .18, 'square', .06, 150); break;
       case 'notify': tone(880, .07, 'sine', .045); tone(1175, .1, 'sine', .045, null, .08); break;
+      case 'crowd': noise(.8, .12, 420); noise(.6, .08, 900, .1); break;
+      case 'build': [180, 150, 200, 160].forEach((f, i) => tone(f, .07, 'square', .05, f * .8, i * .16)); break;
+      case 'trophy': [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .32, 'triangle', .09, null, i * .13)); noise(1.1, .1, 700, .1); break;
       default: break;
     }
   }
@@ -2029,7 +2032,15 @@ function hydrate(o) {
   if (o.seasonSummary === undefined) o.seasonSummary = null;
   if (o.unbeaten == null) o.unbeaten = 0;
   if (o.trainReport === undefined) o.trainReport = null;
+  if (!Array.isArray(o.trainHistory)) o.trainHistory = [];
+  if (!o.trainingGoal || typeof o.trainingGoal !== 'object') o.trainingGoal = null;
+  if (typeof o.staffMorale !== 'number') o.staffMorale = 65;
+  if (typeof o.staffTalkRound !== 'number') o.staffTalkRound = -1;
+  if (o.pendingEvent === undefined) o.pendingEvent = null;
+  if (!Array.isArray(o.boardChecks)) o.boardChecks = [];
+  if (typeof o.celebratedSeason !== 'number') o.celebratedSeason = 0;
   o.squad = (o.squad || []).map(normalizePlayer);
+  o.squad.forEach((p) => { if (p.devFocus === undefined) p.devFocus = null; });
   o.market = (o.market || []).map(normalizePlayer);
   o.loanOut = Array.isArray(o.loanOut) ? o.loanOut.map(normalizePlayer) : [];
   o.squad.concat(o.market, o.loanOut).forEach((p) => {
@@ -2779,8 +2790,10 @@ function staffSynergyBonus() {
   const qAvg = STAFF_KEYS.reduce((a, k) => a + staffQ(k), 0) / total;
   let bonus = 1 + (ratio - 0.5) * 0.12 + (qAvg - 60) * 0.0015;
   if (ratio >= 1) bonus += 0.06;
-  return clamp(bonus, 0.85, 1.25);
+  const moraleF = 0.94 + clamp(S.staffMorale == null ? 65 : S.staffMorale, 0, 100) * 0.0014;
+  return clamp(bonus * moraleF, 0.85, 1.25);
 }
+function staffMoraleLabel(v) { return v >= 80 ? 'Excelente' : v >= 65 ? 'Boa' : v >= 45 ? 'Neutra' : v >= 30 ? 'Tensa' : 'Péssima'; }
 function addIndiv(pid) {
   const p = findSquadPlayer(pid); if (!p) return;
   if (!S.train.indiv) S.train.indiv = [];
@@ -2791,9 +2804,24 @@ function addIndiv(pid) {
 }
 function removeIndiv(pid) { S.train.indiv = (S.train.indiv || []).filter((x) => x.pid !== pid); saveCareer(false); render(); }
 function setIndivFocus(pid, focus) { const it = (S.train.indiv || []).find((x) => x.pid === pid); if (!it) return; it.focus = focus; saveCareer(false); render(); }
+function ensureTrainingGoal() {
+  if (!S) return null;
+  const g = S.trainingGoal;
+  if (g && g.week === S.round) return g;
+  const fitT = Math.min(100, Math.round(S.fit || 0) + 3);
+  const opts = [
+    { type: 'evolve', target: 2, desc: 'Evoluir 2 atletas no treino desta semana', reward: 'moral' },
+    { type: 'noinjury', target: 1, desc: 'Aplicar o treino sem nenhuma lesão', reward: 'cond' },
+    { type: 'fit', target: fitT, desc: `Levar o entrosamento do plano a ${fitT}%`, reward: 'board' },
+  ];
+  const o = opts[Math.abs((S.season || 1) * 7 + (S.round || 0) * 3) % opts.length];
+  S.trainingGoal = { week: S.round, type: o.type, target: o.target, desc: o.desc, reward: o.reward, done: false, claimed: false, progress: 0 };
+  return S.trainingGoal;
+}
 function applyTraining() { snapshotUndo('Treino aplicado');
   if (!S) return;
   if (S.trainedRound === S.round) { toast('O treino desta semana já foi aplicado. Conclua a partida para liberar a próxima semana.'); return; }
+  const prevGoal = ensureTrainingGoal();
   const tr = S.train || (S.train = { focus: 'fisico', intensity: 'media', period: 'manutencao', indiv: [] });
   if (!tr.period || !PERIODS[tr.period]) tr.period = 'manutencao';
   const f = TRAINING[tr.focus] || TRAINING.fisico;
@@ -2844,7 +2872,8 @@ function applyTraining() { snapshotUndo('Treino aplicado');
         if (!attrs.includes(a)) return;
         const periodGain = period.gain || 1;
         const synergy = staffSynergyBonus();
-        const ch = clamp(ff.gain[a] * it.gain * ageF * facF * capF * (isInd ? 1.7 : 1) * (1 + 0.25 * coachSkillLevel('training')) * periodGain * synergy, 0, 0.75);
+        const devF = (p.devFocus && ff.gain[p.devFocus]) ? 1.1 : 1;
+        const ch = clamp(ff.gain[a] * it.gain * ageF * facF * capF * (isInd ? 1.7 : 1) * devF * (1 + 0.25 * coachSkillLevel('training')) * periodGain * synergy, 0, 0.75);
         if (Math.random() < ch) { p[a] = clamp(p[a] + 1, 15, 99); if (!evolved.includes(p.name)) evolved.push(p.name); (evolvedAttr[p.name] = evolvedAttr[p.name] || []).push(ATTR_LABEL[a] || a); }
       });
       refreshPlayer(p);
@@ -2871,7 +2900,24 @@ function applyTraining() { snapshotUndo('Treino aplicado');
   if (fitGain) S.fit = clamp(S.fit + fitGain, 20, 100);
   else S.fit = clamp(S.fit + 1, 20, 100);
   S.trainedRound = S.round;
-  S.trainReport = { week: S.round + 1, focus: tr.focus, intensity: tr.intensity, period: tr.period, evolved: evolved.slice(0, 8), evolvedInfo: evolved.slice(0, 8).map((n) => ({ name: n, attrs: (evolvedAttr[n] || []).filter((v, i, arr) => arr.indexOf(v) === i) })), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ, synergy: staffSynergyBonus() };
+  let goalRes = null;
+  if (prevGoal && prevGoal.week === S.round && !prevGoal.claimed) {
+    prevGoal.progress = prevGoal.type === 'evolve' ? evolved.length : prevGoal.type === 'noinjury' ? (injured.length === 0 ? 1 : 0) : Math.round(S.fit);
+    const met = prevGoal.progress >= prevGoal.target;
+    goalRes = { desc: prevGoal.desc, met, reward: prevGoal.reward, progress: prevGoal.progress, target: prevGoal.target };
+    if (met) {
+      prevGoal.done = true; prevGoal.claimed = true;
+      if (prevGoal.reward === 'moral') S.squad.forEach((p) => { p.morale = clamp(p.morale + 4, 10, 100); });
+      else if (prevGoal.reward === 'cond') S.squad.forEach((p) => { p.cond = clamp(p.cond + 3, 0, 100); });
+      else S.board = clamp(S.board + 2, 5, 100);
+      mail('Comissão Técnica', 'Meta de treino cumprida', `Meta da semana: ${prevGoal.desc}. Recompensa aplicada: ${prevGoal.reward === 'moral' ? 'moral +4 no elenco' : prevGoal.reward === 'cond' ? 'condição +3 no elenco' : 'confiança da diretoria +2'}.`, true, { link: 'tactics' });
+      toast('Meta de treino cumprida!');
+    }
+  }
+  if (!Array.isArray(S.trainHistory)) S.trainHistory = [];
+  S.trainHistory.push({ week: S.round + 1, focus: tr.focus, evolvedN: evolved.length, injuredN: injured.length, fit: Math.round(S.fit) });
+  if (S.trainHistory.length > 10) S.trainHistory = S.trainHistory.slice(-10);
+  S.trainReport = { week: S.round + 1, focus: tr.focus, intensity: tr.intensity, period: tr.period, evolved: evolved.slice(0, 8), evolvedInfo: evolved.slice(0, 8).map((n) => ({ name: n, attrs: (evolvedAttr[n] || []).filter((v, i, arr) => arr.indexOf(v) === i) })), evolvedN: evolved.length, injured, healed, integrated, indiv: indivDone, fit: Math.round(S.fit), coachQ, fitQ, medQ, synergy: staffSynergyBonus(), goal: goalRes };
   const parts = [];
   parts.push(`Treino coletivo: ${f.label} (intensidade ${it.label.toLowerCase()}).`);
   if (indivDone.length) parts.push(`Individual: ${indivDone.join(', ')}.`);
@@ -2959,6 +3005,7 @@ function upgradeFacilityDo(key) { snapshotUndo('Melhoria de instalação');
   fin('Obra: ' + def.label, -cost, 'obra');
   S.works = { key, level: lv + 1, ready: S.round + 1 };
   mail('Diretoria', `Obra iniciada: ${def.label}`, `A obra para o nível ${lv + 1} do ${def.label.toLowerCase()} começou. Custo: ${money(cost)}. Fica pronta na semana ${S.round + 2}.`, true, { link: 'club' });
+  try { sfx.play('build'); } catch (e) {}
   toast('Obra iniciada!');
   saveCareer(false); render();
 }
@@ -3919,6 +3966,7 @@ function render() {
     default: html = renderHome();
   }
   view.innerHTML = html;
+  view.classList.remove('view-enter'); void view.offsetWidth; view.classList.add('view-enter');
   view.scrollTop = prevTop;
   if (ui.focusId) { const el = document.getElementById(ui.focusId); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } ui.focusId = null; }
   ui.sameScreen = true;
@@ -4183,6 +4231,7 @@ function renderHome() {
       </div>
       <button class="btn small gold" data-action="tutorial-done">Entendi, não mostrar mais</button>
     </div>` : ''}
+    ${S.pendingEvent ? `<div class="card event-card" style="margin-bottom:.5rem"><h3>📣 ${esc(S.pendingEvent.title)}</h3><div class="small muted" style="margin-bottom:.4rem">${esc(S.pendingEvent.desc)}</div><div class="row wrap" style="gap:.35rem"><button class="btn small primary" data-action="event-answer" data-v="a">${esc(S.pendingEvent.a)}</button><button class="btn small ghost" data-action="event-answer" data-v="b">${esc(S.pendingEvent.b)}</button></div></div>` : ''}
     ${S.superCupPending ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(255,210,63,.4)"><h3>🏆 Super Copa</h3><div class="small muted" style="margin-bottom:.4rem">Você é o campeão da Copa da temporada passada. Dispute a Super Copa contra o campeão do campeonato anterior. Premiação: R$ 3 milhões.</div><button class="btn small gold" data-action="super-cup-play">Jogar Super Copa</button></div>` : ''}
     ${S.weeklyChallenge && !S.weeklyChallenge.claimed ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.4)"><h3>🎯 Desafio da semana</h3><div class="small muted" style="margin-bottom:.3rem">${esc(S.weeklyChallenge.desc)} · Progresso: ${S.weeklyChallenge.progress || 0}/${S.weeklyChallenge.target}</div><div class="bar sm"><i style="width:${Math.round(((S.weeklyChallenge.progress || 0) / S.weeklyChallenge.target) * 100)}%"></i></div></div>` : ''}
     <div class="alert-list">${homeAlertsHTML()}</div>
@@ -4374,7 +4423,8 @@ function openPlayerInfo(id) {
   const pClub = playerClub(p);
   const c = (S.cards && S.cards[p.id]) || { y: 0, r: 0 };
   const attrList = attrsFor(p);
-  const rows = attrList.map((k) => `<div class="attr-row"><span class="an">${ATTR_LABEL[k]}${p.pos === 'GOL' && k === 'pas' ? ' (pés)' : ''}</span><span class="av">${p[k]}</span><span class="bar"><i style="width:${p[k]}%;background:${condColor(p[k])}"></i></span></div>`).join('');
+  const evoW = (S.trainReport && Array.isArray(S.trainReport.evolvedInfo)) ? S.trainReport.evolvedInfo.find((e) => e.name === p.name) : null;
+  const rows = attrList.map((k) => { const up = !!(evoW && evoW.attrs && evoW.attrs.includes(ATTR_LABEL[k])); return `<div class="attr-row ${up ? 'evo-row' : ''}"><span class="an">${ATTR_LABEL[k]}${p.pos === 'GOL' && k === 'pas' ? ' (pés)' : ''}${up ? ' <span class="evo-up">▲</span>' : ''}</span><span class="av">${p[k]}</span><span class="bar"><i style="width:${p[k]}%;background:${condColor(p[k])}"></i></span></div>`; }).join('');
   const st = p.st || emptyStats(), tot = p.tot || emptyStats();
   const avg = st.ratingN ? fmt1(st.ratingSum / st.ratingN) : '-';
   const arrSt = mine ? arrivalStatus(p) : null;
@@ -4392,6 +4442,8 @@ function openPlayerInfo(id) {
       <div class="kv"><span class="k">Contrato</span><span class="v">${p.loan ? `Empréstimo até o fim da temporada ${p.loan.until}` : `${p.contract} temporada(s)`}</span></div>
       <div class="kv"><span class="k">Valor de mercado</span><span class="v">${money(p.value)}</span></div>
       <div class="kv"><span class="k">Clube</span><span class="v">${p.loan ? `Empréstimo do ${esc(loanOriginName(p))}` : (mine ? S.teams[0].name : pClub ? esc(sellerLabel(pClub)) : 'Agente livre')}</span></div>
+      ${mine ? `<div class="kv"><span class="k">Foco de desenvolvimento</span><select class="sel" data-inp="dev-focus" data-pid="${p.id}"><option value="">Nenhum</option>${attrList.map((k) => `<option value="${k}" ${p.devFocus === k ? 'selected' : ''}>${ATTR_LABEL[k]}</option>`).join('')}</select></div><div class="small muted">Escolha um atributo para ganhar +10% de chance de evolução quando o treino da semana trabalhar esse atributo.</div>` : ''}
+      ${evoW ? '<div class="tag" style="display:inline-block;margin-top:.2rem">⭐ Evoluiu no treino desta semana</div>' : ''}
       <div class="small muted" style="margin-top:.15rem">Temporada ${S.season}: ${st.apps} jogos · ${st.mins} min · ${st.goals} gols · ${st.assists} assist. · ${st.yc}🟨 ${st.rc}🟥 · nota média ${avg}</div>
       <div class="small muted">Carreira: ${tot.apps} jogos · ${tot.goals} gols · ${tot.assists} assist. · ${tot.yc}🟨 ${tot.rc}🟥</div>
       <div class="row wrap" style="gap:.3rem;margin-top:.2rem">${mine ? `<span class="tag">Amarelos no campeonato: ${c.y || 0}/3</span>` : ''}</div>
@@ -4520,6 +4572,9 @@ function renderTactics() {
   const intenPct = Math.max(0, Math.min(100, Math.round(INTENSITY[tr.intensity].gain / 1.5 * 100)));
   const perPct = Math.max(0, Math.min(100, Math.round(per.gain / 1.25 * 100)));
   const growthPct = Math.round(Object.values(f.gain).reduce((a, b) => a + b, 0) * INTENSITY[tr.intensity].gain * per.gain * synNow * (1 + 0.25 * coachSkillLevel('training')) * 100);
+  const tGoal = ensureTrainingGoal();
+  const tHist = (S.trainHistory || []).slice(-8);
+  const DIFF_LABEL = { atk: 'Ataque', def: 'Defesa', mid: 'Meio-campo', counter: 'Contra-ataque', drain: 'Desgaste', fouls: 'Faltas' };
   return `
     ${head('Tática e treino', `Formação ${S.formation} · força do XI <b class="gold">${fmt1(rating)}</b> · entrosamento ${Math.round(S.fit)}%`, `<button class="btn small ghost" data-action="go" data-screen="lineup">Escalação →</button>`)}
     <div class="stack">
@@ -4558,6 +4613,7 @@ function renderTactics() {
           <div class="tile"><div class="k">Desgaste</div><div class="v">${fmt1(eff.drain * 100)}%</div></div>
           <div class="tile"><div class="k">Faltas</div><div class="v">${fmt1(eff.fouls * 100)}%</div></div>
         </div>
+        ${ui.tacDiff ? `<div class="row wrap" style="gap:.25rem;margin-bottom:.4rem"><span class="small muted">Mudança neste ajuste:</span>${Object.keys(ui.tacDiff).map((k) => `<span class="evo-chip ${ui.tacDiff[k] > 0 ? 'up' : 'down'}"><b>${DIFF_LABEL[k]}</b> <em>${ui.tacDiff[k] > 0 ? '+' : ''}${ui.tacDiff[k]}%</em></span>`).join('')}</div>` : ''}
         <div class="grid cols-2" style="gap:.5rem">
           <div><div class="lbl" style="color:#46e0a1;margin-bottom:.15rem">Pontos fortes</div><div class="stack" style="gap:.15rem">${notes.pros.map((t) => `<div class="small">✓ ${t}</div>`).join('')}</div></div>
           <div><div class="lbl" style="color:#ff9a9a;margin-bottom:.15rem">Riscos</div><div class="stack" style="gap:.15rem">${notes.cons.map((t) => `<div class="small">✗ ${t}</div>`).join('')}</div></div>
@@ -4567,6 +4623,7 @@ function renderTactics() {
       </div>
       <div class="card">
         <h3>Treino da semana · Semana ${S.round + 1}</h3>
+        ${tGoal ? `<div class="train-goal ${tGoal.claimed ? 'done' : ''}"><span class="tg-ico">${tGoal.claimed ? '🏅' : '🎯'}</span><div class="grow"><div class="strong">Meta da semana: ${esc(tGoal.desc)}</div><div class="small muted">${tGoal.claimed ? 'Meta cumprida! Recompensa: ' + (tGoal.reward === 'moral' ? 'moral +4' : tGoal.reward === 'cond' ? 'condição +3' : 'confiança +2') : 'Recompensa: ' + (tGoal.reward === 'moral' ? 'moral +4 no elenco' : tGoal.reward === 'cond' ? 'condição +3 no elenco' : 'confiança da diretoria +2')}</div></div></div>` : ''}
         <div class="tp-dash">
           <div class="tp-meter"><div class="k">Condição média</div><div class="v">${avgCond}%</div><div class="train-progress"><i style="width:${avgCond}%"></i></div></div>
           <div class="tp-meter"><div class="k">Intensidade</div><div class="v">${INTENSITY[tr.intensity].label}</div><div class="train-progress striped"><i style="width:${intenPct}%"></i></div></div>
@@ -4602,6 +4659,7 @@ function renderTactics() {
           <span class="small muted">${trained ? 'O elenco já treinou nesta semana. Depois da partida você escolhe outro foco.' : 'O treino vale para a semana atual. Jogadores lesionados só fazem recuperação.'}</span>
         </div>
         <div class="small muted" style="margin-top:.35rem">Comissão: auxiliar ${staffQ('assistant')} · preparador ${staffQ('fitness')} · médico ${staffQ('medical')} · CT nível ${S.fac.training} · DM nível ${S.fac.medical} · sinergia ${Math.round(staffSynergyBonus() * 100)}%. <button class="btn small ghost" data-action="go" data-screen="staff">Melhorar</button></div>
+        ${tHist.length ? `<div class="train-hist"><div class="lbl">Histórico de treinos (atletas que evoluíram)</div><div class="th-bars">${tHist.map((x, i) => `<div class="th-col" title="Semana ${x.week} · ${x.evolvedN} evoluíram · ${x.injuredN} lesão(ões)"><span class="th-val">${x.evolvedN}</span><i style="height:${Math.max(8, Math.min(100, x.evolvedN * 14))}%;animation-delay:${i * 0.05}s" class="${x.injuredN ? 'hurt' : ''}"></i><span class="th-wk">S${x.week}</span></div>`).join('')}</div></div>` : ''}
         ${applied ? `<div class="report sfc-pop" style="margin-top:.5rem"><div class="lbl">Resultado do último treino · Semana ${reps.week}</div>
           <div class="small">${TRAINING[reps.focus] ? TRAINING[reps.focus].label : reps.focus} (${INTENSITY[reps.intensity] ? INTENSITY[reps.intensity].label : reps.intensity}) · ${PERIODS[reps.period] ? PERIODS[reps.period].label : 'Manutenção'}</div>
           <div class="small">${reps.evolvedN ? `<div class="evo-head">Evoluíram (${reps.evolvedN}):</div><div class="evo-grid">${(reps.evolvedInfo && reps.evolvedInfo.length ? reps.evolvedInfo : reps.evolved.map((n) => ({ name: n, attrs: [] }))).map((e, i) => `<span class="evo-chip" style="animation-delay:${i * 0.07}s"><b>${esc(shortName(e.name))}</b>${e.attrs && e.attrs.length ? ` <em>+${e.attrs.map(esc).join(' +')}</em>` : ''}</span>`).join('')}${reps.evolvedN > reps.evolved.length ? '<span class="evo-more">e mais…</span>' : ''}</div>` : 'Nenhum atributo evoluiu neste treino.'}</div>
@@ -4929,6 +4987,8 @@ function renderStaff() {
   const cur = S.staff || {};
   const synVal = staffSynergyBonus();
   const synRing = Math.max(0, Math.min(100, Math.round((synVal - 0.85) / 0.4 * 100)));
+  const smo = Math.round(S.staffMorale == null ? 65 : S.staffMorale);
+  const praised = S.staffTalkRound === S.round;
   const cands = (S.staffMarket || []).filter((c) => c.role === ui.staffRole).sort((a, b) => b.quality - a.quality);
   const roleCards = STAFF_KEYS.map((k) => {
     const s = cur[k];
@@ -4952,6 +5012,7 @@ function renderStaff() {
     <div class="grid cols-2">
       <div class="stack">
         <div class="card syn-card" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico">🤝</span><div class="grow"><div class="strong">Sinergia da comissão</div><div class="small muted">Quanto mais cargos preenchidos e mais qualidade, maior o bônus de treino, recuperação e desenvolvimento.</div></div><div class="syn-ring" style="--p:${synRing}"><b>${Math.round(synVal * 100)}%</b></div></div><div class="row" style="margin-top:.3rem"><span class="bar shimmer" style="flex:1"><i style="width:${synRing}%;background:#46e0a1"></i></span></div><div class="small muted" style="margin-top:.2rem">Cargos preenchidos: ${STAFF_KEYS.filter((k) => S.staff && S.staff[k]).length}/${STAFF_KEYS.length}.</div></div>
+        <div class="card morale-card" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico">🧑‍💼</span><div class="grow"><div class="strong">Clima da comissão · ${staffMoraleLabel(smo)} (${smo}%)</div><div class="small muted">O clima afeta a sinergia e o ganho de treino. Elogios e bônus melhoram o clima; cobranças pesadas e resultados ruins pioram.</div><div class="train-progress" style="margin-top:.3rem"><i style="width:${smo}%;background:${smo >= 65 ? 'linear-gradient(90deg,#2dd4a0,#f5c542)' : 'linear-gradient(90deg,#ff9a9a,#ffd23f)'}"></i></div></div></div><div class="row wrap" style="gap:.3rem;margin-top:.35rem"><button class="btn small ghost" data-action="staff-praise" ${praised ? 'disabled' : ''}>${praised ? '✓ Comissão elogiada esta semana' : '👏 Elogiar comissão'}</button><button class="btn small ghost" data-action="staff-bonus" ${praised ? 'disabled' : ''}>💵 Bônus (${money(staffWage())})</button></div></div>
         <div class="section-title" style="margin-top:0">Sua comissão técnica</div>
         ${roleCards}
         <div class="card">
@@ -4985,6 +5046,7 @@ function renderClub() {
   return `${head('Meu clube', `Finanças, diretoria e estrutura · ${esc(u.name)}`)}
     <div class="grid cols-2">
       <div class="stack">
+        ${(() => { const th = S.history || []; const lt = th.filter((h) => h.club === u.name && h.leaguePos === 1); const ct = th.filter((h) => h.club === u.name && h.cupResult === 'Campeão'); return `<div class="card trophy-card"><h3>🏆 Sala de troféus</h3><div class="trophy-row"><div class="trophy"><span class="tr-ico">🏆</span><b>${lt.length}</b><span>Liga</span></div><div class="trophy"><span class="tr-ico">🏅</span><b>${ct.length}</b><span>Copa</span></div><div class="trophy"><span class="tr-ico">📜</span><b>${th.length}</b><span>Temporadas</span></div></div>${(lt.length || ct.length) ? `<div class="small muted" style="margin-top:.3rem">${lt.slice(0, 5).map((h) => 'Liga T' + h.season).concat(ct.slice(0, 5).map((h) => 'Copa T' + h.season)).join(' · ')}</div>` : '<div class="small muted" style="margin-top:.3rem">Os títulos conquistados pelo clube aparecem aqui.</div>'}</div>`; })()}
         <div class="card">
           <h3>Finanças</h3>
           <div class="tiles">
@@ -5156,6 +5218,7 @@ function renderCareer() {
       <div class="stack">
         <div class="card">
           <h3>Histórico de temporadas</h3>
+          ${(S.history || []).length ? `<div class="hist-chart">${S.history.slice().reverse().map((h) => `<div class="hc-col" title="T${h.season}: ${h.leaguePos}º lugar"><i style="height:${Math.max(12, 100 - (h.leaguePos - 1) * 7)}%"></i><span>T${h.season}</span></div>`).join('')}</div><div class="small muted" style="margin:.1rem 0 .3rem">Colunas mais altas = melhores posições no campeonato.</div>` : ''}
           ${hist ? `<div class="stack" style="gap:.3rem">${hist}</div>` : '<div class="small muted">Nenhuma temporada concluída ainda. O histórico aparece aqui depois da primeira temporada.</div>'}
         </div>
         <div class="card">
@@ -5416,6 +5479,8 @@ function renderPrematch() {
         </div>
         <div class="row" style="margin-top:.55rem"><span class="small muted" style="width:6.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.name)}</span><span class="bar" style="flex:1"><i style="width:${up}%;background:#46e0a1"></i></span><span class="small muted" style="width:6.5rem;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(opp.name)}</span></div>
         <div class="row wrap" style="margin-top:.45rem"><span class="tag">${S.formation}</span><span class="tag">Plano ${esc(PLAN_LABEL[S.plan])}</span><span class="tag">${esc(STYLES[plan.style].label)}</span><span class="tag">Pressão ${esc(PRESS[plan.press].label)}</span><span class="tag">Ritmo ${esc(TEMPO[plan.tempo].label)}</span></div>
+        <div class="mini-pitch" aria-label="Formação ${S.formation}">${FORMATIONS[S.formation].map((s, i) => { const pp = findSquadPlayer(S.lineup[i]); return `<span class="mp-dot ${pp ? 'pos-' + pp.pos : 'empty'}" style="left:${Math.round(s.x * 100)}%;top:${Math.round(s.y * 100)}%" title="${pp ? esc(pp.name) + ' · ' + pp.pos : s.pos}">${pp ? esc(pp.pos) : s.pos}</span>`; }).join('')}</div>
+        <div class="small muted" style="margin-top:.2rem">Estilo: <b>${esc(STYLES[plan.style].label)}</b> · Pressão: <b>${esc(PRESS[plan.press].label)}</b> · Ritmo: <b>${esc(TEMPO[plan.tempo].label)}</b> · Linha: <b>${esc(LINE[plan.line].label)}</b> · Largura: <b>${esc(WIDTH[plan.width].label)}</b></div>
         <div class="row wrap" style="margin-top:.35rem;gap:.3rem"><button class="btn small ghost" data-action="save-gameplan" data-id="${esc(opp.name)}">💾 Salvar plano para ${esc(shortName(opp.name))}</button>${S.gamePlans && S.gamePlans[opp.name] ? `<button class="btn small ghost" data-action="load-gameplan" data-id="${esc(opp.name)}">📂 Carregar plano salvo</button>` : ''}</div>
         <div class="small muted" style="margin-top:.35rem">Seu time: forma ${formChips(formU)} · entrosamento ${Math.round(S.fit)}% · ${myTired ? `<span style="color:#ffd23f">${myTired} titular(es) abaixo de 60% de condição</span>` : 'titulares em boa condição'} · mando de campo e fôlego contam no jogo.</div>
         ${gaps ? '<div class="tag red" style="margin-top:.4rem;display:inline-block">Escalação incompleta: há vagas abertas.</div>' : ''}
@@ -5468,7 +5533,15 @@ function renderResult() {
   const resRows = r.results.map((x) => (isCup ? cupRowHTML({ home: x.homeId, away: x.awayId }, [x]) : fixtureRowHTML({ home: x.homeId, away: x.awayId }, [x]))).join('');
   const cardsHtml = (r.cards && r.cards.length) ? r.cards.map((c) => `<div class="lrow"><span class="pill-score">${c.min}'</span><span class="grow"><span class="nm">${c.type === 'y' ? '🟨' : '🟥'} ${esc(c.name)} <span class="muted" style="font-weight:600">(${c.side === 'user' ? esc(u.name) : esc(opp.name)})</span></span></span></div>`).join('') : '<div class="small muted">Nenhum cartão nesta partida.</div>';
   const injHtml = (r.injList && r.injList.length) ? `<div class="stack" style="gap:.28rem;margin-top:.4rem;border-top:1px solid rgba(255,255,255,.08);padding-top:.4rem">${r.injList.map((x) => `<div class="lrow"><span class="grow"><span class="nm">🩹 ${esc(x.name)}</span></span><span class="small muted">${esc(x.type)} · ${x.weeks} sem.</span></div>`).join('')}</div>` : '';
-  const perf = (r.perf || []).slice(0, 6).map((x) => `<div class="lrow"><span class="pos ${x.pos}">${x.pos}</span><span class="grow"><span class="nm">${esc(x.name)}</span>${x.notes ? `<span class="small muted" style="display:block">${esc(x.notes)}</span>` : ''}</span><span class="ov ${ovClass(Math.round(x.rating * 10))}">${fmt1(x.rating)}</span></div>`).join('');
+  const perfAll = r.perf || [];
+  const perf = perfAll.slice(0, 6).map((x) => `<div class="lrow"><span class="pos ${x.pos}">${x.pos}</span><span class="grow"><span class="nm">${esc(x.name)}</span>${x.notes ? `<span class="small muted" style="display:block">${esc(x.notes)}</span>` : ''}</span><span class="ov ${ovClass(Math.round(x.rating * 10))}">${fmt1(x.rating)}</span></div>`).join('');
+  const bestSector = (pss) => perfAll.filter((x) => pss.includes(x.pos)).sort((a, b) => b.rating - a.rating)[0];
+  const sectors = [['Defesa', ['GOL', 'ZAG', 'LAT']], ['Meio-campo', ['MEI']], ['Ataque', ['ATA']]].map(([lb, ps]) => ({ lb, x: bestSector(ps) }));
+  const stH = r.stats || {};
+  const atkP = Math.min(100, Math.round((stH.uShots || 0) * 7 + (stH.uOn || 0) * 5 + r.userScore * 8));
+  const midP = Math.min(100, Math.round(stH.poss || 50));
+  const defP = Math.min(100, Math.round((stH.oShots || 0) * 5 + (stH.oOn || 0) * 4));
+  const heatRows = [[atkP * .55, atkP, atkP * .6], [midP * .85, midP * 1.1, midP * .9], [defP * .7, defP, defP * .75]].map((row) => `<div class="heat-row">${row.map((v) => `<span class="heat-cell" style="background:rgba(255,120,60,${Math.max(.06, Math.min(.9, v / 120))})"></span>`).join('')}</div>`).join('');
   const title = isCup ? `Copa · ${CUP_PHASES[r.cupRound]} · Fim de jogo` : `Rodada ${r.round + 1} · Fim de jogo`;
   const penTxt = r.pen ? `<div class="small" style="margin-top:.2rem">Pênaltis: <b>${r.pen[0]} × ${r.pen[1]}</b></div>` : '';
   const st = r.stats;
@@ -5501,6 +5574,8 @@ function renderResult() {
         <div class="card"><h3>Gols da partida</h3><div class="stack" style="gap:.28rem">${goals}</div></div>
         <div class="card"><h3>Estatísticas</h3><div class="stack" style="gap:.28rem">${statRow('Posse de bola', st.poss + '%', (100 - st.poss) + '%')}${statRow('Chutes', st.uShots, st.oShots)}${statRow('Chutes a gol', st.uOn, st.oOn)}${statRow('Gols', r.userScore, r.oppScore)}${statRow('Faltas', st.uFouls, st.oFouls)}${statRow('Escanteios', st.uCorners, st.oCorners)}${statRow('Impedimentos', st.uOffs, st.oOffs)}${statRow('Amarelos', r.cardsCount.yu, r.cardsCount.yo)}${statRow('Vermelhos', r.cardsCount.ru, r.cardsCount.ro)}</div></div>
         <div class="card"><h3>Desempenho individual</h3><div class="stack" style="gap:.28rem">${perf || '<div class="small muted">Sem dados.</div>'}</div></div>
+        <div class="card"><h3>Melhores por setor</h3><div class="grid cols-3" style="gap:.35rem">${sectors.map((s) => `<div class="tile" style="animation:sfc-pop-in .4s ease both"><div class="k">${s.lb}</div>${s.x ? `<div class="v" style="font-size:.82rem">${esc(shortName(s.x.name))}</div><div class="s">nota ${fmt1(s.x.rating)}</div>` : '<div class="s">Sem dados</div>'}</div>`).join('')}</div></div>
+        <div class="card"><h3>Mapa de calor do ataque</h3><div class="heat-grid">${heatRows}</div><div class="small muted" style="margin-top:.3rem">Intensidade estimada por posse (${Math.round(stH.poss || 50)}%), chutes (${stH.uShots || 0}×${stH.oShots || 0}), chutes a gol (${stH.uOn || 0}×${stH.oOn || 0}) e gols. Quanto mais quente, mais o time atacou por aquela faixa do campo.</div></div>
         <div class="card"><h3>Cartões e lesões</h3><div class="stack" style="gap:.28rem">${cardsHtml}</div>${injHtml}</div>
         <div class="card"><h3>Finanças da semana</h3><div class="stack" style="gap:.25rem">
           <div class="lrow"><span class="grow"><span class="nm">Receita (patrocínio + ${r.userIsHome ? 'bilheteria' : 'cota de jogo fora'})</span></span><span class="gold">+ ${money(r.fin.income)}</span></div>
@@ -5531,6 +5606,7 @@ function renderSummary() {
   }
   const rec = sm.record || { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 };
   const offers = S.jobOffers || [];
+  if (sm.champion === S.teams[0].name && S.celebratedSeason !== S.season) { S.celebratedSeason = S.season; saveCareer(false); setTimeout(() => { try { celebrateTitle(); } catch (e) {} }, 250); }
   return `${head(`Temporada ${sm.season} encerrada`, `${esc(sm.club)} · objetivo: ${esc(sm.objective)} — ${sm.met ? 'cumprido' : 'não cumprido'}`)}
     <div class="grid cols-2">
       <div class="stack">
@@ -5567,6 +5643,79 @@ function renderSummary() {
         <div class="card"><h3>Resumo financeiro da temporada</h3><div class="small muted">Todas as receitas e despesas (patrocínio, bilheteria, premiações, salários, manutenção, contratações, vendas, comissão e obras) estão lançadas no extrato em Meu clube. Caixa atual: <b class="gold">${money(S.cash)}</b>.</div><div class="row wrap" style="margin-top:.4rem"><button class="btn small ghost" data-action="go" data-screen="club">Ver extrato completo</button><button class="btn small ghost" data-action="go" data-screen="home">Central</button></div></div>
       </div>
     </div>`;
+}
+// ===== Novos efeitos: comissão, eventos, metas da diretoria e celebração =====
+function staffWeeklyEvent() {
+  if (!S || S.seasonOver) return;
+  if (Math.random() > 0.35) return;
+  const good = Math.random() < 0.5;
+  const d = good ? randi(3, 6) : -randi(3, 6);
+  S.staffMorale = clamp((S.staffMorale == null ? 65 : S.staffMorale) + d, 10, 100);
+  const goodTxt = ['A comissão está animada com o trabalho da semana.', 'O auxiliar elogiou o ambiente do CT.', 'A equipe médica comemorou a prevenção de lesões.'];
+  const badTxt = ['Um desentendimento no CT abalou o clima da comissão.', 'A comissão reclamou da carga de trabalho.', 'O preparador físico pediu mais estrutura.'];
+  mail('Comissão Técnica', good ? 'Clima positivo no CT' : 'Clima tenso no CT', `${good ? pick(goodTxt) : pick(badTxt)} Clima da comissão: ${Math.round(S.staffMorale)}% (${staffMoraleLabel(S.staffMorale)}). Elogios e bônus em Comissão e obras melhoram o clima.`, false, { link: 'staff' });
+}
+function staffPraise() {
+  if (!S) return;
+  if (S.staffTalkRound === S.round) { toast('A comissão já foi elogiada nesta semana.'); return; }
+  S.staffTalkRound = S.round;
+  S.staffMorale = clamp((S.staffMorale == null ? 65 : S.staffMorale) + 6, 10, 100);
+  toast('Elogio público à comissão: clima +6%.');
+  saveCareer(false); render();
+}
+function staffBonus() {
+  if (!S) return;
+  if (S.staffTalkRound === S.round) { toast('A comissão já recebeu reconhecimento nesta semana.'); return; }
+  const cost = staffWage();
+  if (S.cash < cost) { toast('Caixa insuficiente para o bônus da comissão.'); return; }
+  S.staffTalkRound = S.round;
+  fin('Bônus para a comissão técnica', -cost, 'comissao');
+  S.staffMorale = clamp((S.staffMorale == null ? 65 : S.staffMorale) + 14, 10, 100);
+  toast('Bônus pago à comissão: clima +14%.');
+  saveCareer(false); render();
+}
+function boardCheckpoint() {
+  if (!S || S.seasonOver) return;
+  const wk = S.round;
+  if (wk !== 4 && wk !== 8) return;
+  if (!Array.isArray(S.boardChecks)) S.boardChecks = [];
+  const key = S.season + ':' + wk;
+  if (S.boardChecks.includes(key)) return;
+  S.boardChecks.push(key);
+  const pos = sortedTable().findIndex((s) => s.team === S.teams[0]) + 1;
+  const need = OBJECTIVES[S.objective] ? OBJECTIVES[S.objective].need : 4;
+  if (pos <= need) { S.board = clamp(S.board + 3, 5, 100); mail('Diretoria', `Balanço da semana ${wk}: no caminho`, `Você está em ${pos}º lugar e dentro da meta (${objectiveText()}). A diretoria aprovou o rumo e a confiança subiu para ${Math.round(S.board)}%.`, true, { link: 'club' }); }
+  else { S.board = clamp(S.board - 2, 5, 100); mail('Diretoria', `Balanço da semana ${wk}: atenção`, `Você está em ${pos}º lugar, fora da meta (${objectiveText()}). A diretoria cobra reação; confiança atual ${Math.round(S.board)}%.`, false, { link: 'club' }); }
+}
+function maybeSpawnEvent() {
+  if (!S || S.seasonOver || S.pendingEvent) return;
+  if (Math.random() > 0.3) return;
+  const kinds = [
+    { id: 'fans', title: 'Torcida pede ingressos mais baratos', desc: 'A torcida organizada pede preço popular no próximo jogo em casa.', a: 'Aceitar: ingressos a 80% e torcida mais feliz', b: 'Recusar: manter o preço e focar na receita' },
+    { id: 'sponsor', title: 'Patrocinador quer ação extra no estádio', desc: 'O patrocinador oferece um pagamento extra por uma ação no estádio.', a: 'Aceitar: +R$ 2 milhões no caixa', b: 'Recusar: agradar a torcida' },
+  ];
+  S.pendingEvent = { ...pick(kinds), week: S.round };
+}
+function resolveEvent(v) {
+  const ev = S && S.pendingEvent; if (!ev) return;
+  if (ev.id === 'fans') {
+    if (v === 'a') { S.ticketPrice = 80; S.fanHappiness = clamp((S.fanHappiness || 60) + 8, 0, 100); toast('Ingressos a 80%: a torcida aprovou.'); }
+    else { S.fanHappiness = clamp((S.fanHappiness || 60) - 2, 0, 100); toast('Preço mantido.'); }
+  } else if (ev.id === 'sponsor') {
+    if (v === 'a') { S.cash += 2000000; fin('Ação extra do patrocinador', 2000000, 'receita'); S.board = clamp(S.board + 2, 5, 100); toast('Ação aceita: +R$ 2 milhões no caixa.'); }
+    else { S.fanHappiness = clamp((S.fanHappiness || 60) + 3, 0, 100); toast('Ação recusada: a torcida aprovou.'); }
+  }
+  S.pendingEvent = null; saveCareer(false); render();
+}
+function celebrateTitle() {
+  if (typeof document === 'undefined' || !document.body) return;
+  const old = document.getElementById('title-fx'); if (old) old.remove();
+  const d = document.createElement('div'); d.id = 'title-fx'; d.className = 'title-fx';
+  let html = '<div class="tfx-banner">🏆 CAMPEÃO! 🏆</div>';
+  for (let i = 0; i < 44; i++) { const l = Math.random() * 100, dl = Math.random() * .9, du = 2 + Math.random() * 1.8, c = ['#f5c542', '#46e0a1', '#3fa9ff', '#ff7fb0', '#ff9f45'][i % 5]; html += `<i class="confetti" style="left:${l}%;animation-delay:${dl}s;animation-duration:${du}s;background:${c}"></i>`; }
+  d.innerHTML = html; document.body.appendChild(d);
+  try { sfx.play('trophy'); } catch (e) {}
+  setTimeout(() => { try { d.remove(); } catch (e) {} }, 4200);
 }
 // ===== Partida ao vivo: início, HUD e painéis =====
 function remapFormation(ids, formation) {
@@ -5988,6 +6137,7 @@ function pickOppShooter(m) {
 }
 function matchGoal(m, side, scorer, pid, assist) {
   sfx.play(side === 'user' ? 'goal' : 'goalOpp');
+  try { sfx.play('crowd'); } catch (e) {}
   if (side === 'user') m.userScore++; else m.oppScore++;
   m.justScored = true;
   const team = side === 'user' ? S.teams[0] : S.teams[m.oppIdx];
@@ -6527,6 +6677,9 @@ function applyAfterMatch(m) {
   if ((S.unbeaten || 0) >= 5) unlockAch('invicto5');
   if (userWon && ug - og >= 4) unlockAch('goleada');
   completeWorks();
+  try { staffWeeklyEvent(); } catch (e) {}
+  try { boardCheckpoint(); } catch (e) {}
+  try { maybeSpawnEvent(); } catch (e) {}
   const notes = [];
   const planName = PLAN_LABEL[S.plan] || 'Principal';
   notes.push(`Plano ${planName}: ataque ${fmt1(eff.atk * 100)}%, defesa ${fmt1(eff.def * 100)}%, desgaste ${fmt1(eff.drain * 100)}%. Fôlego final do time: ${Math.round(m.stamina)}%.`);
@@ -6796,7 +6949,13 @@ function planSelect(v) {
 function tacSet(k, v) {
   const pl = curPlan();
   if (!pl || pl[k] === v) return;
+  const before = planEffect(pl);
   pl[k] = v; syncPlan();
+  const after = planEffect(pl);
+  ui.tacDiff = null;
+  const diff = {};
+  ['atk', 'def', 'mid', 'counter', 'drain', 'fouls'].forEach((key) => { const d = Math.round((after[key] - before[key]) * 100); if (d) diff[key] = d; });
+  if (Object.keys(diff).length) ui.tacDiff = diff;
   if (inMatch()) {
     addEvent(M.minute, `📋 Instrução alterada: ${k} → ${v}.`, 'info');
     updateMatchHud();
@@ -6844,8 +7003,10 @@ const handlers = {
   'club-sector': (el) => { if (ui.clubView) { ui.clubView.sector = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
   'sound-toggle': () => { sfx.toggle(); try { if (sfx.enabled) music.sync(ui.screen === 'match' && M && !M.ended); else music.stop(); } catch (e) {} renderTop(); },
   'quick-save': () => { if (!S) { toast('Nenhuma carreira ativa.'); return; } saveCareer(true); },
-  'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); saveCareer(false); renderTop(); },
-  'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); saveCareer(false); renderTop(); },
+  'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); document.body.classList.add('theme-swap'); setTimeout(() => { try { document.body.classList.remove('theme-swap'); } catch (e) {} }, 450); saveCareer(false); renderTop(); },
+  'staff-praise': () => staffPraise(),
+  'staff-bonus': () => staffBonus(),
+  'event-answer': (el) => resolveEvent(el.dataset.v),
   'bank-borrow': (el) => { const amt = +el.dataset.id || 5000000; S.bankLoan = (S.bankLoan || 0) + amt; S.cash += amt; fin('Empréstimo bancário', amt, 'outros'); saveCareer(false); toast('Empréstimo de ' + money(amt) + ' contratado.'); render(); },
   'bank-repay': () => { if (!S.bankLoan) return; const amt = Math.min(S.bankLoan, S.cash); S.bankLoan -= amt; S.cash -= amt; fin('Pagamento de empréstimo', -amt, 'outros'); saveCareer(false); toast('Pagamento de ' + money(amt) + ' realizado.'); render(); },
   'ticket-price': (el) => { S.ticketPrice = +el.dataset.id || 100; saveCareer(false); toast('Preço do ingresso: ' + S.ticketPrice + '%.'); render(); },
@@ -7091,6 +7252,7 @@ document.addEventListener('change', (e) => {
   else if (k === 'market-sort') { ui.marketSort = el.value; render(); }
   else if (k === 'market-country') { ui.marketCountry = el.value; render(); }
   else if (k === 'indiv-focus') { setIndivFocus(el.dataset.pid, el.value); }
+  else if (k === 'dev-focus') { const pp = findSquadPlayer(el.dataset.pid); if (pp) { pp.devFocus = el.value || null; saveCareer(false); toast(pp.devFocus ? `Foco de ${shortName(pp.name)}: ${ATTR_LABEL[pp.devFocus]}.` : `Foco de desenvolvimento de ${shortName(pp.name)} removido.`); render(); } }
 });
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); } });

@@ -821,3 +821,74 @@ body.light-theme .tfx-card { background: linear-gradient(165deg, #fff, #eef4fa);
 .obra-bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: .3rem; }
 .obra-bar > i { display: block; height: 100%; border-radius: 999px; background: repeating-linear-gradient(45deg, #f5c542 0 7px, rgba(245,197,66,.25) 7px 14px); background-size: 20px 20px; animation: sfc-stripes .7s linear infinite; }
 body.light-theme .obra-bar { background: rgba(0,0,0,.08); }
+
+/* ============ v26: táticas, treino, comissão, carreira, clube e áudio ============ */
+@keyframes sfc-view-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes sfc-bar-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes sfc-th-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes sfc-confetti { 0% { transform: translateY(-10vh) rotate(0); opacity: 1; } 100% { transform: translateY(105vh) rotate(720deg); opacity: .9; } }
+@keyframes sfc-banner { 0% { transform: scale(.5) translateY(-20px); opacity: 0; } 55% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes sfc-flash { 0% { filter: brightness(1.35); } 100% { filter: brightness(1); } }
+
+.view.view-enter { animation: sfc-view-in .26s ease both; }
+.cmp-row .bar i { transform-origin: left center; animation: sfc-bar-grow .55s cubic-bezier(.2,.8,.2,1) both; }
+.evo-chip.up em { color: #46e0a1; }
+.evo-chip.down em { color: #ff9a9a; }
+.attr-row.evo-row { background: rgba(245,197,66,.08); border-radius: .35rem; animation: sfc-evo-glow 1.6s ease-in-out 2; }
+.attr-row .evo-up { color: #46e0a1; font-weight: 900; font-size: .7rem; animation: sfc-float 1.4s ease-in-out infinite; display: inline-block; }
+
+/* Meta de treino */
+.train-goal { display: flex; align-items: center; gap: .45rem; padding: .45rem .55rem; margin-bottom: .5rem; border-radius: .6rem; border: 1px solid rgba(245,197,66,.4); background: rgba(245,197,66,.08); animation: sfc-fade-in .3s ease both; }
+.train-goal .tg-ico { font-size: 1.2rem; animation: sfc-float 2s ease-in-out infinite; }
+.train-goal.done { border-color: rgba(70,224,161,.5); background: rgba(70,224,161,.1); }
+
+/* Histórico de treinos */
+.train-hist { margin-top: .55rem; }
+.th-bars { display: flex; align-items: flex-end; gap: .3rem; height: 74px; padding: .25rem .1rem 0; }
+.th-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: .1rem; }
+.th-col i { display: block; width: 70%; min-height: 5px; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, #f5c542, #2dd4a0); transform-origin: bottom center; animation: sfc-th-grow .5s cubic-bezier(.2,.8,.2,1) both; }
+.th-col i.hurt { background: linear-gradient(180deg, #ff9a9a, #ff5a5a); }
+.th-val { font-size: .6rem; font-weight: 800; color: var(--gold); }
+.th-wk { font-size: .56rem; opacity: .65; }
+
+/* Clima da comissão */
+.morale-card { border-color: rgba(63,169,255,.25); animation: sfc-fade-in .3s ease both; }
+
+/* Mini campo da preparação */
+.mini-pitch { position: relative; height: 124px; margin-top: .5rem; border-radius: .6rem; overflow: hidden; background: repeating-linear-gradient(180deg, #1f9d55 0 16px, #1b8a4b 16px 32px); border: 1px solid rgba(255,255,255,.15); }
+.mini-pitch::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: rgba(255,255,255,.25); }
+.mini-pitch::after { content: ''; position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border: 2px solid rgba(255,255,255,.25); border-radius: 50%; }
+.mp-dot { position: absolute; transform: translate(-50%, -50%); min-width: 1.05rem; padding: .08rem .18rem; border-radius: 999px; font-size: .5rem; font-weight: 900; text-align: center; color: #05202a; background: #46e0a1; border: 2px solid rgba(0,0,0,.35); animation: sfc-pop-in .4s ease both; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.mp-dot.pos-GOL { background: #ffd23f; } .mp-dot.pos-ZAG { background: #3fa9ff; } .mp-dot.pos-LAT { background: #8ad4ff; }
+.mp-dot.pos-MEI { background: #b07cff; } .mp-dot.pos-ATA { background: #ff7fb0; } .mp-dot.empty { background: rgba(255,255,255,.35); color: #fff; }
+
+/* Mapa de calor */
+.heat-grid { display: flex; flex-direction: column; gap: 3px; border-radius: .5rem; overflow: hidden; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03); padding: 3px; }
+.heat-row { display: flex; gap: 3px; }
+.heat-cell { flex: 1; height: 34px; border-radius: 4px; animation: sfc-fade-in .5s ease both; }
+
+/* Gráfico do histórico de temporadas */
+.hist-chart { display: flex; align-items: flex-end; gap: .3rem; height: 80px; padding: .25rem .1rem; }
+.hc-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: .12rem; }
+.hc-col i { display: block; width: 70%; border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, #3fa9ff, #46e0a1); transform-origin: bottom center; animation: sfc-th-grow .55s cubic-bezier(.2,.8,.2,1) both; }
+.hc-col span { font-size: .56rem; opacity: .65; }
+
+/* Sala de troféus */
+.trophy-card { border-color: rgba(245,197,66,.3); }
+.trophy-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin-top: .35rem; }
+.trophy { display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .45rem .3rem; border-radius: .6rem; background: rgba(245,197,66,.08); border: 1px solid rgba(245,197,66,.25); animation: sfc-pop-in .4s ease both; }
+.trophy .tr-ico { font-size: 1.4rem; animation: sfc-pop-in .5s ease both; }
+.trophy b { font-size: 1.1rem; color: var(--gold); }
+.trophy span:last-child { font-size: .62rem; opacity: .7; }
+
+/* Eventos do clube */
+.event-card { border-color: rgba(63,169,255,.4); background: linear-gradient(160deg, rgba(63,169,255,.08), transparent); animation: sfc-pop-in .35s ease both; }
+
+/* Celebração de título */
+.title-fx { position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; }
+.tfx-banner { position: absolute; left: 50%; top: 28%; transform: translate(-50%, -50%); padding: .7rem 1.3rem; border-radius: 1rem; font-size: 1.5rem; font-weight: 900; color: #241a00; background: linear-gradient(135deg, #f5c542, #ffe89a); box-shadow: 0 14px 40px rgba(0,0,0,.5), 0 0 30px rgba(245,197,66,.6); animation: sfc-banner .6s cubic-bezier(.2,.8,.2,1) both; white-space: nowrap; }
+.confetti { position: absolute; top: 0; width: 9px; height: 14px; border-radius: 2px; opacity: .95; animation: sfc-confetti linear forwards; }
+
+/* Troca de tema e transições suaves */
+body, .card, .topbar, .drawer { transition: background-color .3s ease, color .3s ease, border-color .3s ease; }
+body.theme-swap { animation: sfc-flash .45s ease; }

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stritfc27 — Gerenciador de Futebol</title>
+    <style>
+        :root {
+            --primary: #10b981;
+            --primary-dark: #059669;
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.5rem 2rem;
+            background: var(--card-bg);
+            border-bottom: 1px solid #334155;
+        }
+        .logo {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--primary);
+        }
+        nav a {
+            color: var(--text-muted);
+            text-decoration: none;
+            margin-left: 1.5rem;
+            transition: color 0.2s;
+        }
+        nav a:hover {
+            color: var(--primary);
+        }
+        .hero {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            padding: 5rem 1rem;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .hero h1 {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            color: var(--text);
+        }
+        .hero h1 span {
+            color: var(--primary);
+        }
+        .hero p {
+            font-size: 1.2rem;
+            color: var(--text-muted);
+            margin-bottom: 2rem;
+        }
+        .btn {
+            background-color: var(--primary);
+            color: white;
+            padding: 0.75rem 2rem;
+            border-radius: 0.375rem;
+            text-decoration: none;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+        .btn:hover {
+            background-color: var(--primary-dark);
+        }
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 2rem;
+            padding: 4rem 2rem;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        .feature-card {
+            background: var(--card-bg);
+            padding: 2rem;
+            border-radius: 0.5rem;
+            border: 1px solid #334155;
+        }
+        .feature-card h3 {
+            margin-bottom: 0.5rem;
+            color: var(--primary);
+        }
+        .feature-card p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+        }
+        footer {
+            text-align: center;
+            padding: 2rem;
+            color: var(--text-muted);
+            border-top: 1px solid #334155;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">Stritfc27</div>
+        <nav>
+            <a href="#recursos">Recursos</a>
+            <a href="#sobre">Sobre</a>
+            <a href="#contato" class="btn" style="padding: 0.5rem 1rem; color: #fff;">Jogar</a>
+        </nav>
+    </header>
+
+    <main>
+        <section class="hero">
+            <h1>Domine o Futebol com <span>Stritfc27</span></h1>
+            <p>O motor definitivo de simulação e competições de futebol. Gerencie ligas, calendários e leve seu time à glória.</p>
+            <a href="#recursos" class="btn">Explorar Recursos</a>
+        </section>
+
+        <section id="recursos" class="features">
+            <div class="feature-card">
+                <h3>Motor de Competições</h3>
+                <p>Regras configuráveis por temporada, calendários avançados e suporte a campeonatos nacionais e continentais.</p>
+            </div>
+            <div class="feature-card">
+                <h3>Catálogo Global</h3>
+                <p>Clubes e ligas do mundo todo catalogados e prontos para integração em tempo real na sua carreira.</p>
+            </div>
+            <div class="feature-card">
+                <h3>Mata-Matas e Grupos</h3>
+                <p>Simulação completa de fases de grupos, play-offs europeus e chaves eliminatórias detalhadas.</p>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>&copy; 2026 Stritfc27. Todos os direitos reservados.</p>
+    </footer>
+
+</body>
+</html>

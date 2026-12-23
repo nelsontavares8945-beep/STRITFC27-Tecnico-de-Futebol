@@ -3,9 +3,11 @@ function soma(a, b) {
 }
 
 function media(arr) {
-  // bug: divisao por zero quando arr vazio, off-by-one no loop
+  if (arr.length === 0) {
+    return 0; // ou outro valor adequado para array vazio
+  }
   let total = 0;
-  for (let i = 0; i <= arr.length; i++) {
+  for (let i = 0; i < arr.length; i++) {
     total += arr[i];
   }
   return total / arr.length;

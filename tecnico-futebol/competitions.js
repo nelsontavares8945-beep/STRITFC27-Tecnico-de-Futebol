@@ -387,7 +387,7 @@
   function buildGroups(teams, groupSize, opts) {
     opts = opts || {};
     const r = opts.rng || rng(opts.seed || 51);
-    let list = shuffle(teams.slice(), r);
+    const list = shuffle(teams.slice(), r);
     const groups = [];
     const ng = Math.ceil(list.length / groupSize);
     for (let g = 0; g < ng; g++) groups.push(list.slice(g * groupSize, (g + 1) * groupSize));

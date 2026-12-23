@@ -3,9 +3,9 @@ function soma(a, b) {
 }
 
 function media(arr) {
-  // bug: divisao por zero quando arr vazio
+  if (arr.length === 0) return 0;
   let total = 0;
-  for (let i = 0; i <= arr.length; i++) { // off-by-one: deve ser <
+  for (let i = 0; i < arr.length; i++) {
     total += arr[i];
   }
   return total / arr.length;

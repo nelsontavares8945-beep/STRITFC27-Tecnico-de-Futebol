@@ -128,7 +128,6 @@
         out.push(round.map((m) => swap ? { home: m.away, away: m.home } : { home: m.home, away: m.away }));
       });
     }
-    // tenta equilibrar mando: se algum time tiver > (total+1)/2 em casa, inverte rodadas ímpares das voltas extras
     return out;
   }
   function checkRoundRounds(rounds, n) {
@@ -189,16 +188,12 @@
       const firstCycles = rules.format === 'split3' ? 3 : 2;
       const sp = rules.split;
       phases.push(basic('regular', 'Fase regular', firstCycles));
-      // divisão: metade de cima joga o grupo de cima, metade de baixo o de baixo
       const extraRounds = sp.extraCycles === 2 ? roundRobin(sp.groupSize, 2, r) : roundRobin(sp.groupSize, 1, r);
       extra = { top: [], bottom: [], groups: [] };
-      const perTeam = rules.rounds;
       phases = [Object.assign(phases[0], {
         after: sp.after, split: { groupSize: sp.groupSize, extraCycles: sp.extraCycles, pointsReset: false },
         buildSplit: true
       })];
-      // Rodadas extras são geradas depois de conhecida a classificação: modelo acima.
-      // Para o teste de calendário completo, criamos dois grupos de 6 por posição da fase regular.
       const top = idx.slice(0, sp.groupSize), bottom = idx.slice(sp.groupSize);
       const topRounds = extraRounds.map((rd) => rd.map((m) => ({ home: top[m.home], away: top[m.away] })));
       const botRounds = extraRounds.map((rd) => rd.map((m) => ({ home: bottom[m.home], away: bottom[m.away] })));
@@ -206,21 +201,19 @@
       phases.push({ id: 'split', name: sp.groupSize === 6 ? 'Grupo do título / grupo do rebaixamento' : 'Segunda fase', type: 'split', rounds: topRounds.map((rd, i) => rd.concat(botRounds[i] || [])), groups: { top, bottom } });
     } else if (rules.format === 'arg') {
       phases = [{ id: 'apertura', name: 'Apertura — fase regular', type: 'split_table', rounds: roundRobin(n, 1, r) }, { id: 'clausura', name: 'Clausura — fase regular', type: 'split_table', rounds: roundRobin(n, 1, r) }];
-      // nota: 1 turno = 29 rodadas com 30 clubes; o pedido cita 15 rodadas por torneio. Fica marcado como pendente.
     } else if (rules.format === 'col') {
-      const regular = roundRobin(n, 1, r); // 19 datas
+      const regular = roundRobin(n, 1, r);
       phases = [{ id: 'apertura', name: 'Apertura', type: 'col', rounds: regular }, { id: 'finalizacion', name: 'Finalización', type: 'col', rounds: regular.map((rd) => rd.map((m) => ({ home: m.away, away: m.home }))) }];
     } else if (rules.format === 'uru') {
       const ap = roundRobin(n, 1, r);
       const cl = roundRobin(n, 1, r).map((rd) => rd.map((m) => ({ home: m.away, away: m.home })));
-      const inter = roundRobin(8, 1, r); // dois grupos de 8 = uma volta (7 jogos)
+      const inter = roundRobin(8, 1, r);
       phases = [{ id: 'apertura', name: 'Apertura', type: 'table', rounds: ap }, { id: 'intermedio', name: 'Intermedio', type: 'intermedio', rounds: inter, groups: 2 }, { id: 'clausura', name: 'Clausura', type: 'table', rounds: cl }];
     } else if (rules.format === 'par') {
       const a = roundRobin(n, 2, r); const b = roundRobin(n, 2, r).map((rd) => rd.map((m) => ({ home: m.away, away: m.home })));
       phases = [{ id: 'apertura', name: 'Apertura', type: 'table', rounds: a }, { id: 'clausura', name: 'Clausura', type: 'table', rounds: b }];
     } else throw new Error('Formato não suportado: ' + rules.format);
 
-    // ordem inicial aleatória aplicada aos nomes reais
     const label = (i) => names[idx[i]];
     phases.forEach((ph) => ph.rounds.forEach((rd) => rd.forEach((m) => { m.home = label(m.home); m.away = label(m.away); })));
     if (extra && extra.top) {
@@ -230,7 +223,6 @@
     return { divisionId, rules, teamNames: names, phases, extra, split: rules.split || null };
   }
 
-  /* Verificação de jogos por time por fase (sem a parte dinâmica do split). */
   function validateLeagueSchedule(sched, expectedGames) {
     const rules = sched.rules;
     let games = {};
@@ -241,7 +233,6 @@
     sched.phases.forEach((ph) => {
       if (ph.id === 'regular') { addGames(ph.rounds); checkRoundRounds(ph.rounds.map((rd) => rd.map((m) => ({ home: sched.teamNames.indexOf(m.home), away: sched.teamNames.indexOf(m.away) }))), sched.teamNames.length); }
       else if (ph.id === 'split') {
-        const top = new Set(sched.teamNames.slice(0, 0)); // marcador: grupos dinâmicos
         addGames(ph.rounds);
         checkRoundRounds(ph.rounds.map((rd) => rd.map((m) => ({ home: sched.teamNames.indexOf(m.home), away: sched.teamNames.indexOf(m.away) }))), sched.teamNames.length);
       } else {
@@ -255,9 +246,6 @@
     return { gamesPerTeam: min === max ? min : min + '..' + max, totalGames: vals.reduce((a, b) => a + b, 0) / 2, phases: sched.phases.length };
   }
 
-  /* ---------- Mata-mata / copas ---------- */
-  /* Bracket com byes: número de participantes -> próxima potência de 2.
-     Cada fase: { name, legs:1|2, matches:[{home,away,legs,winner}] } */
   function buildKnockout(teamNames, opts) {
     opts = opts || {};
     const r = opts.rng || rng(opts.seed || 7);
@@ -268,16 +256,14 @@
     const isPow2 = (x) => (x & (x - 1)) === 0;
     let firstRound; let nextSize;
     if (isPow2(E) && (!opts.byeTo || E <= opts.byeTo)) {
-      // todos entram na primeira fase
       firstRound = [];
       for (let i = 0; i < E; i += 2) firstRound.push({ home: entrants[i], away: entrants[i + 1] });
       nextSize = E / 2;
     } else {
-      // alvo = maior potência de 2 menor que E; quem sobra vira bye na primeira fase
       let target = 1; while (target * 2 < E) target *= 2;
       if (opts.byeTo && target > opts.byeTo) target = opts.byeTo;
-      const M = E - target; // partidas da primeira fase
-      const B = target - M; // byes
+      const M = E - target;
+      const B = target - M;
       if (M < 1) throw new Error('Participantes insuficientes para o mata-mata');
       firstRound = [];
       for (let i = 0; i < M * 2; i += 2) firstRound.push({ home: entrants[i], away: entrants[i + 1] });
@@ -331,9 +317,6 @@
     return cup;
   }
 
-  /* ---------- Continentais ---------- */
-  /* Sorteio de fase de liga: cada clube enfrenta matchesPerTeam adversários distintos,
-     metade em casa e metade fora, sem repetir confronto. */
   function drawLeaguePhase(teams, matchesPerTeam, opts) {
     opts = opts || {};
     const r = opts.rng || rng(opts.seed || 99);
@@ -353,7 +336,6 @@
           let bad = false;
           for (let i = 0; i < pool.length; i++) {
             const a = pool[i]; if (used.has(a)) continue;
-            // candidatos: adversário novo, disponível, país diferente; prioriza quem ainda precisa de mando
             let cands = pool.filter((b) => b !== a && !used.has(b) && !played[a].has(b) && (!same(a) || same(a) !== same(b)));
             if (cands.length) {
               const canHomeA = home[a] < half, canAwayA = away[a] < half;
@@ -383,7 +365,7 @@
     }
     throw new Error('Não foi possível sortear a fase de liga');
   }
-  /* Fase de grupos: grupos de 4, turno e returno (6 rodadas). */
+
   function buildGroups(teams, groupSize, opts) {
     opts = opts || {};
     const r = opts.rng || rng(opts.seed || 51);
@@ -400,7 +382,7 @@
     });
     return { groups, rounds };
   }
-  /* Playoffs europeus: 9º a 24º jogam ida e volta; vencedores entram nas oitavas com 1º a 8º. */
+
   function buildUefaKnockout(standingsTop24) {
     const top8 = standingsTop24.slice(0, 8).map((x) => x.team);
     const pairs = [];

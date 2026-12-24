@@ -948,3 +948,20 @@ body.theme-swap { animation: sfc-flash .45s ease; }
 .tn-item .ic{flex:none;}
 .tn-item .cnt{margin-left:auto;background:var(--primary);color:#fff;border-radius:999px;font-size:.6rem;font-weight:900;padding:.06rem .4rem;}
 @media (max-width:900px){ .tn-group{font-size:.68rem;padding:.28rem .5rem;} }
+
+/* ===== SM27 v39: topbar compacta (nav em linha propria) ===== */
+@media (max-width:1100px), (max-height:560px){
+  .topbar{flex-wrap:wrap;row-gap:.22rem;column-gap:.4rem;}
+  .topnav{order:20;flex:1 0 100%;gap:.2rem;overflow-x:auto;}
+  .tn-group{font-size:.7rem;padding:.26rem .5rem;}
+  .tb-club{max-width:9rem;}
+  .nav-dropdown{top:calc(5.1rem + env(safe-area-inset-top));max-height:70vh;}
+}
+@media (max-height:560px) and (max-width:1000px){
+  .brand-mini{display:none;}
+  .tb-club{max-width:7.5rem;}
+  .tb-cash{font-size:.78rem;}
+  .tb-week{font-size:.66rem;margin-left:.1rem;}
+  .icon-btn{min-width:30px;height:30px;}
+  .tn-group{font-size:.68rem;padding:.24rem .46rem;}
+}

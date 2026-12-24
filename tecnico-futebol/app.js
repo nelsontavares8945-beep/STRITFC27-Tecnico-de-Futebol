@@ -252,6 +252,7 @@ const ui = {
   staffRole: 'assistant',
   ledgerAll: false,
   calOpen: {},
+  navGroup: null,
 };
 
 // ===== Toast e modal =====
@@ -5635,12 +5636,22 @@ const NAV = [
   ['dressing', '🏟️', 'Vestiário'], ['rivals', '⚔️', 'Rivalidades'], ['offers', '📨', 'Propostas'], ['staff', '🧑‍🏫', 'Comissão e obras'],   ['club', '🏟️', 'Meu clube'], ['career', '📜', 'Carreira'], ['skills', '🧠', 'Atributos'], ['inbox', '✉️', 'Mensagens'], ['save', '💾', 'Salvar carreira'],
   ['contracts', '📝', 'Contratos'], ['finance', '💰', 'Finanças'],
 ];
+const NAV_GROUPS = [
+  { key:'main', label:'Principal', items:[['home','🏠','Central'], ['missions','📋','Missões'], ['inbox','✉️','Mensagens']] },
+  { key:'squad', label:'Elenco', items:[['squad','👥','Elenco'], ['lineup','👕','Escalação'], ['medical','🏥','DM'], ['contracts','📝','Contratos']] },
+  { key:'tactics', label:'Tática', items:[['tactics','🎯','Tática e treino'], ['skills','🧠','Atributos'], ['stats','📊','Estatísticas']] },
+  { key:'comps', label:'Competições', items:[['calendar','📅','Calendário'], ['league','🏆','Campeonato'], ['cup','🏅','Copa'], ['continental','🌎','Continental']] },
+  { key:'market', label:'Mercado', items:[['market','🔄','Mercado'], ['youth','🌱','Base'], ['scout','🔭','Olheiros'], ['offers','📨','Propostas']] },
+  { key:'club', label:'Clube', items:[['club','🏟️','Meu clube'], ['finance','💰','Finanças'], ['staff','🧑‍🏫','Comissão'], ['fans','🎟️','Torcida'], ['sponsors','🤝','Patrocínios'], ['dressing','🏟️','Vestiário'], ['rivals','⚔️','Rivalidades']] },
+  { key:'career', label:'Carreira', items:[['career','📜','Carreira'], ['save','💾','Salvar']] },
+];
 function go(screen) {
   ui.screen = screen;
   ui.sameScreen = false;
   ui.selSlot = null;
   ui.comparePid = null;
   closeDrawer();
+  ui.navGroup = null;
   render();
 }
 function openDrawer() { const d = $('#drawer'); if (d) { d.removeAttribute('hidden'); d.classList.add('open'); } $('#scrim').classList.add('show'); }
@@ -5721,10 +5732,33 @@ function renderTop() {
 function renderNav() {
   const u = S.teams[0];
   const unread = S.inbox.filter((m) => !m.read).length;
-  $('#drawer').innerHTML = `
+  const cntFor = (k) => (k === 'inbox' ? unread : k === 'offers' ? S.offers.length : k === 'missions' ? (claimableMissionsCount() + (dailyCanClaim() ? 1 : 0)) : 0);
+  const drawer = document.getElementById('drawer');
+  if (drawer) {
+    drawer.innerHTML = `
     <div class="drawer-head"><span class="crest big" style="background:linear-gradient(135deg,${u.c1},${u.c2})">${esc(u.abbr)}</span><div><div class="drawer-title">${esc(u.name)}</div><div class="drawer-sub">Técnico: ${esc(S.coach)}</div></div></div>
-    ${NAV.map(([k, ic, lb]) => { const cnt = k === 'inbox' ? unread : k === 'offers' ? S.offers.length : k === 'missions' ? (claimableMissionsCount() + (dailyCanClaim() ? 1 : 0)) : 0; return `<button type="button" class="dn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${ic}</span>${lb}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('')}
+    ${NAV.map(([k, ic, lb]) => { const cnt = cntFor(k); return `<button type="button" class="dn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${ic}</span>${lb}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('')}
     <div class="drawer-foot">STRITFC27 · Temporada ${S.season} · Semana ${Math.min(S.round + 1, S.schedule.length)} de ${S.schedule.length}<br>Dificuldade: ${esc(DIFFS[S.difficulty].label)} · Reputação ${S.rep}</div>`;
+  }
+  const tn = document.getElementById('topnav');
+  if (tn) {
+    tn.innerHTML = NAV_GROUPS.map((g) => {
+      const active = g.items.some(([k]) => ui.screen === k);
+      return `<button type="button" class="tn-group ${active ? 'on' : ''} ${ui.navGroup === g.key ? 'open' : ''}" data-action="nav-group" data-group="${g.key}">${esc(g.label)} ▾</button>`;
+    }).join('');
+  }
+  const dd = document.getElementById('nav-dropdown');
+  if (dd) {
+    if (!ui.navGroup) { dd.hidden = true; dd.innerHTML = ''; }
+    else {
+      const g = NAV_GROUPS.find((x) => x.key === ui.navGroup);
+      dd.hidden = false;
+      dd.innerHTML = g.items.map(([k, ic, lb]) => {
+        const cnt = cntFor(k);
+        return `<button type="button" class="tn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${ic}</span>${esc(lb)}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
+      }).join('');
+    }
+  }
 }
 function slotLabel(sl) {
   return `${sl.club} · ${sl.coach} · Temporada ${sl.season} · Semana ${Math.min(sl.round + 1, sl.schedLen)} de ${sl.schedLen}${sl.seasonOver ? ' · encerrada' : ''}`;
@@ -8876,6 +8910,7 @@ function trainPeriod(v) { if (!PERIODS[v]) return; S.train.period = v; saveCaree
 // ===== Ações (delegação de eventos) =====
 const handlers = {
   'menu': () => openDrawer(),
+  'nav-group': (el) => { const g = el.dataset.group; ui.navGroup = (ui.navGroup === g) ? null : g; renderNav(); },
   'close-drawer': () => closeDrawer(),
   'go': (el) => { if (ui.screen === 'match' && M && !M.ended) { closeDrawer(); toast('Termine a partida antes de sair.'); return; } ui.leagueRound = null; go(el.dataset.screen); },
   'alerts-toggle': () => { ui.alertsAll = !ui.alertsAll; render(); },
@@ -9145,6 +9180,7 @@ handlers['nego-years'] = (el) => { if (ui.nego) { ui.nego.years = +el.dataset.id
 handlers['player-raise-do'] = () => { if (ui.raisePid) { doRaiseAccept(ui.raisePid); ui.raisePid = null; closeModal(); } };
 document.addEventListener('click', (e) => {
   const inside = !!(e.target.closest('#topnav') || e.target.closest('#nav-dropdown'));
+  if (!inside && ui.navGroup) { ui.navGroup = null; renderNav(); }
   const el = e.target.closest('[data-action]');
   if (el && !el.disabled) {
     const fn = handlers[el.dataset.action];
@@ -9172,7 +9208,7 @@ document.addEventListener('change', (e) => {
   else if (k === 'dev-focus') { const pp = findSquadPlayer(el.dataset.pid); if (pp) { pp.devFocus = el.value || null; saveCareer(false); toast(pp.devFocus ? `Foco de ${shortName(pp.name)}: ${ATTR_LABEL[pp.devFocus]}.` : `Foco de desenvolvimento de ${shortName(pp.name)} removido.`); render(); } }
 });
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); if (ui.navGroup) { ui.navGroup = null; renderNav(); } } });
 
 // ===== Início =====
 render();

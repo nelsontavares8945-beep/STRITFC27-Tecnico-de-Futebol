@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#050810">
 <title>STRITFC27 — Técnico de Futebol</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=88">
-<link rel="stylesheet" href="styles.css?v=88">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=89">
+<link rel="stylesheet" href="styles.css?v=89">
 </head>
 <body>
 
@@ -18,6 +18,7 @@
   <header class="topbar">
     <button class="icon-btn" type="button" data-action="menu" aria-label="Abrir menu">☰</button>
     <span class="brand-mini">STRITFC27</span>
+    <nav class="topnav" id="topnav" aria-label="Menu principal"></nav>
     <span class="tb-club" id="tb-club"></span>
     <span class="spacer"></span>
     <span class="tb-cash" id="tb-cash"></span>
@@ -29,6 +30,7 @@
     <button class="icon-btn tb-mail" type="button" data-action="go" data-screen="inbox" aria-label="Mensagens">✉<span class="dot-badge" id="tb-badge"></span></button>
   </header>
   <aside class="drawer" id="drawer" aria-label="Menu do jogo" hidden></aside>
+  <div class="nav-dropdown" id="nav-dropdown" hidden></div>
   <div class="scrim" id="scrim" data-action="close-drawer"></div>
   <main class="view" id="view"></main>
 </div>
@@ -42,6 +44,6 @@
 <script src="crest-data.js"></script>
 <script src="crest-data-extra.js"></script>
 <script src="competitions.js?v=1"></script>
-<script src="app.js?v=88"></script>
+<script src="app.js?v=89"></script>
 </body>
 </html>

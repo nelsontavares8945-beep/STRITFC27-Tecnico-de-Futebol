@@ -1504,7 +1504,7 @@ function openDMDecision(id) {
     Como aconteceu: ${esc(p.injCause || 'durante as atividades do clube')}.<br>
     Tempo estimado de recuperação: <b>${weeks} semana(s)</b> de jogo · retorno previsto: semana ${Math.min(retWeek + 1, S.schedule.length)} (${weekDate(retWeek)}).<br>
     Procedimentos: ${esc(procs.join(', '))}.<br>
-    <span class="small muted">Você decide: mandar para o Departamento Médico (ele fica em recuperação pelo tempo estimado e depois você entrega ele novamente ao time) ou vender o jogador.</span>${sellNote ? `<br><span class="small" style="color:#ffb35c">${esc(sellNote)}</span>` : ''}</div>
+    <span class="small muted">Você decide: mandar para o Departamento Médico (ele fica em recuperação pelo tempo estimado e depois você entrega ele novamente ao time) ou vender o jogador.</span>${sellNote ? `<br><span class="small tone-warn">${esc(sellNote)}</span>` : ''}</div>
     <div class="m-actions"><button class="btn ghost small" data-action="close-modal">Decidir depois</button><button class="btn danger small" data-action="dm-sell" data-id="${p.id}" ${canSell ? '' : 'disabled'}>💸 Vender</button><button class="btn primary small" data-action="dm-send" data-id="${p.id}">🏥 Departamento Médico</button></div>`);
 }
 function sendToDM(id) {

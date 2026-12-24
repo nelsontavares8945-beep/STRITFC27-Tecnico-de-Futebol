@@ -352,6 +352,7 @@ h1,h2,h3,h4,p{margin:0;}
 .attr-row .an{width:5.4rem;color:var(--muted);font-weight:700;font-size:.68rem;text-transform:uppercase;letter-spacing:.04em;}
 .attr-row .av{width:1.75rem;text-align:right;font-weight:900;}
 .attr-row .bar{flex:1;}
+.tone-warn{color:#ffb35c;}
 .toast{position:fixed;left:50%;bottom:calc(1.1rem + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;background:linear-gradient(135deg,#0d3a2c,#08281f);border:1px solid #2e8a66;color:#d6fbe9;font-weight:700;font-size:.82rem;padding:.55rem .95rem;border-radius:.75rem;box-shadow:var(--shadow);max-width:90vw;text-align:center;backdrop-filter:blur(8px);}
 
 /* Aviso para girar o telefone */
@@ -630,8 +631,8 @@ body.light-theme {
   --primary: #2563eb;
   --primary-2: #1d4ed8;
   --primary-glow: rgba(37,99,235,.2);
-  --green: #16a34a;
-  --gold: #b8860b;
+  --green: #15803d;
+  --gold: #8a6400;
   --gold-2: #9a7209;
   --red: #dc2626;
   --cyan: #0284c7;
@@ -657,7 +658,16 @@ body.light-theme .dn-item.on { color: var(--primary); }
 body.light-theme .tn-group { color: var(--text); }
 body.light-theme .tn-group.on { color: var(--primary); }
 body.light-theme .trait-tag { color: var(--violet); }
-body.light-theme .tag { color: var(--green); border-color: rgba(22,163,74,.35); }
+body.light-theme .chip { color: var(--text); background: rgba(15,23,42,.05); border-color: rgba(0,0,0,.14); }
+body.light-theme .btn.ghost { background: rgba(15,23,42,.05); border-color: rgba(0,0,0,.16); }
+body.light-theme .icon-btn { background: rgba(15,23,42,.06); border-color: rgba(0,0,0,.14); }
+body.light-theme .icon-btn:hover { background: rgba(15,23,42,.1); border-color: rgba(0,0,0,.24); }
+body.light-theme .chip.on { color: var(--primary); background: rgba(37,99,235,.12); border-color: rgba(37,99,235,.4); }
+body.light-theme .tab.on { color: var(--primary); }
+body.light-theme .msg, body.light-theme .opt { background: rgba(15,23,42,.04); }
+body.light-theme .msg .body, body.light-theme .m-desc { color: var(--muted); }
+body.light-theme .tone-warn { color: #b45309; }
+body.light-theme .tag { color: var(--green); border-color: rgba(21,128,61,.35); }
 body.light-theme .tag.warn { color: var(--gold-2); border-color: rgba(217,119,6,.35); }
 body.light-theme .tag.gold { color: var(--gold-2); }
 body.light-theme .tag.red { color: var(--red); border-color: rgba(220,38,38,.35); }
@@ -699,6 +709,7 @@ body.light-theme .result-hero {
   --primary: #7fb2ff;
   --primary-glow: rgba(127,178,255,.3);
   --gold: #f5c542;
+  --green: #7ff0c3;
   color: var(--text);
 }
 body.light-theme .view.match-view .m-panel .p-hint { color: var(--muted); }

@@ -2267,20 +2267,31 @@ function hydrate(o) {
   if (typeof o.dressing.transferRequests !== 'number') o.dressing.transferRequests = 0;
   return o;
 }
+function setRaw(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function delRaw(k) { try { localStorage.removeItem(k); } catch (e) {} }
 function saveCareer(showMsg) {
   if (!S) return false;
   S.savedAt = Date.now();
   S.slot = S.slot || 1;
-  try {
-    // Guarda uma cópia do save anterior a cada 2 minutos, para recuperar se o save quebrar.
-    const bakAt = +(localStorage.getItem(bakKey(S.slot) + '_at') || 0);
-    const raw = localStorage.getItem(slotKey(S.slot));
-    if (raw && Date.now() - bakAt > 120000) {
-      localStorage.setItem(bakKey(S.slot), raw);
-      localStorage.setItem(bakKey(S.slot) + '_at', String(Date.now()));
+  let raw = '';
+  try { raw = JSON.stringify(S); } catch (e) { toast('Não foi possível salvar neste navegador.'); return false; }
+  // A cópia de segurança fica em chave separada e NUNCA bloqueia o save principal.
+  const prevRaw = readSlotRaw(S.slot);
+  if (!setRaw(slotKey(S.slot), raw)) {
+    // Espaço cheio: libera cópias de segurança para abrir espaço e tenta de novo.
+    delRaw(bakKey(S.slot)); delRaw(bakKey(S.slot) + '_at');
+    if (!setRaw(slotKey(S.slot), raw)) {
+      for (let n = 1; n <= 3; n++) { if (n !== S.slot) { delRaw(bakKey(n)); delRaw(bakKey(n) + '_at'); } }
+      if (!setRaw(slotKey(S.slot), raw)) { toast('Não foi possível salvar neste navegador.'); return false; }
     }
-    localStorage.setItem(slotKey(S.slot), JSON.stringify(S));
-  } catch (e) { toast('Não foi possível salvar neste navegador.'); return false; }
+  }
+  // Só agora, e sem poder quebrar o save: guarda uma cópia do save anterior a cada 2 minutos.
+  try {
+    const bakAt = +(localStorage.getItem(bakKey(S.slot) + '_at') || 0);
+    if (prevRaw && Date.now() - bakAt > 120000) {
+      if (setRaw(bakKey(S.slot), prevRaw)) setRaw(bakKey(S.slot) + '_at', String(Date.now()));
+    }
+  } catch (e) {}
   if (showMsg) toast('Carreira salva no espaço ' + S.slot + '!');
   return true;
 }

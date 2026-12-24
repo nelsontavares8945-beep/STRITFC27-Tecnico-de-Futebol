@@ -235,6 +235,15 @@ const MISS_OPP = ['chuta de longe e a bola passa por cima.', 'cabeceia pra fora!
 
 // ===== Estado =====
 const SAVE_PREFIX = 'stritfc27_v4_slot';
+const THEME_KEY = 'stritfc27_theme';
+function readTheme() { try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; } }
+function writeTheme(t) { try { localStorage.setItem(THEME_KEY, t === 'light' ? 'light' : 'dark'); } catch (e) {} }
+function applyTheme(t) {
+  const light = t === 'light';
+  if (document.body) document.body.classList.toggle('light-theme', light);
+  writeTheme(light ? 'light' : 'dark');
+  if (light) scheduleLightFix(); else clearLightFix();
+}
 const LEGACY_V3_KEY = 'stritfc27_career_v3';
 let S = null;   // carreira
 let M = null;   // partida ao vivo
@@ -1964,8 +1973,17 @@ function parseSave(raw) {
     return null;
   } catch (e) { return null; }
 }
+function bakKey(n) { return SAVE_PREFIX + n + '_bak'; }
 function readSlotRaw(n) { try { return localStorage.getItem(slotKey(n)); } catch (e) { return null; } }
-function readSlot(n) { const raw = readSlotRaw(n); return raw ? parseSave(raw) : null; }
+function readBakRaw(n) { try { return localStorage.getItem(bakKey(n)); } catch (e) { return null; } }
+function readSlot(n) {
+  const raw = readSlotRaw(n);
+  const o = raw ? parseSave(raw) : null;
+  if (o) return o;
+  // Save corrompido ou ilegível: tenta a cópia de segurança.
+  const bak = readBakRaw(n);
+  return bak ? parseSave(bak) : null;
+}
 function legacyV3() { try { const raw = localStorage.getItem(LEGACY_V3_KEY); return raw ? parseSave(raw) : null; } catch (e) { return null; } }
 function ensureLegacyMigrated() {
   try {
@@ -2253,7 +2271,16 @@ function saveCareer(showMsg) {
   if (!S) return false;
   S.savedAt = Date.now();
   S.slot = S.slot || 1;
-  try { localStorage.setItem(slotKey(S.slot), JSON.stringify(S)); } catch (e) { toast('Não foi possível salvar neste navegador.'); return false; }
+  try {
+    // Guarda uma cópia do save anterior a cada 2 minutos, para recuperar se o save quebrar.
+    const bakAt = +(localStorage.getItem(bakKey(S.slot) + '_at') || 0);
+    const raw = localStorage.getItem(slotKey(S.slot));
+    if (raw && Date.now() - bakAt > 120000) {
+      localStorage.setItem(bakKey(S.slot), raw);
+      localStorage.setItem(bakKey(S.slot) + '_at', String(Date.now()));
+    }
+    localStorage.setItem(slotKey(S.slot), JSON.stringify(S));
+  } catch (e) { toast('Não foi possível salvar neste navegador.'); return false; }
   if (showMsg) toast('Carreira salva no espaço ' + S.slot + '!');
   return true;
 }
@@ -2268,7 +2295,7 @@ function undoLast() {
   const theme = S.theme;
   S = hydrate(S.lastUndo.data);
   S.slot = slot; S.theme = theme;
-  document.body.classList.toggle('light-theme', (S.theme || 'dark') === 'light');
+  applyTheme(S.theme || 'dark');
   ensureCareerWorld(); ensureLineup(); ensureRoles(); syncPlan();
   S.lastUndo = null;
   saveCareer(false);
@@ -2284,7 +2311,7 @@ function loadSlot(n) {
   const o = readSlot(n);
   if (!o) { toast('Espaço vazio.'); return false; }
   S = hydrate(o); ui.slot = n;
-  document.body.classList.toggle('light-theme', (S.theme || 'dark') === 'light');
+  applyTheme(S.theme || 'dark');
   ensureWeeklyChallenge(); ensureCareerChallenges();
   ensureCareerWorld();
   ensureLineup(); ensureRoles(); syncPlan();
@@ -2293,7 +2320,7 @@ function loadSlot(n) {
   return true;
 }
 function continueCareer() { return loadSlot(ui.slot || 1); }
-function deleteSlot(n) { try { localStorage.removeItem(slotKey(n)); } catch (e) {} toast('Espaço ' + n + ' apagado.'); render(); }
+function deleteSlot(n) { try { localStorage.removeItem(slotKey(n)); localStorage.removeItem(bakKey(n)); localStorage.removeItem(bakKey(n) + '_at'); } catch (e) {} toast('Espaço ' + n + ' apagado.'); render(); }
 function exportSaveString() { if (!S) return ''; S.savedAt = Date.now(); return JSON.stringify(S); }
 function importSaveString(text, slot) {
   let o = null;
@@ -2682,7 +2709,7 @@ function startCareer() {
     train: { focus: 'fisico', focuses: ['fisico'], intensity: 'media', period: 'manutencao', indiv: [] }, trainedRound: -1, trainReport: null,
     staff, staffMarket: genStaffMarket(), fac: { training: 1, medical: 1, youth: 1, analysis: 1, goleiros: 1 }, works: null,
     finance: { ledger: [], debt: 0, creditRating: 60, budget: 0, interest: 0, revenue: 0, expenses: 0 }, rep: 34, unbeaten: 0,
-    fanHappiness: 60, ticketPrice: 100, sponsorDeal: null, bankLoan: 0, favorites: [], gamePlans: {}, theme: 'dark', tutorialDone: false, merchRevenue: 0,
+    fanHappiness: 60, ticketPrice: 100, sponsorDeal: null, bankLoan: 0, favorites: [], gamePlans: {}, theme: readTheme(), tutorialDone: false, merchRevenue: 0,
     dressing: { cohesion: 60, leaders: [], conflicts: [], talks: 0, lastTalkRound: -1, classicWins: 0 }, rivalries: {}, oppStudy: null, classicWins: 0, oppStudies: 0,
     contracts: { renewals: 0, releases: 0, lastRenewRound: -1 }, academy: { level: 1, trained: 0, promoted: 0, lastPromoRound: -1, budget: 0, gems: 0 }, medical: { injuryRisk: 30, rehabProgress: 0, medicalBudget: 0, injuryHistory: 0 },
     weeklyChallenge: null, challenges: [], division: 1, prevCupChamp: null, superCupPending: false, continental: null, lastUndo: null,
@@ -2696,7 +2723,7 @@ function startCareer() {
     market: [], inbox: [], goals: {}, lastResult: null, savedAt: Date.now(),
   };
   S.tactics = S.plans.principal;
-  document.body.classList.toggle('light-theme', (S.theme || 'dark') === 'light');
+  applyTheme(S.theme || 'dark');
   if (S.leagueFull) { S.fixtures = makeLeagueFixtures(); S.schedule = buildSchedule(); }
   S.objective = objectiveFor();
   ensureWeeklyChallenge(); ensureCareerChallenges();
@@ -5935,7 +5962,8 @@ function renderLanding() {
       <div class="stack" style="gap:.35rem">${cards}</div>
       <div class="row wrap" style="justify-content:center;gap:.45rem;margin-top:.2rem">
         <button class="btn gold big" data-action="new-form">＋ Nova carreira no espaço ${ui.slot}</button>
-        ${slots.some((s) => s.o) ? `<button class="btn ghost small" data-action="import-open">Importar backup</button>` : `<button class="btn ghost small" data-action="import-open">Importar backup</button>`}
+        <button class="btn ghost small" data-action="import-open">Importar backup</button>
+        <button class="btn ghost small" data-action="theme-toggle">${document.body.classList.contains('light-theme') ? '☀️ Modo claro' : '🌙 Modo escuro'}</button>
       </div>
       <p class="small muted">Funciona no celular deitado. Seu progresso fica salvo neste aparelho. Carreiras antigas da v3 são migradas automaticamente para o espaço 1 sem apagar os dados originais.</p>
     </div>`;
@@ -9060,7 +9088,13 @@ const handlers = {
   'club-sector': (el) => { if (ui.clubView) { ui.clubView.sector = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
   'sound-toggle': () => { sfx.toggle(); renderTop(); },
   'quick-save': () => { if (!S) { toast('Nenhuma carreira ativa.'); return; } saveCareer(true); },
-  'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); document.body.classList.add('theme-swap'); setTimeout(() => { try { document.body.classList.remove('theme-swap'); } catch (e) {} }, 450); saveCareer(false); if (S.theme === 'light') scheduleLightFix(); else clearLightFix(); renderTop(); },
+  'theme-toggle': () => {
+    const next = document.body.classList.contains('light-theme') ? 'dark' : 'light';
+    applyTheme(next);
+    if (S) { S.theme = next; saveCareer(false); }
+    document.body.classList.add('theme-swap'); setTimeout(() => { try { document.body.classList.remove('theme-swap'); } catch (e) {} }, 450);
+    if (S) renderTop(); else renderLanding();
+  },
   'staff-praise': () => staffPraise(),
   'staff-bonus': () => staffBonus(),
   'event-answer': (el) => resolveEvent(el.dataset.v),
@@ -9324,8 +9358,12 @@ if (window.MutationObserver) {
     if (el) lightObserver.observe(el, { childList: true, subtree: true });
   });
 }
+applyTheme(readTheme());
 render();
 requestAnimationFrame(loop);
+// Salva ao sair ou ao trocar de aba, para não perder progresso no celular.
+document.addEventListener('visibilitychange', () => { try { if (document.hidden && S) saveCareer(false); } catch (e) {} });
+window.addEventListener('pagehide', () => { try { if (S) saveCareer(false); } catch (e) {} });
 // Auto-save silencioso a cada 3 minutos quando há carreira ativa.
 setInterval(() => { try { if (S && !ui.landingForm) saveCareer(false); } catch (e) {} }, 180000);
 // Atalho de teclado: Ctrl/Cmd+S salva a carreira.

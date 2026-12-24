@@ -21,11 +21,13 @@ jobs:
           set -euo pipefail
           BASE="https://tecnico-de-futebol-yq3g9a.freebuff.site"
           mkdir -p tecnico-futebol
-          for f in index.html styles.css app.js catalog.js catalog-sfc.js real-rosters.js crest-data.js crest-data-extra.js; do
+          for f in index.html styles.css app.js favicon.svg catalog.js catalog-sfc.js real-rosters.js crest-data.js crest-data-extra.js competitions.js; do
             curl -fsSL --retry 3 "$BASE/$f" -o "tecnico-futebol/$f"
             echo "OK $f $(wc -c < "tecnico-futebol/$f")"
           done
           rm -f tecnico-futebol/backup-styles-v3.css
+          rm -f tecnico-futebol/sm27.css tecnico-futebol/sm27-nav.js
+          rm -f tecnico-futebol/app.js.chunk00 tecnico-futebol/app.js.part00 tecnico-futebol/app.xz.b64.part*
 
       - name: Commit and push
         run: |
@@ -35,6 +37,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes"
           else
-            git commit -m "Sync game files with production (v16, landscape mobile fixes)"
+            git commit -m "Sync game files with production (SM27 full redesign)"
             git push
           fi

@@ -651,6 +651,44 @@ body.light-theme .modal-card { background: linear-gradient(165deg, rgba(255,255,
 body.light-theme .toast { background: linear-gradient(135deg,#d1fae5,#a7f3d0); border-color:#6ee7b7; color:#064e3b; }
 body.light-theme .pitch-v, body.light-theme .m-pitch { background: linear-gradient(180deg,#22c55e,#16a34a); }
 body.light-theme #pitch { background: linear-gradient(180deg,#22c55e,#16a34a); }
+/* ============ Light theme: contraste de textos ============ */
+body.light-theme .dn-item { color: var(--text); }
+body.light-theme .dn-item.on { color: var(--primary); }
+body.light-theme .tn-group { color: var(--text); }
+body.light-theme .tn-group.on { color: var(--primary); }
+body.light-theme .trait-tag { color: var(--violet); }
+body.light-theme .tag { color: var(--green); border-color: rgba(22,163,74,.35); }
+body.light-theme .tag.warn { color: var(--gold-2); border-color: rgba(217,119,6,.35); }
+body.light-theme .tag.gold { color: var(--gold-2); }
+body.light-theme .tag.red { color: var(--red); border-color: rgba(220,38,38,.35); }
+body.light-theme .cp-tab { color: var(--text); }
+body.light-theme .cp-tab:hover { color: var(--primary); }
+body.light-theme .cp-nm, body.light-theme .cp-player-name { color: var(--text); }
+body.light-theme .cp-num .v, body.light-theme .cp-val { color: var(--text); }
+body.light-theme .dm-meta { color: var(--muted); }
+body.light-theme .dm-meta b { color: var(--text); }
+body.light-theme .cmp-row .cv { color: var(--text); }
+body.light-theme .m-plan-btn.on { color: var(--primary); }
+body.light-theme .alert.warn { color: var(--gold-2); }
+body.light-theme .feed-item:first-child, body.light-theme .feed-item.goal .mn { color: var(--text); }
+body.light-theme .statline .sv { color: var(--text); }
+body.light-theme .daily-day .dd-v { color: var(--gold-2); }
+body.light-theme .daily-day.done .dd-v { color: var(--green); }
+body.light-theme .evo-chip em, body.light-theme .tfx-chip em { color: var(--green); }
+body.light-theme .tfx-chip.heal { color: var(--green); }
+body.light-theme .tfx-chip.hurt { color: var(--red); }
+body.light-theme .mp-dot.empty { color: var(--text); background: rgba(0,0,0,.12); }
+body.light-theme .pcard .ov { background: rgba(15,23,42,.07); border-color: rgba(0,0,0,.14); }
+body.light-theme .pcard .ov.hi { color: var(--primary); }
+body.light-theme .pcard .ov.mid { color: var(--gold-2); }
+body.light-theme .pcard .ov.lo { color: var(--muted); }
+body.light-theme .pos.GOL { color: #f5cf5b; }
+body.light-theme .pos.ZAG { color: #8fd8ff; }
+body.light-theme .pos.LAT { color: #74f0d8; }
+body.light-theme .pos.MEI { color: #cfc3ff; }
+body.light-theme .pos.ATA { color: #ffaeb9; }
+body.light-theme .tp-meter .k, body.light-theme .th-wk, body.light-theme .hc-col span, body.light-theme .trophy span:last-child, body.light-theme .daily-day .dd-n, body.light-theme .daily-day .dd-x, body.light-theme .evo-more, body.light-theme .tfx-sub, body.light-theme .cp-chips .chip b { opacity: .85; }
+
 
 /* ============ Animações ============ */
 @keyframes sfc-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }

@@ -269,6 +269,110 @@ function toast(msg) {
   } catch (e) {}
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  scheduleLightFix();
+}
+
+// ===== Contraste do modo claro =====
+// Muitas cores claras estão fixas no CSS/inline. No tema claro elas somem no fundo branco.
+// Quando o body tem .light-theme, escurecemos qualquer texto claro sobre fundo claro.
+const LIGHT_MIN_LUM = 0.55;
+let lightFixRaf = 0;
+function rgbOf(css) {
+  const m = String(css || '').match(/rgba?\(([^)]+)\)/);
+  if (!m) return null;
+  const p = m[1].split(',').map((v) => parseFloat(v));
+  if (p.length < 3 || p.some((v) => isNaN(v))) return null;
+  return { r: p[0], g: p[1], b: p[2], a: p.length > 3 && !isNaN(p[3]) ? p[3] : 1 };
+}
+function lumOf(c) { return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255; }
+function darkenColor(c) {
+  const r = c.r / 255, g = c.g / 255, b = c.b / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  let h = 0, s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+  }
+  if (s < 0.14) return '#1a2332';
+  const L = Math.min(l, 0.34) * 100;
+  const S = Math.min(s, 0.85) * 100;
+  return `hsl(${Math.round(h * 360)}, ${Math.round(S)}%, ${Math.round(L)}%)`;
+}
+function fixLightText(root) {
+  if (!root || root.nodeType !== 1) return;
+  const bgMemo = new Map();
+  const colMemo = new Map();
+  const pageBg = { r: 240, g: 244, b: 248 };
+  const bgOf = (el) => {
+    if (!el || el.nodeType !== 1) return pageBg;
+    if (bgMemo.has(el)) return bgMemo.get(el);
+    const par = bgOf(el.parentElement);
+    const st = getComputedStyle(el);
+    const c = rgbOf(st.backgroundColor);
+    let out = par;
+    if (c && c.a > 0) out = { r: c.r * c.a + par.r * (1 - c.a), g: c.g * c.a + par.g * (1 - c.a), b: c.b * c.a + par.b * (1 - c.a) };
+    // Gradientes (badges, escudos, botões) têm backgroundColor transparente: usamos a média das cores do gradiente.
+    const bi = st.backgroundImage || '';
+    if (bi.indexOf('gradient') >= 0) {
+      const cols = (bi.match(/rgba?\\([^)]+\\)/g) || []).map(rgbOf).filter(Boolean);
+      if (cols.length) {
+        const avg = { r: 0, g: 0, b: 0 };
+        cols.forEach((x) => { avg.r += x.r; avg.g += x.g; avg.b += x.b; });
+        avg.r /= cols.length; avg.g /= cols.length; avg.b /= cols.length;
+        out = avg;
+      }
+    }
+    bgMemo.set(el, out);
+    return out;
+  };
+  const els = [root].concat(Array.prototype.slice.call(root.querySelectorAll('*')));
+  for (let i = 0; i < els.length; i++) {
+    const el = els[i];
+    const tag = el.tagName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'BR' || tag === 'IMG' || tag === 'SVG') continue;
+    const field = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    if (!field) {
+      let hasText = false;
+      for (let n = el.firstChild; n; n = n.nextSibling) {
+        if (n.nodeType === 3 && n.nodeValue && n.nodeValue.trim()) { hasText = true; break; }
+      }
+      if (!hasText) continue;
+    }
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden') continue;
+    const col = rgbOf(st.color);
+    if (!col || col.a < 0.05) continue;
+    const lum = lumOf(col);
+    const bg = bgOf(el);
+    if (lum <= LIGHT_MIN_LUM || lumOf(bg) < 0.5) {
+      if (el.hasAttribute('data-ltxt')) { el.style.removeProperty('color'); el.removeAttribute('data-ltxt'); }
+      continue;
+    }
+    const key = `${col.r},${col.g},${col.b}`;
+    let out = colMemo.get(key);
+    if (!out) { out = darkenColor(col); colMemo.set(key, out); }
+    el.style.setProperty('color', out, 'important');
+    el.setAttribute('data-ltxt', '1');
+  }
+}
+function scheduleLightFix() {
+  if (!document.body || !document.body.classList.contains('light-theme')) return;
+  cancelAnimationFrame(lightFixRaf);
+  lightFixRaf = requestAnimationFrame(() => {
+    ['#landing', '.topbar', '#drawer', '#nav-dropdown', '#view', '#modal-card', '#toast'].forEach((sel) => {
+      const el = document.querySelector(sel);
+      if (!el || el.hidden) return;
+      try { fixLightText(el); } catch (e) {}
+    });
+  });
+}
+function clearLightFix() {
+  const els = document.querySelectorAll('[data-ltxt]');
+  for (let i = 0; i < els.length; i++) { els[i].style.removeProperty('color'); els[i].removeAttribute('data-ltxt'); }
 }
 // ===== Sons do jogo (WebAudio, sem arquivos) =====
 const sfx = (() => {
@@ -342,7 +446,7 @@ const sfx = (() => {
   return { play, toggle, get enabled() { return enabled; } };
 })();
 
-function openModal(html, cls) { const mc = $('#modal-card'); mc.className = 'modal-card' + (cls ? ' ' + cls : ''); mc.innerHTML = html; mc.scrollTop = 0; $('#modal').hidden = false; }
+function openModal(html, cls) { const mc = $('#modal-card'); mc.className = 'modal-card' + (cls ? ' ' + cls : ''); mc.innerHTML = html; mc.scrollTop = 0; $('#modal').hidden = false; scheduleLightFix(); }
 function closeModal() { $('#modal').hidden = true; }
 function confirmModal(title, desc, okLabel, action, id, danger, extra) {
   openModal(`<h3>${esc(title)}</h3><div class="m-desc">${desc}</div><div class="m-actions">${extra || ''}<button class="btn ghost small" data-action="close-modal">Cancelar</button><button class="btn ${danger ? 'danger' : 'primary'} small" data-action="${action}" data-id="${esc(id || '')}">${okLabel}</button></div>`);
@@ -5715,6 +5819,7 @@ function render() {
   view.scrollTop = prevTop;
   if (ui.focusId) { const el = document.getElementById(ui.focusId); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } ui.focusId = null; }
   ui.sameScreen = true;
+  scheduleLightFix();
 }
 function renderTop() {
   const u = S.teams[0];
@@ -8955,7 +9060,7 @@ const handlers = {
   'club-sector': (el) => { if (ui.clubView) { ui.clubView.sector = el.dataset.v; ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
   'sound-toggle': () => { sfx.toggle(); renderTop(); },
   'quick-save': () => { if (!S) { toast('Nenhuma carreira ativa.'); return; } saveCareer(true); },
-  'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); document.body.classList.add('theme-swap'); setTimeout(() => { try { document.body.classList.remove('theme-swap'); } catch (e) {} }, 450); saveCareer(false); renderTop(); },
+  'theme-toggle': () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light-theme', S.theme === 'light'); document.body.classList.add('theme-swap'); setTimeout(() => { try { document.body.classList.remove('theme-swap'); } catch (e) {} }, 450); saveCareer(false); if (S.theme === 'light') scheduleLightFix(); else clearLightFix(); renderTop(); },
   'staff-praise': () => staffPraise(),
   'staff-bonus': () => staffBonus(),
   'event-answer': (el) => resolveEvent(el.dataset.v),
@@ -9211,6 +9316,14 @@ $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') clos
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); if (ui.navGroup) { ui.navGroup = null; renderNav(); } } });
 
 // ===== Início =====
+// Reaplica o contraste do tema claro sempre que um painel é redesenhado.
+if (window.MutationObserver) {
+  const lightObserver = new MutationObserver(() => scheduleLightFix());
+  ['#landing', '#view', '#drawer', '#nav-dropdown', '#modal-card', '#toast'].forEach((sel) => {
+    const el = document.querySelector(sel);
+    if (el) lightObserver.observe(el, { childList: true, subtree: true });
+  });
+}
 render();
 requestAnimationFrame(loop);
 // Auto-save silencioso a cada 3 minutos quando há carreira ativa.

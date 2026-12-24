@@ -687,6 +687,26 @@ body.light-theme .pos.ZAG { color: #8fd8ff; }
 body.light-theme .pos.LAT { color: #74f0d8; }
 body.light-theme .pos.MEI { color: #cfc3ff; }
 body.light-theme .pos.ATA { color: #ffaeb9; }
+/* Partida e resumo continuam com fundo escuro no tema claro: textos e variáveis ficam claros. */
+body.light-theme .view.match-view,
+body.light-theme .m-overlay,
+body.light-theme .result-hero {
+  --text: #eaf2fb;
+  --muted: #a9c1d4;
+  --muted-2: #9db6c9;
+  --border: rgba(255,255,255,.16);
+  --border-strong: rgba(255,255,255,.3);
+  --primary: #7fb2ff;
+  --primary-glow: rgba(127,178,255,.3);
+  --gold: #f5c542;
+  color: var(--text);
+}
+body.light-theme .view.match-view .m-panel .p-hint { color: var(--muted); }
+body.light-theme .view.match-view .m-tab { color: var(--muted); }
+body.light-theme .view.match-view .m-tab.on { color: #dbeafe; }
+body.light-theme .result-hero .tag { color: #7ff0c3; border-color: rgba(127,240,195,.4); }
+body.light-theme .result-hero .tag.warn { color: #f5c542; border-color: rgba(245,197,66,.45); }
+body.light-theme .result-hero .tag.red { color: #ff9a9a; border-color: rgba(255,154,154,.45); }
 body.light-theme .tp-meter .k, body.light-theme .th-wk, body.light-theme .hc-col span, body.light-theme .trophy span:last-child, body.light-theme .daily-day .dd-n, body.light-theme .daily-day .dd-x, body.light-theme .evo-more, body.light-theme .tfx-sub, body.light-theme .cp-chips .chip b { opacity: .85; }
 
 

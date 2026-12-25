@@ -2946,9 +2946,6 @@ function finishSeason() {
   const champ = sorted[0].team;
   S.seasonOver = true; S.champ = champ.name;
   const myPos = sorted.findIndex((s) => s.team === u) + 1;
-  const prizes = [0, 12000000, 8000000, 5000000, 3000000, 1500000, 1200000, 1000000, 800000];
-  const leaguePrize = prizes[myPos] || 800000;
-  if (leaguePrize) fin('Premiação do campeonato (' + myPos + 'º lugar)', leaguePrize, 'premio');
   const met = objectiveMet(myPos);
   const c = S.cup;
   let cupResult = 'Não disputada';
@@ -2972,8 +2969,8 @@ function finishSeason() {
   S.coachRecord.seasons = (S.coachRecord.seasons || 0) + 1;
   // Premiação por posição na liga
   const prizeByPos = [0, 12000000, 7000000, 4500000, 3000000, 2000000, 1500000, 1000000, 800000, 600000, 500000, 400000, 300000, 250000, 200000, 150000, 100000, 80000, 60000, 50000, 40000];
-  const posPrize = prizeByPos[Math.min(myPos, prizeByPos.length - 1)] || 0;
-  if (posPrize > 0) { fin('Premiação por posição na liga (' + myPos + 'º lugar)', posPrize, 'premio'); }
+  const leaguePrize = prizeByPos[Math.min(myPos, prizeByPos.length - 1)] || 0;
+  if (leaguePrize > 0) { fin('Premiação do campeonato (' + myPos + 'º lugar)', leaguePrize, 'premio'); }
   if (myPos === 1) { S.coachRecord.leagueTitles = (S.coachRecord.leagueTitles || 0) + 1; unlockAch('liga'); }
   if (c.champ === 0) { S.coachRecord.cupTitles = (S.coachRecord.cupTitles || 0) + 1; unlockAch('copa'); }
   S.prevCupChampName = (c.champ != null && S.teams[c.champ]) ? S.teams[c.champ].name : null;
@@ -2996,7 +2993,7 @@ function finishSeason() {
   if (S.division === 1) { if (myPos >= nTeams - 1) S.division = 2; }
   else { if (myPos <= 2) S.division = 1; }
   S.sacked = S.board < 22;
-  S.seasonSummary = { ...rec, objective: objectiveText(), record: seasonRecord(), cupText: cupResult, leaguePrize, boardD: S.board - boardStart, repD: S.rep - repStart, division: S.division };
+  S.seasonSummary = { ...rec, objective: objectiveText(), record: seasonRecord(), cupText: cupResult, leaguePrize, boardD: S.board - boardStart, repD: S.rep - repStart, division: S.division, sacked: !!S.sacked };
   S.jobOffers = [];
   if (!S.sacked) generateJobOffers();
   else {
@@ -7125,7 +7122,7 @@ function renderCareer() {
   const hist = (S.history || []).map((h) => `<div class="lrow"><span class="pill-score">T${h.season}</span><span class="grow"><span class="nm">${esc(h.club)} · ${h.leaguePos}º lugar (${h.leaguePts} pts)${h.met ? ' ✓' : ' ✗'} · ${esc(h.cupResult)}</span><span class="small muted" style="display:block">Campeão: ${esc(h.champion)} · Copa: ${esc(h.cupChampion)} · Artilheiro do time: ${esc(h.topScorer)} · Caixa: ${money(h.cash)} · Confiança ${Math.round(h.boardStart)}% → ${Math.round(h.boardEnd)}% · Reputação ${Math.round(h.repStart)} → ${Math.round(h.repEnd)}</span></span><span class="tag ${h.met ? '' : 'red'}">${h.met ? 'Meta cumprida' : 'Meta não cumprida'}</span></div>`).join('');
   return `${head('Carreira do técnico', `${esc(S.coach)}, ${S.coachAge || 38} anos · ${esc(S.teams[0].name)} · ${esc(DIFFS[S.difficulty].label)}`)}
     <div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">💡</span><div><div class="strong" style="font-size:.85rem">Dica de carreira</div><div class="small muted">Seu técnico evolui com XP ganho em partidas. Cumpra objetivos da diretoria para manter o emprego. Se for demitido, procure outro clube para continuar a carreira.</div></div></div></div>
-    ${S.sacked ? `<div class="alert red" style="margin-bottom:.5rem"><span class="ai">🚪</span><span class="grow">Você foi demitido do ${esc(S.teams[0].name)}. ${offers.length ? 'Aceite uma proposta abaixo para continuar a carreira.' : 'Nenhum clube fez proposta ainda. Inicie uma nova temporada para procurar outro clube.'}</span>${offers.length ? '' : '<button class="btn small gold" data-action="job-search">Procurar clube</button>'}</div>` : ''}
+    ${S.sacked ? `<div class="alert red" style="margin-bottom:.5rem"><span class="ai">🚪</span><span class="grow">Você foi demitido do ${esc(S.teams[0].name)}. ${offers.length ? 'Aceite uma proposta abaixo para continuar a carreira.' : 'Nenhum clube fez proposta ainda. Use o botão Procurar clube para oferecer o seu trabalho aos clubes.'}</span>${offers.length ? '' : '<button class="btn small gold" data-action="job-search">Procurar clube</button>'}</div>` : ''}
     ${offerHtml ? `<div class="section-title" style="margin-top:0">Propostas de outros clubes</div><div class="stack" style="margin-bottom:.5rem">${offerHtml}</div>` : ''}
     <div class="card" style="margin-bottom:.5rem">
       <h3>Perfil do técnico · nível ${S.coachLevel || 1} de 200</h3>
@@ -9480,7 +9477,7 @@ function renderFinance() {
 
 window.__jogo = {
   get S() { return S; }, get M() { return M; }, ui,
-  startCareer, continueCareer, newSeason, startMatch, tick, finishMatch, applyTraining, buyPlayer: openNego, sellPlayer, render, go,
+  startCareer, continueCareer, newSeason, startMatch, tick, finishMatch, finishSeason, acceptJob, declineJob, jobSearch, applyTraining, buyPlayer: openNego, sellPlayer, render, go,
   generateOffers, acceptOffer, rejectOffer, cleanOffers, artillery, addGoal, drawPitch, userCard, oppCard, userInjury,
   saveCareer, loadSlot, saveToSlot, slotsInfo, readSlot, migrateV3, hydrate, exportSaveString, importSaveString,
   finishSeason, applyAfterMatch, newSeason, acceptJob, declineJob, generateJobOffers, resolveMsgChoice,

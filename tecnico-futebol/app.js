@@ -6218,6 +6218,12 @@ function renderHome() {
     ${S.pendingEvent ? `<div class="card event-card" style="margin-bottom:.5rem"><h3>📣 ${esc(S.pendingEvent.title)}</h3><div class="small muted" style="margin-bottom:.4rem">${esc(S.pendingEvent.desc)}</div><div class="row wrap" style="gap:.35rem"><button class="btn small primary" data-action="event-answer" data-v="a">${esc(S.pendingEvent.a)}</button><button class="btn small ghost" data-action="event-answer" data-v="b">${esc(S.pendingEvent.b)}</button></div></div>` : ''}
     ${S.superCupPending ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(255,210,63,.4)"><h3>🏆 Super Copa</h3><div class="small muted" style="margin-bottom:.4rem">Você é o campeão da Copa da temporada passada. Dispute a Super Copa contra o campeão do campeonato anterior. Premiação: R$ 3 milhões.</div><button class="btn small gold" data-action="super-cup-play">Jogar Super Copa</button></div>` : ''}
     ${S.weeklyChallenge && !S.weeklyChallenge.claimed ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.4)"><h3>🎯 Desafio da semana</h3><div class="small muted" style="margin-bottom:.3rem">${esc(S.weeklyChallenge.desc)} · Progresso: ${S.weeklyChallenge.progress || 0}/${S.weeklyChallenge.target}</div><div class="bar sm"><i style="width:${Math.round(((S.weeklyChallenge.progress || 0) / S.weeklyChallenge.target) * 100)}%"></i></div></div>` : ''}
+    <div class="card" style="margin-top:.55rem"><h3>Conexão online (servidor)</h3>
+      <div class="small muted" style="margin-bottom:.4rem">Cole o token (JWT) e o código da liga para usar a simulação do servidor como fonte da verdade. Deixe em branco para jogar offline.</div>
+      <input id="sfc-token-input" placeholder="Token JWT" style="width:100%;margin-bottom:.3rem" value="${esc(sfcToken())}">
+      <input id="sfc-league-input" placeholder="Código da liga (ex: ABC123)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcLeagueCode())}">
+      <div class="row" style="align-items:center"><button class="btn small primary" data-action="connect-online">Conectar</button><span class="small muted" style="margin-left:.5rem">${sfcToken() ? 'Token presente (online)' : 'Offline (sem token)'}</span></div>
+    </div>
     <div class="alert-list">${homeAlertsHTML()}</div>
     ${S.unbeaten > 0 ? `<div class="card" style="margin-top:.4rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.3rem">🛡️</span><div><div class="strong" style="font-size:.85rem">Sequência invicta: ${S.unbeaten} partida(s)</div><div class="small muted">Continue sem perder para desbloquear conquistas e bônus de reputação.</div></div></div></div>` : ''}
     ${(Array.isArray(S.recentForm) && S.recentForm.length) ? `<div class="card" style="margin-top:.4rem"><div class="strong" style="font-size:.85rem;margin-bottom:.3rem">📈 Forma recente</div><div class="row" style="gap:.3rem">${S.recentForm.map((x) => `<span class="badge ${x === 'V' ? 'green' : x === 'E' ? 'gold' : 'red'}" style="font-size:.85rem;padding:.2rem .5rem">${x}</span>`).join('')}</div><div class="small muted" style="margin-top:.3rem">Últimos ${S.recentForm.length} resultados · V=Vitória E=Empate D=Derrota</div></div>` : ''}
@@ -8524,20 +8530,6 @@ async function finishMatch() {
   if (!openNextArrival() && S && S.squad.some((p) => p.dmState === 'pending' && (p.inj || 0) > 0)) openNextDMDecision();
 }
 // ===== Consequências da partida =====
-function simCupTie(fx) {
-  const h = S.teams[fx.home], a = S.teams[fx.away];
-  const sim = simMatch(h.strength, a.strength);
-  const hg = sim[0], ag = sim[1];
-  simScorers('copa', fx.home, hg); simScorers('copa', fx.away, ag);
-  let pn = null, w;
-  if (hg === ag) {
-    const homeWinsPen = Math.random() < clamp(0.5 + (h.strength - a.strength) * 0.02, 0.35, 0.65);
-    let hp = randi(3, 5), ap = randi(3, 5);
-    if (homeWinsPen) { if (hp <= ap) hp = ap + 1; } else { if (ap <= hp) ap = hp + 1; }
-    pn = [hp, ap]; w = hp > ap ? fx.home : fx.away;
-  } else w = hg > ag ? fx.home : fx.away;
-  return { res: { homeId: fx.home, awayId: fx.away, hg, ag, pen: pn }, w };
-}
 async function applyAfterMatch(m) {
   const u = S.teams[0];
   const oppIdx = m.oppIdx;
@@ -9419,6 +9411,17 @@ const handlers = {
 handlers['nego-pct'] = (el) => { if (ui.nego) { ui.nego.pct = +el.dataset.id; openModal(negoHTML()); } };
 handlers['nego-years'] = (el) => { if (ui.nego) { ui.nego.years = +el.dataset.id; openModal(negoHTML()); } };
 handlers['player-raise-do'] = () => { if (ui.raisePid) { doRaiseAccept(ui.raisePid); ui.raisePid = null; closeModal(); } };
+handlers['connect-online'] = () => {
+  const tokEl = document.getElementById('sfc-token-input');
+  const codeEl = document.getElementById('sfc-league-input');
+  const tok = tokEl ? (tokEl.value || '').trim() : '';
+  const code = codeEl ? (codeEl.value || '').trim().toUpperCase() : '';
+  try { if (tok) localStorage.setItem('sfc_token', tok); else localStorage.removeItem('sfc_token'); } catch (e) {}
+  try { if (code) localStorage.setItem('sfc_league', code); else localStorage.removeItem('sfc_league'); } catch (e) {}
+  if (S) S.leagueCode = code || null;
+  toast(tok ? 'Conectado ao servidor online.' : 'Modo offline ativado.');
+  render();
+};
 document.addEventListener('click', (e) => {
   const inside = !!(e.target.closest('#topnav') || e.target.closest('#nav-dropdown'));
   if (!inside && ui.navGroup) { ui.navGroup = null; renderNav(); }

@@ -1851,7 +1851,12 @@ function simMatch(sh, sa) {
 // ===== Integração com o servidor (fonte da verdade) =====
 function sfcToken() { try { return localStorage.getItem('sfc_token') || ''; } catch (e) { return ''; } }
 function sfcLeagueCode() { try { return (S && S.leagueCode) || localStorage.getItem('sfc_league') || ''; } catch (e) { return ''; } }
-function sfcApiBase() { try { return window.SFC_API || ''; } catch (e) { return ''; } }
+function sfcApiBase() {
+  try {
+    if (window.SFC_API) return window.SFC_API;
+    return (localStorage.getItem('sfc_api_base') || '').trim();
+  } catch (e) { return ''; }
+}
 async function fetchSimMatch(hs, as, cup) {
   const tok = sfcToken();
   if (!tok) throw new Error('no-token');
@@ -6219,10 +6224,14 @@ function renderHome() {
     ${S.superCupPending ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(255,210,63,.4)"><h3>🏆 Super Copa</h3><div class="small muted" style="margin-bottom:.4rem">Você é o campeão da Copa da temporada passada. Dispute a Super Copa contra o campeão do campeonato anterior. Premiação: R$ 3 milhões.</div><button class="btn small gold" data-action="super-cup-play">Jogar Super Copa</button></div>` : ''}
     ${S.weeklyChallenge && !S.weeklyChallenge.claimed ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.4)"><h3>🎯 Desafio da semana</h3><div class="small muted" style="margin-bottom:.3rem">${esc(S.weeklyChallenge.desc)} · Progresso: ${S.weeklyChallenge.progress || 0}/${S.weeklyChallenge.target}</div><div class="bar sm"><i style="width:${Math.round(((S.weeklyChallenge.progress || 0) / S.weeklyChallenge.target) * 100)}%"></i></div></div>` : ''}
     <div class="card" style="margin-top:.55rem"><h3>Conexão online (servidor)</h3>
-      <div class="small muted" style="margin-bottom:.4rem">Cole o token (JWT) e o código da liga para usar a simulação do servidor como fonte da verdade. Deixe em branco para jogar offline.</div>
-      <input id="sfc-token-input" placeholder="Token JWT" style="width:100%;margin-bottom:.3rem" value="${esc(sfcToken())}">
-      <input id="sfc-league-input" placeholder="Código da liga (ex: ABC123)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcLeagueCode())}">
-      <div class="row" style="align-items:center"><button class="btn small primary" data-action="connect-online">Conectar</button><span class="small muted" style="margin-left:.5rem">${sfcToken() ? 'Token presente (online)' : 'Offline (sem token)'}</span></div>
+      <div class="small muted" style="margin-bottom:.4rem">Faça login no servidor para obter o token automaticamente e usar a simulação do servidor como fonte da verdade. Deixe em branco para jogar offline.</div>
+      <input id="sfc-base-input" placeholder="URL do servidor (ex: http://localhost:3000)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcApiBase())}">
+      <input id="sfc-user-input" placeholder="Usuário" style="width:100%;margin-bottom:.3rem" value="">
+      <input id="sfc-pass-input" type="password" placeholder="Senha" style="width:100%;margin-bottom:.3rem" value="">
+      <div class="row" style="align-items:center;margin-bottom:.4rem"><button class="btn small primary" data-action="sfc-login">Entrar</button><button class="btn small ghost" data-action="sfc-register" style="margin-left:.3rem">Cadastrar</button><span class="small muted" style="margin-left:.5rem">${sfcToken() ? 'Token presente (online)' : 'Offline (sem token)'}</span></div>
+      <input id="sfc-token-input" placeholder="Token JWT (opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcToken())}">
+      <input id="sfc-league-input" placeholder="Código da liga (ex: ABC123, opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcLeagueCode())}">
+      <div class="row" style="align-items:center"><button class="btn small ghost" data-action="connect-online">Salvar token/liga</button></div>
     </div>
     <div class="alert-list">${homeAlertsHTML()}</div>
     ${S.unbeaten > 0 ? `<div class="card" style="margin-top:.4rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.3rem">🛡️</span><div><div class="strong" style="font-size:.85rem">Sequência invicta: ${S.unbeaten} partida(s)</div><div class="small muted">Continue sem perder para desbloquear conquistas e bônus de reputação.</div></div></div></div>` : ''}
@@ -9422,6 +9431,30 @@ handlers['connect-online'] = () => {
   toast(tok ? 'Conectado ao servidor online.' : 'Modo offline ativado.');
   render();
 };
+async function sfcAuth(mode) {
+  const userEl = document.getElementById('sfc-user-input');
+  const passEl = document.getElementById('sfc-pass-input');
+  const baseEl = document.getElementById('sfc-base-input');
+  const user = userEl ? (userEl.value || '').trim() : '';
+  const pass = passEl ? (passEl.value || '') : '';
+  const base = baseEl ? (baseEl.value || '').trim() : '';
+  if (!user || !pass) { toast('Informe usuário e senha.'); return; }
+  if (base) { try { localStorage.setItem('sfc_api_base', base); } catch (e) {} }
+  const apiBase = (base || sfcApiBase()).replace(/\/$/, '');
+  if (!apiBase) { toast('Informe a URL do servidor.'); return; }
+  try {
+    const r = await fetch(apiBase + '/api/auth/' + mode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    try { localStorage.setItem('sfc_token', d.token); } catch (e) {}
+    toast(mode === 'login' ? 'Login realizado.' : 'Cadastro realizado.');
+    render();
+  } catch (e) {
+    toast('Falha: ' + (e.message || e));
+  }
+}
+handlers['sfc-login'] = () => { sfcAuth('login'); };
+handlers['sfc-register'] = () => { sfcAuth('register'); };
 document.addEventListener('click', (e) => {
   const inside = !!(e.target.closest('#topnav') || e.target.closest('#nav-dropdown'));
   if (!inside && ui.navGroup) { ui.navGroup = null; renderNav(); }

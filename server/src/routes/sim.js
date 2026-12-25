@@ -52,6 +52,8 @@ router.post('/leagues/:code/simulate-round', (req, res) => {
   for (const fx of results) {
     stmts.insertMatch.run(league.id, r, String(fx.home), String(fx.away), fx.hg, fx.ag, fx.pen ? fx.pen[0] : null, fx.pen ? fx.pen[1] : null, JSON.stringify(fx));
   }
+  // advance current round on the server (source of truth)
+  try { require('../db').db.prepare('UPDATE leagues SET current_round = MAX(current_round, ?) WHERE id = ?').run(r + 1, league.id); } catch (e) {}
   ws.broadcast(league.code, { type: 'round-simulated', round: r, results });
   res.json({ ok: true, round: r, results });
 });

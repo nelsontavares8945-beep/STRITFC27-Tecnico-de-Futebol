@@ -1850,6 +1850,22 @@ function simMatch(sh, sa) {
 }
 // ===== Integração com o servidor (fonte da verdade) =====
 function sfcToken() { try { return localStorage.getItem('sfc_token') || ''; } catch (e) { return ''; } }
+function sfcTokenUsername() {
+  try {
+    const t = sfcToken(); if (!t) return '';
+    const parts = t.split('.'); if (parts.length < 2) return '';
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return payload && payload.username ? payload.username : '';
+  } catch (e) { return ''; }
+}
+function sfcTokenUserId() {
+  try {
+    const t = sfcToken(); if (!t) return '';
+    const parts = t.split('.'); if (parts.length < 2) return '';
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return payload && payload.sub != null ? String(payload.sub) : '';
+  } catch (e) { return ''; }
+}
 function sfcLeagueCode() { try { return (S && S.leagueCode) || localStorage.getItem('sfc_league') || ''; } catch (e) { return ''; } }
 function sfcApiBase() {
   try {
@@ -1913,6 +1929,147 @@ async function sfcListOpenLeagues() {
 }
 async function sfcListMyLeagues() {
   return sfcLeaguesRequest('/api/leagues');
+}
+function sfcLeagueStateVersion(code) {
+  try { return +(localStorage.getItem('sfc_league_state_ver_' + code) || 0); } catch (e) { return 0; }
+}
+function sfcSetLeagueStateVersion(code, v) {
+  try { localStorage.setItem('sfc_league_state_ver_' + code, String(v || 0)); } catch (e) {}
+}
+function sfcBuildSharedLeagueState() {
+  if (!S) return null;
+  const teams = (S.teams || []).map((t) => t ? { name: t.name, country: t.country || '', league: t.league || '', leagueId: t.leagueId || '', strength: t.strength, c1: t.c1, c2: t.c2, formation: t.formation || null } : null);
+  const fixturesByName = (S.fixtures || []).map((round) => (round || []).map((fx) => (fx && S.teams[fx.home] && S.teams[fx.away]) ? { home: S.teams[fx.home].name, away: S.teams[fx.away].name } : null).filter(Boolean));
+  const resultsByName = (S.resultsByRound || []).map((round) => (round || []).map((r) => (r && S.teams[r.homeId] && S.teams[r.awayId]) ? { homeName: S.teams[r.homeId].name, awayName: S.teams[r.awayId].name, hg: r.hg, ag: r.ag, pen: r.pen || null } : null).filter(Boolean));
+  const tableByName = (S.table || []).map((row, i) => (row && S.teams[i]) ? { name: S.teams[i].name, p: row.p, w: row.w, d: row.d, l: row.l, gf: row.gf, ga: row.ga } : null).filter(Boolean);
+  return { season: S.season, round: S.round, teams: teams, table: tableByName, fixtures: fixturesByName, resultsByRound: resultsByName, schedule: S.schedule, champ: S.champ, seasonOver: S.seasonOver, scorers: S.scorers, goals: S.goals };
+}
+function sfcHydrateSharedLeagueState(state, targetName) {
+  if (!S || !state) return;
+  if (typeof state.season === 'number') S.season = state.season;
+  if (typeof state.round === 'number') S.round = state.round;
+  if (Array.isArray(state.teams) && state.teams.length) {
+    const shared = state.teams.map((t) => Object.assign({}, t || {}, { squad: [], cash: (t && t.cash) || 0 }));
+    // Find which shared club the current user owns (by name match), default to first.
+    let targetIdx = 0;
+    const curName = (S.teams && S.teams[0]) ? S.teams[0].name : null;
+    if (targetName) {
+      const found = shared.findIndex((t) => t && t.name === targetName);
+      if (found >= 0) targetIdx = found;
+    } else if (curName) {
+      const found = shared.findIndex((t) => t && t.name === curName);
+      if (found >= 0) targetIdx = found;
+    }
+    // Reorder so the user's club is at index 0 (game engine assumes teams[0] is the user).
+    const reordered = [shared[targetIdx], ...shared.filter((_, i) => i !== targetIdx)];
+    // Attach squads: keep the user's squad for index 0; others keep squad by name if possible.
+    const squadByName = {};
+    (S.teams || []).forEach((t) => { if (t && t.name) squadByName[t.name] = t.squad; });
+    reordered.forEach((t, i) => {
+      if (i === 0) { t.squad = (curName && squadByName[curName]) ? squadByName[curName] : (S.teams[0] && S.teams[0].squad) || []; }
+      else { t.squad = squadByName[t.name] || []; }
+      if (!Array.isArray(t.squad)) t.squad = [];
+    });
+    S.teams = reordered;
+    if (!Array.isArray(S.teams[0].squad) || !S.teams[0].squad.length) {
+      S.teams[0].squad = genSquad(S.teams[0].strength || 75);
+    }
+  }
+  const nameToIdx = {};
+  (S.teams || []).forEach((t, i) => { if (t && t.name) nameToIdx[t.name] = i; });
+  if (Array.isArray(state.table)) {
+    const newTable = (S.teams || []).map(() => ({ p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 }));
+    if (state.table.length && state.table[0] && state.table[0].name === undefined && typeof state.table[0].p === 'number') {
+      state.table.forEach((row, i) => { if (row && i < newTable.length) newTable[i] = { p: row.p || 0, w: row.w || 0, d: row.d || 0, l: row.l || 0, gf: row.gf || 0, ga: row.ga || 0 }; });
+    } else {
+      (state.table || []).forEach((row) => {
+        if (row && row.name && nameToIdx[row.name] != null) {
+          const i = nameToIdx[row.name];
+          newTable[i] = { p: row.p || 0, w: row.w || 0, d: row.d || 0, l: row.l || 0, gf: row.gf || 0, ga: row.ga || 0 };
+        }
+      });
+    }
+    S.table = newTable;
+  }
+  if (Array.isArray(state.fixtures)) {
+    const newFixtures = (state.fixtures || []).map((round) => (round || []).map((fx) => {
+      if (!fx || fx.home == null || fx.away == null) return null;
+      let hi, ai;
+      if (typeof fx.home === 'number') { hi = (fx.home >= 0 && fx.home < (S.teams || []).length) ? fx.home : null; }
+      else { hi = nameToIdx[fx.home]; }
+      if (typeof fx.away === 'number') { ai = (fx.away >= 0 && fx.away < (S.teams || []).length) ? fx.away : null; }
+      else { ai = nameToIdx[fx.away]; }
+      if (hi == null || ai == null) return null;
+      return { home: hi, away: ai };
+    }).filter(Boolean));
+    S.fixtures = newFixtures;
+  }
+  if (Array.isArray(state.resultsByRound)) {
+    const newResults = (state.resultsByRound || []).map((round) => (round || []).map((r) => {
+      if (!r) return null;
+      let hi = null, ai = null;
+      if (typeof r.homeId === 'number') { hi = (r.homeId >= 0 && r.homeId < (S.teams || []).length) ? r.homeId : null; }
+      else if (r.homeName && nameToIdx[r.homeName] != null) { hi = nameToIdx[r.homeName]; }
+      else if (r.home != null && nameToIdx[r.home] != null) { hi = nameToIdx[r.home]; }
+      if (typeof r.awayId === 'number') { ai = (r.awayId >= 0 && r.awayId < (S.teams || []).length) ? r.awayId : null; }
+      else if (r.awayName && nameToIdx[r.awayName] != null) { ai = nameToIdx[r.awayName]; }
+      else if (r.away != null && nameToIdx[r.away] != null) { ai = nameToIdx[r.away]; }
+      if (hi == null || ai == null) return null;
+      return { homeId: hi, awayId: ai, hg: r.hg, ag: r.ag, pen: r.pen || null, homeName: r.homeName || (S.teams[hi] && S.teams[hi].name), awayName: r.awayName || (S.teams[ai] && S.teams[ai].name) };
+    }).filter(Boolean));
+    S.resultsByRound = newResults;
+  }
+  if (Array.isArray(state.schedule)) S.schedule = state.schedule;
+  if (state.champ !== undefined) S.champ = state.champ;
+  if (typeof state.seasonOver === 'boolean') S.seasonOver = state.seasonOver;
+  if (state.scorers) S.scorers = state.scorers;
+  if (state.goals) S.goals = state.goals;
+}
+async function sfcPullLeagueState() {
+  if (!S || !sfcToken() || !sfcLeagueCode()) return;
+  const code = sfcLeagueCode();
+  let targetName = '';
+  try { targetName = localStorage.getItem('sfc_team_' + code) || ''; } catch (e) {}
+  // Fallback: fetch member list from server and match by username.
+  if (!targetName) {
+    try {
+      const d = await sfcLeaguesRequest('/api/leagues/' + encodeURIComponent(code));
+      const uname = sfcTokenUsername();
+      const uid = sfcTokenUserId();
+      const mem = (d.members || []).find((m) => (uname && m.username === uname) || (uid && String(m.user_id) === uid));
+      if (mem && mem.team_name) { targetName = mem.team_name; try { localStorage.setItem('sfc_team_' + code, targetName); } catch (e) {} }
+    } catch (e) {}
+  }
+  try {
+    const d = await sfcGetLeagueState(code);
+    if (d && d.state) {
+      sfcHydrateSharedLeagueState(d.state, targetName);
+      sfcSetLeagueStateVersion(code, d.version || 0);
+      render();
+    }
+  } catch (e) {}
+}
+async function sfcPushLeagueState() {
+  if (!S || !sfcToken() || !sfcLeagueCode()) return;
+  const code = sfcLeagueCode();
+  const state = sfcBuildSharedLeagueState();
+  const ver = sfcLeagueStateVersion(code);
+  try {
+    const d = await sfcSetLeagueState(code, state, ver, S.round);
+    if (d && typeof d.version === 'number') sfcSetLeagueStateVersion(code, d.version);
+  } catch (e) {
+    try {
+      const d = await sfcGetLeagueState(code);
+      let tn = ''; try { tn = localStorage.getItem('sfc_team_' + code) || ''; } catch (e) {}
+      if (d && d.state) { sfcHydrateSharedLeagueState(d.state, tn); sfcSetLeagueStateVersion(code, d.version || 0); render(); }
+    } catch (e2) {}
+  }
+}
+async function sfcGetLeagueState(code) {
+  return sfcLeaguesRequest('/api/leagues/' + encodeURIComponent(code) + '/state');
+}
+async function sfcSetLeagueState(code, state, version, currentRound) {
+  return sfcLeaguesRequest('/api/leagues/' + encodeURIComponent(code) + '/state', { method: 'PUT', body: JSON.stringify({ state: state, version: version, currentRound: currentRound }) });
 }
 async function simCupTieAsync(fx) {
   const h = S.teams[fx.home], a = S.teams[fx.away];
@@ -2443,6 +2600,7 @@ function loadSlot(n) {
   ensureLineup(); ensureRoles(); syncPlan();
   go('home');
   toast('Carreira carregada.');
+  if (S && S.leagueCode && sfcToken()) { sfcPullLeagueState(); }
   return true;
 }
 function continueCareer() { return loadSlot(ui.slot || 1); }
@@ -2861,6 +3019,11 @@ function startCareer() {
   mail('Comissão Técnica', 'Semana de trabalho', 'Monte a escalação, escolha o plano de jogo e organize o treino da semana antes da primeira partida. Confira também a comissão e as instalações em Meu clube.', false);
   saveCareer(false);
   go('home');
+  if (S && S.leagueCode && sfcToken()) {
+    try { localStorage.setItem('sfc_team_' + S.leagueCode, realName); } catch (e) {}
+    sfcSetTeam(S.leagueCode, realName).catch(() => {});
+    sfcPushLeagueState();
+  }
 }
 function seasonTransition() {
   const notes = [];
@@ -3002,6 +3165,7 @@ function newSeason() {
   if (notes.length) mail('Comissão Técnica', 'Resumo da pré-temporada', notes.join(' '), false, { link: 'squad' });
   saveCareer(false);
   go('home');
+  if (S && S.leagueCode && sfcToken()) { sfcPushLeagueState(); }
 }
 function seasonRecord() {
   const r = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 };
@@ -8609,7 +8773,7 @@ async function applyAfterMatch(m) {
     const tok = sfcToken();
     if (tok && aiFixtures.length) {
       const code = sfcLeagueCode();
-      const fixtures = aiFixtures.map((fx) => ({ home: fx.home, away: fx.away, homeStrength: S.teams[fx.home].strength, awayStrength: S.teams[fx.away].strength }));
+      const fixtures = aiFixtures.map((fx) => ({ home: S.teams[fx.home].name, away: S.teams[fx.away].name, homeStrength: S.teams[fx.home].strength, awayStrength: S.teams[fx.away].strength }));
       try {
         if (code) {
           const d = await fetchSimulateRound(code, ref, fixtures);
@@ -8628,22 +8792,23 @@ async function applyAfterMatch(m) {
     (S.fixtures[ref] || []).forEach((fx) => {
       if (fx.home === 0 || fx.away === 0) {
         const hg = m.userIsHome ? ug : og, ag = m.userIsHome ? og : ug;
-        results.push({ homeId: fx.home, awayId: fx.away, hg, ag });
+        results.push({ homeId: fx.home, awayId: fx.away, hg, ag, homeName: S.teams[fx.home].name, awayName: S.teams[fx.away].name });
         updateRow(fx.home, hg, ag); updateRow(fx.away, ag, hg);
       } else {
-        const sr = resultMap.get(String(fx.home) + ':' + String(fx.away));
+        const sr = resultMap.get(S.teams[fx.home].name + ':' + S.teams[fx.away].name);
         let hg, ag;
         if (sr) { hg = sr.hg; ag = sr.ag; }
         else {
           const sim = simMatch(S.teams[fx.home].strength, S.teams[fx.away].strength);
           hg = sim[0]; ag = sim[1];
         }
-        results.push({ homeId: fx.home, awayId: fx.away, hg, ag });
+        results.push({ homeId: fx.home, awayId: fx.away, hg, ag, homeName: S.teams[fx.home].name, awayName: S.teams[fx.away].name });
         updateRow(fx.home, hg, ag); updateRow(fx.away, ag, hg);
         simScorers('liga', fx.home, hg); simScorers('liga', fx.away, ag);
       }
     });
     S.resultsByRound[ref] = results;
+    if (S.leagueCode && sfcToken()) sfcPushLeagueState();
   } else {
     const cupObj = comp === 'continental' ? S.continental : S.cup;
     if (!cupObj) { /* noop */ }
@@ -9527,6 +9692,7 @@ handlers['sfc-create-league'] = async () => {
       const li = document.getElementById('sfc-league-input'); if (li) li.value = code;
       const st = document.getElementById('sfc-league-status'); if (st) st.textContent = 'Liga criada: ' + code;
       toast('Liga criada: ' + code);
+      if (S && sfcToken()) { sfcPushLeagueState(); }
       render();
     }
   } catch (e) { toast('Falha: ' + (e.message || e)); }
@@ -9542,6 +9708,7 @@ handlers['sfc-join-league'] = async () => {
     const li = document.getElementById('sfc-league-input'); if (li) li.value = code;
     const st = document.getElementById('sfc-league-status'); if (st) st.textContent = 'Liga ativa: ' + code;
     toast('Entrou na liga ' + code);
+    if (S && sfcToken()) { sfcPullLeagueState(); }
     render();
   } catch (e) { toast('Falha: ' + (e.message || e)); }
 };
@@ -9562,6 +9729,7 @@ handlers['sfc-set-team'] = async () => {
   if (!name) { toast('Informe o nome do time.'); return; }
   try {
     await sfcSetTeam(code, name);
+    try { localStorage.setItem('sfc_team_' + code, name); } catch (e) {}
     toast('Time definido: ' + name);
   } catch (e) { toast('Falha: ' + (e.message || e)); }
 };

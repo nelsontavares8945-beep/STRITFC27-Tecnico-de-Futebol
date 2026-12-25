@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const router = express.Router();
-const { stmts, createLeague } = require('../db');
+const { stmts, createLeague, getLeagueState, saveLeagueState } = require('../db');
 const { authMiddleware } = require('../auth');
 const ws = require('../ws');
 
@@ -69,6 +69,37 @@ router.post('/:code/start', (req, res) => {
   const members = stmts.listMembers.all(league.id);
   ws.broadcast(league.code, { type: 'league-started', league: updated, members });
   res.json({ ok: true, league: updated, members });
+});
+
+// Get the authoritative league state (shared by all members).
+router.get('/:code/state', (req, res) => {
+  const league = stmts.findLeagueByCode.get(req.params.code.toUpperCase());
+  if (!league) return res.status(404).json({ ok: false, error: 'Liga não encontrada' });
+  const mem = stmts.listMembers.all(league.id).find(m => m.user_id === req.user.sub);
+  if (!mem) return res.status(403).json({ ok: false, error: 'Você não está nesta liga' });
+  const s = getLeagueState(league.id);
+  res.json({ ok: true, version: s.version, updatedAt: s.updatedAt, state: s.state });
+});
+
+// Save the authoritative league state. Optimistic concurrency via version.
+router.put('/:code/state', (req, res) => {
+  const league = stmts.findLeagueByCode.get(req.params.code.toUpperCase());
+  if (!league) return res.status(404).json({ ok: false, error: 'Liga não encontrada' });
+  const mem = stmts.listMembers.all(league.id).find(m => m.user_id === req.user.sub);
+  if (!mem) return res.status(403).json({ ok: false, error: 'Você não está nesta liga' });
+  const { state, version, currentRound } = req.body || {};
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return res.status(400).json({ ok: false, error: 'state deve ser um objeto' });
+  const cur = getLeagueState(league.id);
+  const clientVer = Number.isInteger(+version) ? +version : 0;
+  if (cur.state && clientVer < (cur.version || 0)) {
+    return res.status(409).json({ ok: false, error: 'Estado desatualizado. Recarregue a liga.', version: cur.version, state: cur.state });
+  }
+  const newVer = (cur.version || 0) + 1;
+  const row = saveLeagueState(league.id, state, newVer, currentRound);
+  let savedState = null;
+  try { savedState = row && row.state_json ? JSON.parse(row.state_json) : state; } catch (e) { savedState = state; }
+  ws.broadcast(league.code, { type: 'league-state-updated', version: newVer, state: savedState });
+  res.json({ ok: true, version: newVer, state: savedState });
 });
 
 module.exports = router;

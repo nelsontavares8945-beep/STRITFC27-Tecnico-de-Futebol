@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS leagues (
   season INTEGER NOT NULL DEFAULT 1,
   current_round INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'open',
+  state_json TEXT,
+  state_version INTEGER NOT NULL DEFAULT 0,
+  state_updated_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   FOREIGN KEY (owner_id) REFERENCES users(id)
 );
@@ -53,6 +56,14 @@ CREATE TABLE IF NOT EXISTS matches (
   FOREIGN KEY (league_id) REFERENCES leagues(id) ON DELETE CASCADE
 );
 `);
+
+// Migration: ensure new columns exist on older databases.
+try {
+  const cols = db.prepare("PRAGMA table_info(leagues)").all().map(c => c.name);
+  if (!cols.includes('state_json')) db.exec('ALTER TABLE leagues ADD COLUMN state_json TEXT;');
+  if (!cols.includes('state_version')) db.exec('ALTER TABLE leagues ADD COLUMN state_version INTEGER NOT NULL DEFAULT 0;');
+  if (!cols.includes('state_updated_at')) db.exec('ALTER TABLE leagues ADD COLUMN state_updated_at TEXT;');
+} catch (e) { /* ignore */ }
 
 function genCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -88,6 +99,8 @@ const stmts = {
   listMatches: db.prepare('SELECT * FROM matches WHERE league_id = ? ORDER BY round ASC, id ASC'),
   listMatchesByRound: db.prepare('SELECT * FROM matches WHERE league_id = ? AND round = ?'),
   deleteRoundMatches: db.prepare('DELETE FROM matches WHERE league_id = ? AND round = ?'),
+  getState: db.prepare('SELECT state_json, state_version, state_updated_at FROM leagues WHERE id = ?'),
+  saveState: db.prepare('UPDATE leagues SET state_json = ?, state_version = ?, state_updated_at = datetime(\'now\'), current_round = COALESCE(?, current_round) WHERE id = ?'),
 };
 
 function createUser(username, passwordHash) {
@@ -108,4 +121,18 @@ function createLeague(ownerId, name) {
   return league;
 }
 
-module.exports = { db, stmts, createUser, createLeague, genCode };
+function getLeagueState(leagueId) {
+  const r = stmts.getState.get(leagueId);
+  if (!r || !r.state_json) return { version: r ? (r.state_version || 0) : 0, updatedAt: r ? r.state_updated_at : null, state: null };
+  let state = null;
+  try { state = JSON.parse(r.state_json); } catch (e) { state = null; }
+  return { version: r.state_version || 0, updatedAt: r.state_updated_at, state };
+}
+
+function saveLeagueState(leagueId, state, version, currentRound) {
+  const v = Number.isInteger(version) ? version : 0;
+  stmts.saveState.run(JSON.stringify(state), v, (currentRound == null ? null : +currentRound), leagueId);
+  return stmts.getState.get(leagueId);
+}
+
+module.exports = { db, stmts, createUser, createLeague, genCode, getLeagueState, saveLeagueState };

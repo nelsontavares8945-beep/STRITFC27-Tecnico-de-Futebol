@@ -242,7 +242,17 @@ function applyTheme(t) {
   const light = t === 'light';
   if (document.body) document.body.classList.toggle('light-theme', light);
   writeTheme(light ? 'light' : 'dark');
+  syncThemeBtn(light);
   if (light) scheduleLightFix(); else clearLightFix();
+}
+// O botão de tema mostra o modo atual e o próximo passo.
+function syncThemeBtn(light) {
+  const el = document.getElementById('tb-theme');
+  if (!el) return;
+  el.textContent = light ? '☀️' : '🌙';
+  const label = light ? 'Modo claro ligado. Mudar para modo escuro' : 'Modo escuro ligado. Mudar para modo claro';
+  el.setAttribute('aria-label', label);
+  el.title = label;
 }
 const LEGACY_V3_KEY = 'stritfc27_career_v3';
 let S = null;   // carreira
@@ -5870,7 +5880,8 @@ function renderTop() {
   b.textContent = unread > 9 ? '9+' : String(unread);
   b.classList.toggle('show', unread > 0);
   const sb = document.getElementById('tb-sound');
-  if (sb) { sb.textContent = sfx.enabled ? '🔊' : '🔇'; sb.setAttribute('aria-label', sfx.enabled ? 'Som ligado' : 'Som desligado'); }
+  if (sb) { sb.textContent = sfx.enabled ? '🔊' : '🔇'; sb.setAttribute('aria-label', sfx.enabled ? 'Som ligado' : 'Som desligado'); sb.title = sfx.enabled ? 'Som ligado' : 'Som desligado'; }
+  syncThemeBtn(document.body.classList.contains('light-theme'));
 }
 function renderNav() {
   const u = S.teams[0];

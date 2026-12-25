@@ -6281,6 +6281,8 @@ function renderHome() {
          <div class="row" style="align-items:center;margin-bottom:.3rem"><input id="sfc-newleague-input" placeholder="Nome da nova liga" style="flex:1;margin-right:.3rem"><button class="btn small primary" data-action="sfc-create-league">Criar</button></div>
          <div class="row" style="align-items:center;margin-bottom:.3rem"><input id="sfc-joinleague-input" placeholder="Código para entrar" style="flex:1;margin-right:.3rem"><button class="btn small ghost" data-action="sfc-join-league">Entrar</button><button class="btn small ghost" data-action="sfc-list-open" style="margin-left:.3rem">Abertas</button></div>
          <div id="sfc-league-status" class="small muted">${esc(sfcLeagueCode() ? ('Liga ativa: ' + sfcLeagueCode()) : 'Nenhuma liga ativa')}</div>
+         <div class="row" style="align-items:center;margin-top:.3rem;margin-bottom:.3rem"><input id="sfc-teamname-input" placeholder="Nome do seu time na liga" style="flex:1;margin-right:.3rem"><button class="btn small ghost" data-action="sfc-set-team">Definir time</button></div>
+         <div class="row" style="align-items:center;margin-bottom:.3rem"><button class="btn small primary" data-action="sfc-start-league">Iniciar liga</button></div>
          <div id="sfc-open-leagues" class="small" style="margin-top:.3rem"></div>
        </div>` : ''}
     </div>
@@ -9551,6 +9553,26 @@ handlers['sfc-list-open'] = async () => {
     const list = (d.leagues || []).map(l => (l.code || '') + ' - ' + (l.name || '')).join('\n');
     box.textContent = list || 'Nenhuma liga aberta.';
   } catch (e) { box.textContent = 'Falha: ' + (e.message || e); }
+};
+handlers['sfc-set-team'] = async () => {
+  const code = sfcLeagueCode();
+  if (!code) { toast('Crie ou entre em uma liga primeiro.'); return; }
+  const inp = document.getElementById('sfc-teamname-input');
+  const name = inp ? (inp.value || '').trim() : '';
+  if (!name) { toast('Informe o nome do time.'); return; }
+  try {
+    await sfcSetTeam(code, name);
+    toast('Time definido: ' + name);
+  } catch (e) { toast('Falha: ' + (e.message || e)); }
+};
+handlers['sfc-start-league'] = async () => {
+  const code = sfcLeagueCode();
+  if (!code) { toast('Crie ou entre em uma liga primeiro.'); return; }
+  try {
+    const d = await sfcStartLeague(code);
+    toast('Liga iniciada.');
+    const st = document.getElementById('sfc-league-status'); if (st) st.textContent = 'Liga ativa: ' + code + ' (iniciada)';
+  } catch (e) { toast('Falha: ' + (e.message || e)); }
 };
 document.addEventListener('click', (e) => {
   const inside = !!(e.target.closest('#topnav') || e.target.closest('#nav-dropdown'));

@@ -38,6 +38,20 @@ CREATE TABLE IF NOT EXISTS league_members (
   FOREIGN KEY (league_id) REFERENCES leagues(id) ON DELETE CASCADE,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS matches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  league_id INTEGER NOT NULL,
+  round INTEGER NOT NULL,
+  home TEXT NOT NULL,
+  away TEXT NOT NULL,
+  home_goals INTEGER NOT NULL,
+  away_goals INTEGER NOT NULL,
+  pen_home INTEGER,
+  pen_away INTEGER,
+  result_json TEXT,
+  simulated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (league_id) REFERENCES leagues(id) ON DELETE CASCADE
+);
 `);
 
 function genCode() {
@@ -70,6 +84,10 @@ const stmts = {
   `),
   setTeam: db.prepare('UPDATE league_members SET team_name = ? WHERE league_id = ? AND user_id = ?'),
   memberCount: db.prepare('SELECT COUNT(*) AS c FROM league_members WHERE league_id = ?'),
+  insertMatch: db.prepare('INSERT INTO matches (league_id, round, home, away, home_goals, away_goals, pen_home, pen_away, result_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+  listMatches: db.prepare('SELECT * FROM matches WHERE league_id = ? ORDER BY round ASC, id ASC'),
+  listMatchesByRound: db.prepare('SELECT * FROM matches WHERE league_id = ? AND round = ?'),
+  deleteRoundMatches: db.prepare('DELETE FROM matches WHERE league_id = ? AND round = ?'),
 };
 
 function createUser(username, passwordHash) {

@@ -15,6 +15,7 @@ const express = require('express');
 const http = require('http');
 const authRoutes = require('./routes/auth');
 const leagueRoutes = require('./routes/leagues');
+const simRoutes = require('./routes/sim');
 const { authMiddleware } = require('./auth');
 const ws = require('./ws');
 const { corsMiddleware } = require('./security');
@@ -29,6 +30,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true, service: 'stritfc27-on
 
 app.use('/api/auth', authRoutes);
 app.use('/api/leagues', leagueRoutes);
+app.use('/api', simRoutes);
 
 app.get('/api/me', authMiddleware, (req, res) => {
   res.json({ ok: true, user: req.user });

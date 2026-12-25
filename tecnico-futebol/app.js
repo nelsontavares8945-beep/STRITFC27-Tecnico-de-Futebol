@@ -1857,17 +1857,27 @@ function sfcApiBase() {
     return (localStorage.getItem('sfc_api_base') || '').trim();
   } catch (e) { return ''; }
 }
+const SFC_SIM_TIMEOUT = 8000;
+async function fetchWithTimeout(url, opts, ms) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms || SFC_SIM_TIMEOUT);
+  try {
+    return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }));
+  } finally {
+    clearTimeout(t);
+  }
+}
 async function fetchSimMatch(hs, as, cup) {
   const tok = sfcToken();
   if (!tok) throw new Error('no-token');
-  const r = await fetch(sfcApiBase() + '/api/sim/match', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ homeStrength: hs, awayStrength: as, cup: !!cup }) });
+  const r = await fetchWithTimeout(sfcApiBase() + '/api/sim/match', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ homeStrength: hs, awayStrength: as, cup: !!cup }) }, SFC_SIM_TIMEOUT);
   if (!r.ok) throw new Error('sim-match-failed');
   return r.json();
 }
 async function fetchSimulateRound(code, round, fixtures) {
   const tok = sfcToken();
   if (!tok || !code) throw new Error('no-league');
-  const r = await fetch(sfcApiBase() + '/api/leagues/' + encodeURIComponent(code) + '/simulate-round', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ round: round, fixtures: fixtures }) });
+  const r = await fetchWithTimeout(sfcApiBase() + '/api/leagues/' + encodeURIComponent(code) + '/simulate-round', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ round: round, fixtures: fixtures }) }, SFC_SIM_TIMEOUT);
   if (!r.ok) throw new Error('simulate-round-failed');
   return r.json();
 }
@@ -9443,7 +9453,7 @@ async function sfcAuth(mode) {
   const apiBase = (base || sfcApiBase()).replace(/\/$/, '');
   if (!apiBase) { toast('Informe a URL do servidor.'); return; }
   try {
-    const r = await fetch(apiBase + '/api/auth/' + mode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) });
+    const r = await fetchWithTimeout(apiBase + '/api/auth/' + mode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) }, SFC_SIM_TIMEOUT);
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || r.statusText);
     try { localStorage.setItem('sfc_token', d.token); } catch (e) {}

@@ -11,6 +11,8 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = (pre) => (pre || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const fmt1 = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
+// Escolhe a palavra no singular ou no plural conforme o número.
+function plural(n, one, many) { return Number(n) === 1 ? one : many; }
 function money(v) {
   const n = Math.round(v);
   const sign = n < 0 ? '-' : '';
@@ -1162,7 +1164,7 @@ function clubPlayerHTML(club, p, xiSet, line) {
   const busyWhy = mine ? 'Já está no seu elenco' : !isWindowOpen() ? 'Janela fechada' : S.squad.length >= 80 ? 'Elenco cheio (80)' : '';
   const attrList = attrsFor(p);
   const rows = attrList.map((k) => `<div class="attr-row"><span class="an">${ATTR_LABEL[k]}${p.pos === 'GOL' && k === 'pas' ? ' (pés)' : ''}</span><span class="av">${p[k]}</span><span class="bar"><i style="width:${p[k]}%;background:${condColor(p[k])}"></i></span></div>`).join('');
-  const status = (p.inj || 0) > 0 ? `<span class="tag red">🏥 ${esc(p.injType || 'Lesionado')} · ${p.inj} semana(s)</span>` : (p.susp || 0) > 0 ? `<span class="tag red">🟥 Suspenso · ${p.susp} jogo(s)</span>` : '<span class="tag">Disponível</span>';
+  const status = (p.inj || 0) > 0 ? `<span class="tag red">🏥 ${esc(p.injType || 'Lesionado')} · ${p.inj} ${plural(p.inj, 'semana', 'semanas')}</span>` : (p.susp || 0) > 0 ? `<span class="tag red">🟥 Suspenso · ${p.susp} ${plural(p.susp, 'jogo', 'jogos')}</span>` : '<span class="tag">Disponível</span>';
   return `<div class="cp-player">
     <div class="cp-player-top">
       <button type="button" class="btn small ghost" data-action="club-back">← Voltar ao elenco</button>
@@ -1191,7 +1193,7 @@ function clubPlayerHTML(club, p, xiSet, line) {
           ${verdict.ok && !mine ? `<div class="small muted" style="margin-top:.2rem">Pedido estimado do clube: <b class="gold">${money(computeAsk(p, club))}</b>${verdict.premium > 0 ? ' (acréscimo de meio de temporada)' : verdict.premium < 0 ? ' (desconto)' : ''}</div>` : ''}
         </div>
         <div class="kv"><span class="k">Salário</span><span class="v">${money(p.wage)}/semana</span></div>
-        <div class="kv"><span class="k">Contrato</span><span class="v">${p.loan ? `Empréstimo até o fim da temporada ${p.loan.until}` : `${p.contract || 1} temporada(s)`}</span></div>
+        <div class="kv"><span class="k">Contrato</span><span class="v">${p.loan ? `Empréstimo até o fim da temporada ${p.loan.until}` : `${p.contract || 1} ${plural(p.contract || 1, 'temporada', 'temporadas')}`}</span></div>
         <div class="kv"><span class="k">Situação</span><span class="v">${p.listed ? 'Listado para venda' : verdict.ok ? 'Disponível para negociar' : 'Importante para o clube'}</span></div>
         <div class="kv"><span class="k">No clube</span><span class="v">${(xiSet || new Set()).has(p.id) ? 'Titular do XI provável (' + esc((line || aiPickLineup(club)).formation) + ')' : 'Reserva'}</span></div>
       </div>
@@ -1427,13 +1429,16 @@ function aiSeasonTransition() {
   S.world = {};
 }
 // ===== Escalação =====
+// Aceita o jogador inteiro ou só a sigla da posição (ex.: 'ZAG').
 function affinity(p, slotPos) {
-  if (p.pos === slotPos) return 1;
-  if (p.pos2 && p.pos2 === slotPos) return 0.95;
-  if (slotPos === 'GOL') return p.pos === 'GOL' ? 1 : 0.55;
-  if (p.pos === 'GOL') return 0.6;
+  const pos = typeof p === 'string' ? p : (p && p.pos);
+  const pos2 = p && typeof p === 'object' ? p.pos2 : null;
+  if (pos === slotPos) return 1;
+  if (pos2 && pos2 === slotPos) return 0.95;
+  if (slotPos === 'GOL') return pos === 'GOL' ? 1 : 0.55;
+  if (pos === 'GOL') return 0.6;
   const near = { ZAG: ['LAT'], LAT: ['ZAG', 'MEI'], MEI: ['LAT', 'ATA'], ATA: ['MEI'] };
-  return near[slotPos] && near[slotPos].includes(p.pos) ? 0.92 : 0.82;
+  return near[slotPos] && near[slotPos].includes(pos) ? 0.92 : 0.82;
 }
 function effectiveRating(p, slotPos) {
   const fit = 0.80 + 0.20 * (p.cond / 100);
@@ -1512,7 +1517,7 @@ function openDMDecision(id) {
   openModal(`<h3>🩹 ${esc(p.name)} se lesionou</h3>
     <div class="m-desc"><span class="pos ${p.pos}">${p.pos}</span> <b>${esc(p.name)}</b> (${p.age} anos, geral ${p.ovr}) sofreu <b>${esc(type.toLowerCase())}</b>.<br>
     Como aconteceu: ${esc(p.injCause || 'durante as atividades do clube')}.<br>
-    Tempo estimado de recuperação: <b>${weeks} semana(s)</b> de jogo · retorno previsto: semana ${Math.min(retWeek + 1, S.schedule.length)} (${weekDate(retWeek)}).<br>
+    Tempo estimado de recuperação: <b>${weeks} ${plural(weeks, 'semana', 'semanas')}</b> de jogo · retorno previsto: semana ${Math.min(retWeek + 1, S.schedule.length)} (${weekDate(retWeek)}).<br>
     Procedimentos: ${esc(procs.join(', '))}.<br>
     <span class="small muted">Você decide: mandar para o Departamento Médico (ele fica em recuperação pelo tempo estimado e depois você entrega ele novamente ao time) ou vender o jogador.</span>${sellNote ? `<br><span class="small tone-warn">${esc(sellNote)}</span>` : ''}</div>
     <div class="m-actions"><button class="btn ghost small" data-action="close-modal">Decidir depois</button><button class="btn danger small" data-action="dm-sell" data-id="${p.id}" ${canSell ? '' : 'disabled'}>💸 Vender</button><button class="btn primary small" data-action="dm-send" data-id="${p.id}">🏥 Departamento Médico</button></div>`);
@@ -1532,7 +1537,7 @@ function sendToDM(id) {
   if (!p.injAt) p.injAt = S.round;
   ensureLineup(); ensureRoles();
   closeModal();
-  toast(`${p.name} foi para o Departamento Médico (${p.inj} semana(s) de recuperação).`);
+  toast(`${p.name} foi para o Departamento Médico (${p.inj} ${plural(p.inj, 'semana', 'semanas')} de recuperação).`);
   saveCareer(false);
   render();
   if (!openNextArrival()) openNextDMDecision();
@@ -1553,7 +1558,7 @@ function returnToSquad(id) {
     p.dmAt = S.round;
     ensureLineup(); ensureRoles();
     closeModal();
-    mail('Departamento Médico', `Recaída: ${p.name}`, `${p.name} teve uma recaída na volta ao time e voltou ao tratamento por ${p.inj} semana(s).`, true, { link: 'medical' });
+    mail('Departamento Médico', `Recaída: ${p.name}`, `${p.name} teve uma recaída na volta ao time e voltou ao tratamento por ${p.inj} ${plural(p.inj, 'semana', 'semanas')}.`, true, { link: 'medical' });
     toast(`${p.name} teve recaída e voltou ao DM.`);
     saveCareer(false); render();
     return;
@@ -1593,7 +1598,7 @@ function autoLineup(squad, formation) {
   for (const slot of slots) {
     let cands = pool.filter((p) => !used.has(p.id));
     if (!cands.length) { out.push(null); continue; }
-    const nat = cands.filter((p) => affinity(p.pos, slot.pos) >= 1);
+    const nat = cands.filter((p) => affinity(p, slot.pos) >= 1);
     if (nat.length) cands = nat;
     else {
       const sec = cands.filter((p) => p.pos2 === slot.pos);
@@ -1616,11 +1621,20 @@ function ensureLineup() {
   S.lineup = S.lineup.map((id, i) => {
     const p = S.squad.find((x) => x.id === id);
     if (p && !used.has(id) && okFor(p)) { used.add(id); return id; }
-    const avail = S.squad.filter((x) => !used.has(x.id) && okFor(x)).sort((a, b) => (affinity(b.pos, slots[i].pos) * b.ovr + b.cond * 0.1) - (affinity(a.pos, slots[i].pos) * a.ovr + a.cond * 0.1));
+    const avail = S.squad.filter((x) => !used.has(x.id) && okFor(x)).sort((a, b) => (affinity(b, slots[i].pos) * b.ovr + b.cond * 0.1) - (affinity(a, slots[i].pos) * a.ovr + a.cond * 0.1));
     if (!avail.length) return null;
     used.add(avail[0].id);
     return avail[0].id;
   });
+  // Corrige escalações antigas salvas com jogador de linha no gol.
+  const gkIdx = slots.findIndex((s) => s.pos === 'GOL');
+  if (gkIdx >= 0) {
+    const cur = S.squad.find((p) => p.id === S.lineup[gkIdx]);
+    if (!cur || affinity(cur, 'GOL') < 1) {
+      const gk = S.squad.filter((p) => p.pos === 'GOL' && !isAbsent(p) && !S.lineup.includes(p.id)).sort((a, b) => b.ovr - a.ovr)[0];
+      if (gk) S.lineup[gkIdx] = gk.id;
+    }
+  }
 }
 function benchIds() { return S.squad.filter((p) => !S.lineup.includes(p.id)).map((p) => p.id); }
 function findSquadPlayer(id) { return S.squad.find((p) => p.id === id) || null; }
@@ -1687,7 +1701,7 @@ function roleMods(m) {
   (m.onField || []).forEach((id, i) => {
     if (!id || !slots[i]) return;
     const p = findSquadPlayer(id); if (!p) return;
-    if (affinity(p.pos, slots[i].pos) < 0.92) return;
+    if (affinity(p, slots[i].pos) < 0.92) return;
     const opts = ROLE_OPTS[slots[i].pos] || [];
     const key = (S.roles && S.roles[i]) || (opts[0] && opts[0].k);
     const opt = opts.find((o) => o.k === key) || opts[0];
@@ -2456,10 +2470,10 @@ const METAS = [
 ];
 // ===== Árvore de habilidades do técnico =====
 const SKILL_BRANCHES = [
-  { key: 'finance', name: 'Financeiro', icon: '💰', nodes: ['Patrocínios', 'Bilheteria', 'Salários', 'Vendas', 'Fundo de reserva'], effect: (lv) => `Receitas da semana +${lv * 10}% (até +50%).` },
-  { key: 'medical', name: 'Departamento Médico', icon: '🩺', nodes: ['Fisioterapia', 'Prevenção', 'Recuperação', 'Dieta e sono', 'Clínica de ponta'], effect: (lv) => `Risco de lesão -${lv * 4}% no treino e -${lv * 3}% na partida; recuperação +${lv * 5}% por semana.` },
-  { key: 'training', name: 'Treino', icon: '🏋️', nodes: ['Técnico', 'Físico', 'Jovens', 'Tático', 'Elite'], effect: (lv) => `Chance-base de evolução no treino +${lv * 25}% multiplicativo.` },
-  { key: 'squad', name: 'Gestão de Elenco', icon: '👥', nodes: ['Vestiário', 'Rotação', 'Liderança', 'Análise', 'Visão'], effect: (lv) => `Força da equipe na simulação +${(lv * 1.5).toFixed(1)}% (até +7,5%).` },
+  { key: 'finance', name: 'Financeiro', icon: '💰', nodes: ['Patrocínios', 'Bilheteria', 'Salários', 'Vendas', 'Fundo de reserva'], effect: (lv) => (lv ? `Receitas da semana +${lv * 10}% (máximo +50%).` : 'Sem bônus por enquanto: cada etapa soma +10% de receita, até +50%.') },
+  { key: 'medical', name: 'Departamento Médico', icon: '🩺', nodes: ['Fisioterapia', 'Prevenção', 'Recuperação', 'Dieta e sono', 'Clínica de ponta'], effect: (lv) => (lv ? `Risco de lesão -${lv * 4}% no treino e -${lv * 3}% na partida; recuperação +${lv * 5}% por semana.` : 'Sem bônus por enquanto: cada etapa reduz o risco de lesão e acelera a recuperação.') },
+  { key: 'training', name: 'Treino', icon: '🏋️', nodes: ['Técnico', 'Físico', 'Jovens', 'Tático', 'Elite'], effect: (lv) => (lv ? `Chance de evolução no treino +${lv * 25}% (máximo +125%).` : 'Sem bônus por enquanto: cada etapa soma +25% na chance de evolução no treino.') },
+  { key: 'squad', name: 'Gestão de Elenco', icon: '👥', nodes: ['Vestiário', 'Rotação', 'Liderança', 'Análise', 'Visão'], effect: (lv) => (lv ? `Força da equipe no jogo +${(lv * 1.5).toFixed(1).replace('.', ',')}% (máximo +7,5%).` : 'Sem bônus por enquanto: cada etapa soma +1,5% de força no jogo, até +7,5%.') },
 ];
 function skillBranch(key) { return SKILL_BRANCHES.find((b) => b.key === key); }
 function coachLevelReq(L) { return Math.round(60 * (1 + 0.18 * ((L || 1) - 1))); }
@@ -3161,7 +3175,7 @@ function applyTraining() { snapshotUndo('Treino aplicado');
       const cause = isInd ? `Treino individual (${ff.label || focusKey})` : `Treino coletivo (${fLabel}, intensidade ${it.label.toLowerCase()})`;
       markInjury(p, type, w, cause);
       injured.push({ name: p.name, weeks: w, type });
-      mail('Departamento Médico', `Lesão no treino: ${p.name}`, `${p.name} sofreu ${type.toLowerCase()} durante o treino e deve ficar fora por ${w} semana(s). Escolha: mandar para o Departamento Médico ou vender o jogador.`, false, { link: 'medical' });
+      mail('Departamento Médico', `Lesão no treino: ${p.name}`, `${p.name} sofreu ${type.toLowerCase()} durante o treino e deve ficar fora por ${w} ${plural(w, 'semana', 'semanas')}. Escolha: mandar para o Departamento Médico ou vender o jogador.`, false, { link: 'medical' });
     }
     if (isInd) indivDone.push(p.name);
   });
@@ -3325,7 +3339,7 @@ function openArrivalModal(id) {
   const p = findSquadPlayer(id);
   if (!p) return;
   if (!p.arrivalPending) { toast(`${p.name} já foi apresentado ao time.`); return; }
-  if (S.round < (p.arriveAt || 0)) { const w = (p.arriveAt || 0) - S.round; toast(`${p.name} ainda está em viagem: chega em ${w} semana(s).`); return; }
+  if (S.round < (p.arriveAt || 0)) { const w = (p.arriveAt || 0) - S.round; toast(`${p.name} ainda está em viagem: chega em ${w} ${plural(w, 'semana', 'semanas')}.`); return; }
   ui.arrival = { pid: id, step: 'press', answer: null };
   openModal(arrivalHTML());
 }
@@ -3649,7 +3663,7 @@ function negoHTML() {
   const tw = travelWeeksFor(p, seller || playerClub(p));
   const arriveW = S.round + tw;
   const dealLine = n.swap ? `Troca: você cede <b>${esc(n.swap.name)}</b>${n.fee > 0 ? ` + <b>${money(n.fee)}</b> em dinheiro` : ' (sem dinheiro)'}` : `Taxa de transferência: ${n.fee > 0 ? money(n.fee) : 'sem custo (agente livre)'}`;
-  return `<h3>Confirmar contratação</h3>${head}<div class="m-desc"><b>${esc(p.name)}</b> aceitou o contrato! (satisfação ${n.sat ? n.sat.score + '%' : 'ok'})<br>${dealLine}<br>Luvas de assinatura (${n.bonusPct == null ? 8 : n.bonusPct}%): ${money(bonus)}<br>Salário: <b>${money(wage)}/semana</b> por <b>${n.years} anos</b><br>Custo imediato: <b>${money(totalNow)}</b><br>Caixa depois: <b>${money(afterCash)}</b>${afterCash < 0 ? ' (atenção: caixa negativo!)' : ''}<br>Folha salarial semanal: ${money(wageBill())} → ${money(wageBill() + wage)}${n.swap ? `<br>O ${esc((seller && seller.name) || 'clube')} recebe <b>${esc(n.swap.name)}</b>: ele sai do seu elenco e aparece no mercado do clube.` : ''}<br>✈️ <b>Chegada estimada:</b> ${tw} semana(s) de viagem — o jogador chega na semana ${Math.min(arriveW + 1, S.schedule.length)} (${weekDate(arriveW)}). Ao chegar, ele será apresentado em uma coletiva de imprensa; depois você escolhe: colocar para treinar entrosamento ou colocar direto no time.</div><div class="m-actions"><button class="btn ghost small" data-action="nego-cancel">Cancelar</button><button class="btn primary small" data-action="nego-confirm">Confirmar contratação</button></div>`;
+  return `<h3>Confirmar contratação</h3>${head}<div class="m-desc"><b>${esc(p.name)}</b> aceitou o contrato! (satisfação ${n.sat ? n.sat.score + '%' : 'ok'})<br>${dealLine}<br>Luvas de assinatura (${n.bonusPct == null ? 8 : n.bonusPct}%): ${money(bonus)}<br>Salário: <b>${money(wage)}/semana</b> por <b>${n.years} anos</b><br>Custo imediato: <b>${money(totalNow)}</b><br>Caixa depois: <b>${money(afterCash)}</b>${afterCash < 0 ? ' (atenção: caixa negativo!)' : ''}<br>Folha salarial semanal: ${money(wageBill())} → ${money(wageBill() + wage)}${n.swap ? `<br>O ${esc((seller && seller.name) || 'clube')} recebe <b>${esc(n.swap.name)}</b>: ele sai do seu elenco e aparece no mercado do clube.` : ''}<br>✈️ <b>Chegada estimada:</b> ${tw} ${plural(tw, 'semana', 'semanas')} de viagem — o jogador chega na semana ${Math.min(arriveW + 1, S.schedule.length)} (${weekDate(arriveW)}). Ao chegar, ele será apresentado em uma coletiva de imprensa; depois você escolhe: colocar para treinar entrosamento ou colocar direto no time.</div><div class="m-actions"><button class="btn ghost small" data-action="nego-cancel">Cancelar</button><button class="btn primary small" data-action="nego-confirm">Confirmar contratação</button></div>`;
 }
 function negoOffer(pct) {
   const n = ui.nego; if (!n || n.stage !== 'fee') return;
@@ -3728,12 +3742,12 @@ function negoConfirm() { snapshotUndo('Contratação de jogador');
   S.squad.push(p);
   if (fromClub) swapInClubName = fromClub.name;
   const dealTxt = swapP ? `Em troca, o ${swapInClubName || (seller && seller.name) || 'clube'} recebeu ${swapFromClubName} (${swapP.pos}, ${swapP.ovr})${n.fee > 0 ? ' e ' + money(n.fee) : ''}. ${swapFromClubName} saiu do seu elenco, o salário dele saiu da folha e ele aparece no mercado do clube.` : '';
-  mail('Mercado', swapP ? `Troca concluída: ${p.name} por ${swapFromClubName}` : `Contratação concluída: ${p.name}`, `${p.name} (${p.pos}, ${p.ovr}) assinou por ${n.years} ano(s). Custo: ${n.fee > 0 ? money(n.fee) + (swapP ? ' em dinheiro + ' : ' de taxa + ') : ''}${money(bonus)} de luvas. Salário de ${money(p.wage)}/semana entra na folha a partir de agora.${fromInfo ? ' Veio do ' + sellerLabel(fromInfo) + '.' : ' É agente livre.'}${dealTxt}${fromClub && !swapP ? ' O ' + fromClub.name + ' recebeu o dinheiro e perdeu força no elenco.' : ''} Chegada estimada: ${tw} semana(s) de viagem — semana ${Math.min(arriveWeek + 1, S.schedule.length)} (${weekDate(arriveWeek)}). Ao chegar, o jogador será apresentado em coletiva de imprensa.`, true, { link: 'squad' });
+  mail('Mercado', swapP ? `Troca concluída: ${p.name} por ${swapFromClubName}` : `Contratação concluída: ${p.name}`, `${p.name} (${p.pos}, ${p.ovr}) assinou por ${n.years} ${plural(n.years, 'ano', 'anos')}. Custo: ${n.fee > 0 ? money(n.fee) + (swapP ? ' em dinheiro + ' : ' de taxa + ') : ''}${money(bonus)} de luvas. Salário de ${money(p.wage)}/semana entra na folha a partir de agora.${fromInfo ? ' Veio do ' + sellerLabel(fromInfo) + '.' : ' É agente livre.'}${dealTxt}${fromClub && !swapP ? ' O ' + fromClub.name + ' recebeu o dinheiro e perdeu força no elenco.' : ''} Chegada estimada: ${tw} ${plural(tw, 'semana', 'semanas')} de viagem — semana ${Math.min(arriveWeek + 1, S.schedule.length)} (${weekDate(arriveWeek)}). Ao chegar, o jogador será apresentado em coletiva de imprensa.`, true, { link: 'squad' });
   unlockAch('janela');
   trackDeal();
   ui.nego = null;
   sfx.play('deal');
-  toast(swapP ? `${p.name} chega em troca de ${swapFromClubName}! Viagem: ${tw} semana(s).` : `${p.name} é o novo reforço do ${S.teams[0].name}! Chega em ${tw} semana(s).`);
+  toast(swapP ? `${p.name} chega em troca de ${swapFromClubName}! Viagem: ${tw} ${plural(tw, 'semana', 'semanas')}.` : `${p.name} é o novo reforço do ${S.teams[0].name}! Chega em ${tw} ${plural(tw, 'semana', 'semanas')}.`);
   ensureLineup(); ensureRoles();
   saveCareer(false); render();
 }
@@ -3946,7 +3960,7 @@ function renderMedical() {
     const canSell = isWindowOpen() && S.squad.length > 14 && !p.loan;
     return `<div class="card dm-card">${base(p)}
       <div class="row wrap" style="gap:.25rem">${typeTag(p)}<span class="tag warn">Aguardando sua decisão</span></div>
-      <div class="dm-meta"><b>Como se lesionou:</b> ${esc(p.injCause || 'Atividades do clube')}<br><b>Tempo estimado:</b> ${weeks} semana(s) de jogo · retorno previsto na semana ${Math.min(retWeek + 1, S.schedule.length)} (${weekDate(retWeek)})<br><b>Procedimentos:</b></div>
+      <div class="dm-meta"><b>Como se lesionou:</b> ${esc(p.injCause || 'Atividades do clube')}<br><b>Tempo estimado:</b> ${weeks} ${plural(weeks, 'semana', 'semanas')} de jogo · retorno previsto na semana ${Math.min(retWeek + 1, S.schedule.length)} (${weekDate(retWeek)})<br><b>Procedimentos:</b></div>
       <ul class="dm-procs">${procList(p)}</ul>
       <div class="row wrap" style="gap:.3rem;margin-top:.15rem">
         <button class="btn small primary" data-action="dm-send" data-id="${p.id}">🏥 Mandar ao Departamento Médico</button>
@@ -3963,7 +3977,7 @@ function renderMedical() {
     const retWeek = S.round + weeks;
     return `<div class="card dm-card">${base(p)}
       <div class="row wrap" style="gap:.25rem">${typeTag(p)}<span class="tag">No departamento médico</span></div>
-      <div class="dm-meta"><b>Como se lesionou:</b> ${esc(p.injCause || 'Atividades do clube')}<br><b>Tempo restante:</b> ${weeks} semana(s) de jogo · retorno previsto na semana ${Math.min(retWeek + 1, S.schedule.length)} (${weekDate(retWeek)})</div>
+      <div class="dm-meta"><b>Como se lesionou:</b> ${esc(p.injCause || 'Atividades do clube')}<br><b>Tempo restante:</b> ${weeks} ${plural(weeks, 'semana', 'semanas')} de jogo · retorno previsto na semana ${Math.min(retWeek + 1, S.schedule.length)} (${weekDate(retWeek)})</div>
       <div class="row" style="gap:.4rem"><span class="bar" style="flex:1"><i style="width:${pct}%;background:#46e0a1"></i></span><span class="small"><b>${pct}%</b></span></div>
       <div class="dm-meta"><b>Procedimentos para a recuperação:</b></div>
       <ul class="dm-procs">${procList(p)}</ul>
@@ -4099,7 +4113,7 @@ function renewHTML() {
   const r = ui.renew; if (!r) return '';
   const p = findSquadPlayer(r.pid); if (!p) return '<h3>Renovação</h3>';
   const wage = renewWage();
-  return `<h3>Renovar contrato</h3><div class="nego-head"><span class="pill pos-${p.pos}">${p.pos}</span><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.age} anos · geral ${p.ovr}/potencial ${p.pot} · contrato atual: ${p.contract} temporada(s) · salário atual ${money(p.wage)}/semana</div></div></div><div class="m-desc">O empresário pede <b>${money(r.demand)}/semana</b>.<br>Salário ofertado: ${['95', '100', '115', '130'].map((pc) => `<button class="chip sm ${r.pct === +pc ? 'on' : ''}" data-action="renew-pct" data-id="${pc}">${pc}% · ${money(Math.round(r.demand * pc / 100 / 100) * 100)}</button>`).join(' ')}<br>Duração: ${['2', '3', '4', '5'].map((y) => `<button class="chip sm ${r.years === +y ? 'on' : ''}" data-action="renew-years" data-id="${y}">${y} anos</button>`).join(' ')}<br>Novo salário: ${money(wage)}/semana (${money((wage - p.wage) * 52)}/ano de diferença na folha)<br><span class="small muted">Contratos terminam no fim da temporada: quem chegar a zero sai de graça.</span>${r.refused ? `<br><span class="small" style="color:#ff8a8a">O jogador recusou: quer pelo menos ${money(r.need)}/semana.</span>` : ''}</div><div class="m-actions"><button class="btn ghost small" data-action="close-modal">Cancelar</button><button class="btn primary small" data-action="renew-offer">Enviar proposta</button></div>`;
+  return `<h3>Renovar contrato</h3><div class="nego-head"><span class="pill pos-${p.pos}">${p.pos}</span><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.age} anos · geral ${p.ovr}/potencial ${p.pot} · contrato atual: ${p.contract} ${plural(p.contract, 'temporada', 'temporadas')} · salário atual ${money(p.wage)}/semana</div></div></div><div class="m-desc">O empresário pede <b>${money(r.demand)}/semana</b>.<br>Salário ofertado: ${['95', '100', '115', '130'].map((pc) => `<button class="chip sm ${r.pct === +pc ? 'on' : ''}" data-action="renew-pct" data-id="${pc}">${pc}% · ${money(Math.round(r.demand * pc / 100 / 100) * 100)}</button>`).join(' ')}<br>Duração: ${['2', '3', '4', '5'].map((y) => `<button class="chip sm ${r.years === +y ? 'on' : ''}" data-action="renew-years" data-id="${y}">${y} anos</button>`).join(' ')}<br>Novo salário: ${money(wage)}/semana (${money((wage - p.wage) * 52)}/ano de diferença na folha)<br><span class="small muted">Contratos terminam no fim da temporada: quem chegar a zero sai de graça.</span>${r.refused ? `<br><span class="small" style="color:#ff8a8a">O jogador recusou: quer pelo menos ${money(r.need)}/semana.</span>` : ''}</div><div class="m-actions"><button class="btn ghost small" data-action="close-modal">Cancelar</button><button class="btn primary small" data-action="renew-offer">Enviar proposta</button></div>`;
 }
 function renewOffer() {
   const r = ui.renew; if (!r) return;
@@ -4440,7 +4454,7 @@ function renderMissions() {
       <div class="row wrap" style="margin-top:.3rem"><span class="small muted grow">Recompensa: ${rwTxt}</span><button class="btn small gold" data-action="claim-mission" data-id="${m.pid || m.id}">Resgatar</button></div>
     </div>`;
   }).join('');
-  return `${head('Central de miss\u00f5es', `Temporada ${S.season} \u00b7 Semana ${Math.min(S.round + 1, S.schedule.length)} de ${S.schedule.length} \u00b7 ${claimableMissionsCount()} miss\u00e3o(\u00f5es) para resgatar`, `<button class="btn small ghost" data-action="go" data-screen="career">Desafios de carreira \u2192</button>`)}
+  return `${head('Central de miss\u00f5es', `Temporada ${S.season} \u00b7 Semana ${Math.min(S.round + 1, S.schedule.length)} de ${S.schedule.length} \u00b7 ${claimableMissionsCount()} ${plural(claimableMissionsCount(), 'miss\u00e3o', 'miss\u00f5es')} para resgatar`, `<button class="btn small ghost" data-action="go" data-screen="career">Desafios de carreira \u2192</button>`)}
     <div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">💡</span><div><div class="strong" style="font-size:.85rem">Dica de missões</div><div class="small muted">Cumpra missões para ganhar caixa, XP e reputação. Resgate as recompensas quando concluídas. O bônus diário dá prêmios crescentes ao longo de 7 dias.</div></div></div></div>
     <div class="grid cols-2">
       <div class="stack">
@@ -4450,14 +4464,14 @@ function renderMissions() {
           <div class="daily-strip">${dailyDays}</div>
           <div class="row wrap" style="margin-top:.5rem">
             ${canClaim ? `<button class="btn gold small sfc-glow" data-action="claim-daily">Resgatar b\u00f4nus de hoje (${money(DAILY_REWARDS[curIdx])})</button>` : '<button class="btn small" disabled>\u2713 B\u00f4nus de hoje j\u00e1 resgatado</button>'}
-            <span class="small muted">Sequ\u00eancia atual: ${S.daily.streak || 0} dia(s) \u00b7 total resgatado: ${S.daily.total || 0}</span>
+            <span class="small muted">Sequ\u00eancia atual: ${S.daily.streak || 0} ${plural(S.daily.streak || 0, 'dia', 'dias')} \u00b7 total resgatado: ${S.daily.total || 0}</span>
           </div>
         </div>
         <div class="card">
           <h3>\uD83D\uDCCA Resumo</h3>
           <div class="tiles">
             <div class="tile"><div class="k">Miss\u00f5es cumpridas</div><div class="v gold">${S.missions.total || 0}</div></div>
-            <div class="tile"><div class="k">Sequ\u00eancia di\u00e1ria</div><div class="v">${S.daily.streak || 0} dia(s)</div></div>
+            <div class="tile"><div class="k">Sequ\u00eancia di\u00e1ria</div><div class="v">${S.daily.streak || 0} ${plural(S.daily.streak || 0, 'dia', 'dias')}</div></div>
             <div class="tile"><div class="k">B\u00f4nus resgatados</div><div class="v">${S.daily.total || 0}</div></div>
             <div class="tile"><div class="k">Semana atual</div><div class="v" style="font-size:.8rem">${ws.wins} vit. \u00b7 ${ws.goals} gols</div></div>
           </div>
@@ -4468,7 +4482,7 @@ function renderMissions() {
         <h3>\uD83C\uDFAF Miss\u00f5es da semana</h3>
         ${pendHtml ? `<div class="lbl" style="margin-bottom:.2rem">Cumpridas em semanas anteriores \u2014 resgate aqui</div><div class="stack" style="gap:.4rem;margin-bottom:.5rem">${pendHtml}</div>` : ''}
         <div class="stack" style="gap:.4rem">${missionHtml}</div>
-        <div class="small muted" style="margin-top:.45rem">Progresso da semana: ${ws.wins} vit\u00f3ria(s) \u00b7 ${ws.goals} gol(s) marcados \u00b7 ${ws.cleanSheets} jogo(s) sem sofrer gol \u00b7 ${ws.evolved} atleta(s) evolu\u00edram no treino.</div>
+        <div class="small muted" style="margin-top:.45rem">Progresso da semana: ${ws.wins} ${plural(ws.wins, 'vit\u00f3ria', 'vit\u00f3rias')} \u00b7 ${ws.goals} ${plural(ws.goals, 'gol marcado', 'gols marcados')} \u00b7 ${ws.cleanSheets} ${plural(ws.cleanSheets, 'jogo sem sofrer gol', 'jogos sem sofrer gol')} \u00b7 ${ws.evolved} ${plural(ws.evolved, 'atleta evoluiu', 'atletas evolu\u00edram')} no treino.</div>
       </div>
     </div>`;
 }
@@ -4605,7 +4619,7 @@ function youthPeneira() {
   ensureYouth();
   if (S.seasonOver) { toast('A temporada acabou.'); return; }
   if ((S.youth || []).length >= YOUTH_MAX) { toast(`A base está cheia (máximo ${YOUTH_MAX} atletas). Promova ou dispense alguém antes.`); return; }
-  if (S.youthPeneiraRound != null && S.youthPeneiraSeason === S.season && S.round - S.youthPeneiraRound < YOUTH_PENEIRA_CD) { toast(`A próxima peneira fica disponível em ${YOUTH_PENEIRA_CD - (S.round - S.youthPeneiraRound)} semana(s).`); return; }
+  if (S.youthPeneiraRound != null && S.youthPeneiraSeason === S.season && S.round - S.youthPeneiraRound < YOUTH_PENEIRA_CD) { toast(`A próxima peneira fica disponível em ${YOUTH_PENEIRA_CD - (S.round - S.youthPeneiraRound)} ${plural(YOUTH_PENEIRA_CD - (S.round - S.youthPeneiraRound), 'semana', 'semanas')}.`); return; }
   if (S.cash < YOUTH_PENEIRA_COST) { toast('Caixa insuficiente: a peneira custa ' + money(YOUTH_PENEIRA_COST) + '.'); return; }
   confirmModal('Dia de peneira', `Realizar uma peneira aberta para captar novos talentos?<br>Custo: <b>${money(YOUTH_PENEIRA_COST)}</b>, lançado no extrato.<br>Chegam de 2 a 3 jovens. A qualidade depende do nível das categorias de base (atual ${facLevel('youth')}) e do seu observador (${staffQ('scout')}).<br>Nova peneira liberada após ${YOUTH_PENEIRA_CD} semanas.`, 'Fazer peneira', 'youth-peneira-do', '', false);
 }
@@ -4701,7 +4715,7 @@ function renderYouth() {
           • Jovens que completam 21 anos sem promoção deixam o clube.
         </div>
         <div class="row wrap" style="margin-top:.45rem">
-          <button class="btn ${canPeneira ? 'gold' : ''} small" data-action="youth-peneira" ${canPeneira ? '' : 'disabled'}>${S.seasonOver ? 'Temporada encerrada' : list.length >= YOUTH_MAX ? 'Base cheia' : cdLeft > 0 ? `Próxima peneira em ${cdLeft} semana(s)` : `Realizar peneira (${money(YOUTH_PENEIRA_COST)})`}</button>
+          <button class="btn ${canPeneira ? 'gold' : ''} small" data-action="youth-peneira" ${canPeneira ? '' : 'disabled'}>${S.seasonOver ? 'Temporada encerrada' : list.length >= YOUTH_MAX ? 'Base cheia' : cdLeft > 0 ? `Próxima peneira em ${cdLeft} ${plural(cdLeft, 'semana', 'semanas')}` : `Realizar peneira (${money(YOUTH_PENEIRA_COST)})`}</button>
           <button class="btn small ghost" data-action="go" data-screen="staff">Melhorar categorias de base</button>
         </div>
         <div class="small muted" style="margin-top:.35rem">A peneira custa ${money(YOUTH_PENEIRA_COST)}, traz de 2 a 3 jovens com pequeno bônus de potencial e fica disponível a cada ${YOUTH_PENEIRA_CD} semanas.</div>
@@ -4813,7 +4827,7 @@ function scoutStart() {
   if ((S.scoutMissions || []).length >= SCOUT_MAX_MISSIONS) { toast('Já existe uma missão em andamento. Aguarde o relatório ou cancele.'); return; }
   const sc = SCOUT_SCOPES[sel.scope];
   if (S.cash < sc.cost) { toast('Caixa insuficiente: essa missão custa ' + money(sc.cost) + '.'); return; }
-  confirmModal('Enviar olheiro', `Enviar o olheiro para: <b>${esc(sc.label)}</b> · <b>${esc(SCOUT_PROFILES[sel.profile].label)}</b> · posição <b>${sel.pos === 'TODOS' ? 'qualquer' : sel.pos}</b>?<br>Custo: <b>${money(sc.cost)}</b>, lançado no extrato · duração: <b>${sc.weeks} semana(s)</b> de treino.<br>O relatório chega quando você aplicar o treino da última semana da missão. Os jogadores encontrados ganham <b>${SCOUT_DEAL}% de desconto</b> na contratação e entram no mercado com a marca 🔭.`, 'Enviar olheiro', 'scout-start-do', '', false);
+  confirmModal('Enviar olheiro', `Enviar o olheiro para: <b>${esc(sc.label)}</b> · <b>${esc(SCOUT_PROFILES[sel.profile].label)}</b> · posição <b>${sel.pos === 'TODOS' ? 'qualquer' : sel.pos}</b>?<br>Custo: <b>${money(sc.cost)}</b>, lançado no extrato · duração: <b>${sc.weeks} ${plural(sc.weeks, 'semana', 'semanas')}</b> de treino.<br>O relatório chega quando você aplicar o treino da última semana da missão. Os jogadores encontrados ganham <b>${SCOUT_DEAL}% de desconto</b> na contratação e entram no mercado com a marca 🔭.`, 'Enviar olheiro', 'scout-start-do', '', false);
 }
 function scoutStartDo() {
   closeModal(); ensureScout();
@@ -4822,7 +4836,7 @@ function scoutStartDo() {
   if ((S.scoutMissions || []).length >= SCOUT_MAX_MISSIONS || S.cash < sc.cost) return;
   fin('Missão de olheiro: ' + sc.label, -sc.cost, 'outros');
   S.scoutMissions.push({ id: uid('sc'), scope: sel.scope, profile: sel.profile, pos: sel.pos, weeks: sc.weeks, weeksLeft: sc.weeks, cost: sc.cost, startedRound: S.round, season: S.season });
-  mail('Olheiros', 'Olheiro a caminho', `Missão iniciada: ${sc.label}, perfil ${SCOUT_PROFILES[sel.profile].label.toLowerCase()}, posição ${sel.pos === 'TODOS' ? 'qualquer' : sel.pos}. Custo ${money(sc.cost)}. Duração: ${sc.weeks} semana(s). O relatório chega quando você aplicar o treino da última semana.`, true, { link: 'scout' });
+  mail('Olheiros', 'Olheiro a caminho', `Missão iniciada: ${sc.label}, perfil ${SCOUT_PROFILES[sel.profile].label.toLowerCase()}, posição ${sel.pos === 'TODOS' ? 'qualquer' : sel.pos}. Custo ${money(sc.cost)}. Duração: ${sc.weeks} ${plural(sc.weeks, 'semana', 'semanas')}. O relatório chega quando você aplicar o treino da última semana.`, true, { link: 'scout' });
   saveCareer(false); toast('Olheiro enviado!'); render();
 }
 function scoutCancel(id) {
@@ -4867,7 +4881,7 @@ function renderScout() {
   const actHtml = active.length ? active.map((m) => {
     const total = Math.max(1, m.weeks || 1); const left = Math.max(0, m.weeksLeft == null ? (m.weeks || 1) : m.weeksLeft);
     const pct = Math.round(((total - left) / total) * 100);
-    return `<div class="mission-card ready"><div class="mc-head"><span class="mc-ico">🔭</span><div class="grow"><div class="strong">Missão em andamento · ${esc(SCOUT_SCOPES[m.scope].label)}</div><div class="small muted">${esc(SCOUT_PROFILES[m.profile].label)}${m.pos !== 'TODOS' ? ' · ' + m.pos : ' · qualquer posição'} · volta em ${left} semana(s) de treino</div></div><span class="pill-score">${pct}%</span></div><div class="bar sm" style="margin-top:.3rem"><i style="width:${pct}%"></i></div><div class="row wrap" style="margin-top:.3rem"><span class="small muted grow">O relatório chega quando você aplicar o treino na última semana da missão.</span><button class="btn small ghost" data-action="scout-cancel" data-id="${m.id}">Cancelar missão</button></div></div>`;
+    return `<div class="mission-card ready"><div class="mc-head"><span class="mc-ico">🔭</span><div class="grow"><div class="strong">Missão em andamento · ${esc(SCOUT_SCOPES[m.scope].label)}</div><div class="small muted">${esc(SCOUT_PROFILES[m.profile].label)}${m.pos !== 'TODOS' ? ' · ' + m.pos : ' · qualquer posição'} · volta em ${left} ${plural(left, 'semana', 'semanas')} de treino</div></div><span class="pill-score">${pct}%</span></div><div class="bar sm" style="margin-top:.3rem"><i style="width:${pct}%"></i></div><div class="row wrap" style="margin-top:.3rem"><span class="small muted grow">O relatório chega quando você aplicar o treino na última semana da missão.</span><button class="btn small ghost" data-action="scout-cancel" data-id="${m.id}">Cancelar missão</button></div></div>`;
   }).join('') : '<div class="small muted">Nenhuma missão em andamento. Envie um olheiro ao lado para encontrar reforços com desconto.</div>';
   const repHtml = reports.length ? reports.map((r) => `<div class="card scout-report">
     <div class="row wrap"><span class="grow"><b>${esc(r.title)}</b> <span class="small muted">· semana ${r.week} · temp. ${r.season}</span></span></div>
@@ -5659,7 +5673,7 @@ function renderDressing() {
   const opts = dressingTalkOptions();
   const canTalk = d.lastTalkRound !== S.round && !S.seasonOver;
   const leaderIds = new Set(leaders.map((p) => p.id));
-  return `${head('Vestiário e liderança', `Coesão ${Math.round(d.cohesion)}% · ${leaders.length} líder(es) · ${conflicts.length} conflito(s) · conversas ${d.talks || 0}`)}
+  return `${head('Vestiário e liderança', `Coesão ${Math.round(d.cohesion)}% · ${leaders.length} ${plural(leaders.length, 'líder', 'líderes')} · ${conflicts.length} ${plural(conflicts.length, 'conflito', 'conflitos')} · conversas ${d.talks || 0}`)}
     <div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">💡</span><div><div class="strong" style="font-size:.85rem">Dica de vestiário</div><div class="small muted">Resolva conflitos entre jogadores para melhorar a coesão. Converse com o elenco regularmente. Líderes ajudam a manter a moral alta e melhoram a força do time em jogo.</div></div></div></div>
     <div class="tiles" style="margin-bottom:.5rem">
       <div class="tile"><div class="k">Coesão</div><div class="v">${Math.round(d.cohesion)}%</div><div class="s">impacta a força do time</div></div>
@@ -5727,7 +5741,7 @@ function updateRivalry(name, m) {
 function renderRivals() {
   ensureRivalries();
   const rows = Object.keys(S.rivalries).map((name) => ({ name, ...S.rivalries[name] })).sort((a, b) => (b.score || 0) - (a.score || 0));
-  return `${head('Rivalidades e clássicos', `${rows.length} adversário(s) acompanhado(s) · ${S.classicWins || 0} clássico(s) vencido(s)`)}
+  return `${head('Rivalidades e clássicos', `${rows.length} ${plural(rows.length, 'adversário acompanhado', 'adversários acompanhados')} · ${S.classicWins || 0} ${plural(S.classicWins || 0, 'clássico vencido', 'clássicos vencidos')}`)}
     <div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">💡</span><div><div class="strong" style="font-size:.85rem">Dica de rivalidades</div><div class="small muted">Jogue contra os mesmos adversários para aumentar a rivalidade. Clássicos dão mais moral e torcida, mas também mais desgaste. Vença clássicos para conquistas especiais.</div></div></div></div>
     <div class="tiles" style="margin-bottom:.5rem">
       <div class="tile"><div class="k">Rivais</div><div class="v">${rows.length}</div></div>
@@ -6057,18 +6071,18 @@ function homeAlertsHTML() {
   if ((S.offers || []).length) push('gold', '📨', `${S.offers.length} proposta(s) de compra por jogadores do elenco.`, 'Ver propostas', 'go', 'data-screen="offers"');
   if (S.jobOffers && S.jobOffers.length) push('gold', '💼', `${S.jobOffers.length} clube(s) fizeram proposta para você treinar.`, 'Ver em Carreira', 'go', 'data-screen="career"');
   const mReady = claimableMissionsCount();
-  if (mReady) push('gold', '📋', `${mReady} missão(ões) da semana cumprida(s) esperando o resgate.`, 'Resgatar', 'go', 'data-screen="missions"');
+  if (mReady) push('gold', '📋', `${mReady} ${plural(mReady, 'missão da semana cumprida esperando o resgate', 'missões da semana cumpridas esperando o resgate')}.`, 'Resgatar', 'go', 'data-screen="missions"');
   if (dailyCanClaim()) push('blue', '🎁', 'Bônus diário disponível para resgatar.', 'Resgatar', 'claim-daily');
   const metasReady = readyMetasCount();
   if (metasReady) push('gold', '🎯', `${metasReady} meta(s) extra(s) de carreira pronta(s) para resgatar.`, 'Ver metas', 'go', 'data-screen="career"');
   if (!S.seasonOver) {
     const abs = S.lineup.map(findSquadPlayer).filter((p) => p && isAbsent(p));
     const gaps = S.lineup.filter((id) => !id).length;
-    if (gaps) push('red', '⚠️', `Escalação com ${gaps} vaga(s) aberta(s).`, 'Corrigir', 'go', 'data-screen="lineup"');
+    if (gaps) push('red', '⚠️', `Escalação com ${gaps} ${plural(gaps, 'vaga aberta', 'vagas abertas')}.`, 'Corrigir', 'go', 'data-screen="lineup"');
     if (abs.length) push('red', '🚫', `Desfalques na escalação: ${abs.map((p) => esc(p.name) + (p.susp > 0 ? ' (suspenso)' : ' (lesionado)')).join(', ')}.`, 'Ajustar', 'go', 'data-screen="lineup"');
   }
   const arrDue = S.squad.filter((p) => p.arrivalPending && S.round >= (p.arriveAt || 0));
-  if (arrDue.length) push('blue', '🏟️', `${arrDue.length} reforço(s) chegaram ao clube: ${arrDue.slice(0, 3).map((p) => esc(shortName(p.name))).join(', ')}. Faça a coletiva de imprensa de apresentação.`, 'Apresentar', 'arrival-open', `data-id="${arrDue[0].id}"`);
+  if (arrDue.length) push('blue', '🏟️', `${arrDue.length} ${plural(arrDue.length, 'reforço chegou', 'reforços chegaram')} ao clube: ${arrDue.slice(0, 3).map((p) => esc(shortName(p.name))).join(', ')}. Faça a coletiva de imprensa de apresentação.`, 'Apresentar', 'arrival-open', `data-id="${arrDue[0].id}"`);
   const traveling = S.squad.filter((p) => p.arriveAt != null && S.round < p.arriveAt);
   if (traveling.length) push('blue', '✈️', `Reforços em viagem: ${traveling.slice(0, 3).map((p) => `${esc(shortName(p.name))} (chega em ${p.arriveAt - S.round} sem)`).join(', ')}.`, 'Ver elenco', 'go', 'data-screen="squad"');
   const pendDM = S.squad.filter((p) => p.dmState === 'pending' && (p.inj || 0) > 0);
@@ -6092,7 +6106,7 @@ function homeAlertsHTML() {
   if (!out.length) return '<div class="alert blue"><span class="ai">✅</span><span class="grow">Tudo em ordem: escalação completa, treino aplicado e nenhuma pendência.</span></div>';
   const lim = ui.alertsAll ? out.length : 4;
   let html = out.slice(0, lim).join('');
-  if (out.length > 4) html += `<button class="btn small ghost" style="align-self:flex-start" data-action="alerts-toggle">${ui.alertsAll ? 'Mostrar menos avisos' : `Ver mais ${out.length - 4} aviso(s)`}</button>`;
+  if (out.length > 4) html += `<button class="btn small ghost" style="align-self:flex-start" data-action="alerts-toggle">${ui.alertsAll ? 'Mostrar menos avisos' : `Ver mais ${out.length - 4} ${plural(out.length - 4, 'aviso', 'avisos')}`}</button>`;
   return html;
 }
 function renderHome() {
@@ -6351,7 +6365,7 @@ function openPlayerInfo(id) {
   const st = p.st || emptyStats(), tot = p.tot || emptyStats();
   const avg = st.ratingN ? fmt1(st.ratingSum / st.ratingN) : '-';
   const arrSt = mine ? arrivalStatus(p) : null;
-  const status = (p.inj || 0) > 0 ? `<span class="tag red">${p.dmState === 'pending' ? '🩹 ' + esc(p.injType || 'Lesionado') + ' · aguardando decisão' : '🏥 ' + esc(p.injType || 'Lesionado') + ' · ' + p.inj + ' semana(s) no DM'}</span>` : p.dmState === 'ready' ? '<span class="tag warn">✅ Em forma · aguardando retorno ao time</span>' : (p.susp || 0) > 0 ? `<span class="tag red">🟥 Suspenso · ${p.susp} jogo(s)</span>` : arrSt ? (arrSt.key === 'travel' ? `<span class="tag warn">✈️ Em viagem · chega em ${arrSt.weeks} semana(s)</span>` : arrSt.key === 'arrived' ? '<span class="tag warn">🏟️ Chegou ao clube · coletiva pendente</span>' : `<span class="tag">🏋️ Treino de entrosamento · ${arrSt.pct}%</span>`) : '<span class="tag">Disponível</span>';
+  const status = (p.inj || 0) > 0 ? `<span class="tag red">${p.dmState === 'pending' ? '🩹 ' + esc(p.injType || 'Lesionado') + ' · aguardando decisão' : '🏥 ' + esc(p.injType || 'Lesionado') + ' · ' + p.inj + ' semana(s) no DM'}</span>` : p.dmState === 'ready' ? '<span class="tag warn">✅ Em forma · aguardando retorno ao time</span>' : (p.susp || 0) > 0 ? `<span class="tag red">🟥 Suspenso · ${p.susp} ${plural(p.susp, 'jogo', 'jogos')}</span>` : arrSt ? (arrSt.key === 'travel' ? `<span class="tag warn">✈️ Em viagem · chega em ${arrSt.weeks} semana(s)</span>` : arrSt.key === 'arrived' ? '<span class="tag warn">🏟️ Chegou ao clube · coletiva pendente</span>' : `<span class="tag">🏋️ Treino de entrosamento · ${arrSt.pct}%</span>`) : '<span class="tag">Disponível</span>';
   const acts = mine
     ? (p.loan
       ? `<button class="btn small ghost" data-action="compare-start" data-id="${p.id}">⚖ Comparar</button><button class="btn small ghost" data-action="fav-toggle" data-id="${p.id}">${(S.favorites || []).includes(p.id) ? '⭐ Desfavoritar' : '☆ Favoritar'}</button><button class="btn small ghost" data-action="talk-player" data-id="${p.id}">💬 Conversar</button><button class="btn small ghost" data-action="loan-return" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>↩ Devolver ao ${esc(loanOriginName(p))}</button>`
@@ -6363,7 +6377,7 @@ function openPlayerInfo(id) {
     <div class="grid cols-2" style="gap:.5rem"><div class="stack" style="gap:.28rem">${rows}</div>
     <div class="stack" style="gap:.3rem">
       <div class="kv"><span class="k">Salário</span><span class="v">${p.loan ? `${money(wageCost(p))}/sem (você paga ${p.loan.wagePct}% de ${money(p.wage)})` : `${money(p.wage)}/sem`}</span></div>
-      <div class="kv"><span class="k">Contrato</span><span class="v">${p.loan ? `Empréstimo até o fim da temporada ${p.loan.until}` : `${p.contract} temporada(s)`}</span></div>
+      <div class="kv"><span class="k">Contrato</span><span class="v">${p.loan ? `Empréstimo até o fim da temporada ${p.loan.until}` : `${p.contract} ${plural(p.contract, 'temporada', 'temporadas')}`}</span></div>
       <div class="kv"><span class="k">Valor de mercado</span><span class="v">${money(p.value)}</span></div>
       <div class="kv"><span class="k">Clube</span><span class="v">${p.loan ? `Empréstimo do ${esc(loanOriginName(p))}` : (mine ? S.teams[0].name : pClub ? esc(sellerLabel(pClub)) : 'Agente livre')}</span></div>
       ${mine ? `<div class="kv"><span class="k">Foco de desenvolvimento</span><select class="sel" data-inp="dev-focus" data-pid="${p.id}"><option value="">Nenhum</option>${attrList.map((k) => `<option value="${k}" ${p.devFocus === k ? 'selected' : ''}>${ATTR_LABEL[k]}</option>`).join('')}</select></div><div class="small muted">Escolha um atributo para ganhar +10% de chance de evolução quando o treino da semana trabalhar esse atributo.</div>` : ''}
@@ -6415,7 +6429,7 @@ function renderLineup() {
     const sp = slots[sel].pos;
     const opts = ROLE_OPTS[sp] || [];
     roleCard = `<div class="card" style="margin-top:.45rem"><h3>Jogador selecionado · ${esc(selP ? selP.name : 'vaga ' + sp)}</h3>
-      ${selP ? `<div class="small muted" style="margin-bottom:.35rem">Adequação à posição: <b>${affinity(selP.pos, sp) >= 1 ? 'natural' : affinity(selP.pos, sp) >= 0.95 ? 'posição secundária' : affinity(selP.pos, sp) >= 0.9 ? 'adaptado (leve queda)' : 'fora da posição (queda forte)'}</b> · Condição ${selP.cond}% · Moral ${selP.morale}% · Forma ${formLabel(selP.form)}</div>` : ''}
+      ${selP ? `<div class="small muted" style="margin-bottom:.35rem">Adequação à posição: <b>${affinity(selP, sp) >= 1 ? 'natural' : affinity(selP, sp) >= 0.95 ? 'posição secundária' : affinity(selP, sp) >= 0.9 ? 'adaptado (leve queda)' : 'fora da posição (queda forte)'}</b> · Condição ${selP.cond}% · Moral ${selP.morale}% · Forma ${formLabel(selP.form)}</div>` : ''}
       <div class="lbl" style="margin-bottom:.15rem">Função individual</div>
       <div class="chips">${opts.map((o) => `<button class="chip sm ${S.roles[sel] === o.k ? 'on' : ''}" data-action="slot-role" data-v="${o.k}">${o.label}</button>`).join('')}</div>
       <div class="small muted" style="margin-top:.3rem">${esc((opts.find((o) => o.k === S.roles[sel]) || opts[0] || {}).desc || '')}</div>
@@ -6440,7 +6454,7 @@ function renderLineup() {
         ${slots.map((s, i) => {
           const p = S.squad.find((x) => x.id === S.lineup[i]);
           const isSel = sel === i;
-          const aff = p ? affinity(p.pos, s.pos) : 1;
+          const aff = p ? affinity(p, s.pos) : 1;
           const okPos = aff >= 1;
           const ab = p ? isAbsent(p) : false;
           const rl = roleLabelFor(s.pos, S.roles[i]);
@@ -6490,7 +6504,7 @@ function renderTactics() {
   const multiF = 1 / (1 + 0.25 * (Math.max(1, focuses.length) - 1));
   const fLabel = focuses.map((k) => (TRAINING[k] || TRAINING.fisico).label).join(' + ');
   const f = TRAINING[focuses[0]] || TRAINING.fisico;
-  const impr = S.lineup.map((id, i) => ({ id, i, p: findSquadPlayer(id), pos: FORMATIONS[S.formation][i].pos })).filter((x) => x.p && affinity(x.p.pos, x.pos) < 0.95);
+  const impr = S.lineup.map((id, i) => ({ id, i, p: findSquadPlayer(id), pos: FORMATIONS[S.formation][i].pos })).filter((x) => x.p && affinity(x.p, x.pos) < 0.95);
   const reps = S.trainReport;
   const applied = trained && reps;
   const indiv = (tr.indiv || []).map((it) => ({ it, p: findSquadPlayer(it.pid) })).filter((x) => x.p);
@@ -6701,7 +6715,7 @@ function renderCalendar() {
       </div>` : ''}
     </div>`);
   }
-  return `${head('Calendário', `Temporada ${S.season} · ${total} semanas · Campeonato ${LEAGUE_ROUNDS} rodadas (turno e returno) + Copa (quartas, semi e final)`)}
+  return `${head('Calendário', `Temporada ${S.season} · ${total} semanas · Campeonato ${(Array.isArray(S.fixtures) && S.fixtures.length) || LEAGUE_ROUNDS} rodadas (turno e returno) + Copa (quartas, semi e final)`)}
     ${S.seasonOver ? `<div class="card" style="margin-bottom:.5rem"><div class="row wrap"><span class="strong">🏆 Campeão: ${esc(S.champ || '-')}</span><span class="spacer"></span><span class="strong">🏅 Copa: ${esc(S.cup && S.cup.champ != null ? S.teams[S.cup.champ].name : '-')}</span><span class="spacer"></span><button class="btn gold small" data-action="go" data-screen="summary">Resumo da temporada</button></div></div>` : ''}
     <div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">💡</span><div><div class="strong" style="font-size:.85rem">Dica de calendário</div><div class="small muted">Prepare seu time antes de cada partida. Ajuste a tática, escale os melhores jogadores e escolha o foco de treino. Cada semana é uma oportunidade de melhorar.</div></div></div></div>
     <div class="stack">${rounds.join('')}</div>`;
@@ -7069,7 +7083,7 @@ function renderClub() {
           ${statLine(`Força do elenco: ${S.teams[0].strength}`, 'Nível do time')}
           ${statLine(`${S.squad.length} atletas · ${S.squad.reduce((a, p) => a + p.age, 0) / Math.max(1, S.squad.length) < 25 ? 'elenco jovem' : 'elenco experiente'}`, 'Elenco')}
           ${statLine(`${money(squadWage())} · comissão ${money(staffWage())}`, 'Folha por categoria')}
-          ${statLine(`${S.history.length} temporada(s) concluída(s)`, 'Histórico')}
+          ${statLine(`${S.history.length} ${plural(S.history.length, 'temporada concluída', 'temporadas concluídas')}`, 'Histórico')}
         </div>
       </div>
     </div>`;
@@ -7264,7 +7278,7 @@ function renderSkills() {
       const cls = unlocked ? 'chip on' : next ? 'chip' : 'chip';
       const style = unlocked ? 'background:#46e0a1;border-color:#6ff0bb;color:#052a1c;' : locked ? 'opacity:.45;' : '';
       const btn = (!unlocked && next) ? `<button class="btn small ${S.coachPoints >= target ? 'primary' : 'ghost'}" data-action="skill-buy" data-branch="${b.key}" data-level="${target}">Comprar (${target} pt${target > 1 ? 's' : ''})</button>` : (unlocked ? '<span class="tag">Desbloqueado</span>' : '<span class="small muted">Bloqueado</span>');
-      return `<div class="lrow ${unlocked ? 'me' : ''}"><span class="pos" style="background:#1f4e79;color:#cfe2d7">${target}</span><span class="grow"><span class="nm">${esc(nm)}</span><span class="small muted" style="display:block">${unlocked ? 'Desbloqueado' : next ? 'Próxima etapa · custo ' + target + ' ponto(s)' : 'Bloqueada até a etapa ' + (target - 1)}</span></span>${btn}</div>`;
+      return `<div class="lrow ${unlocked ? 'me' : ''}"><span class="pos" style="background:#1f4e79;color:#cfe2d7">${target}</span><span class="grow"><span class="nm">${esc(nm)}</span><span class="small muted" style="display:block">${unlocked ? 'Desbloqueado' : next ? 'Próxima etapa · custo ' + target + ' ' + plural(target, 'ponto', 'pontos') : 'Bloqueada até a etapa ' + (target - 1)}</span></span>${btn}</div>`;
     }).join('');
     return `<div class="card">
       <h3>${b.icon} ${esc(b.name)} · nível ${lv}/5</h3>
@@ -7545,7 +7559,7 @@ function renderResult() {
             <div style="flex:1;min-width:8rem"><div class="small muted">Depois</div><div class="bar"><i style="width:${r.xp.afterLevel >= 200 ? 100 : Math.round((r.xp.afterXp / Math.max(1, coachLevelReq(r.xp.afterLevel))) * 100)}%"></i></div></div>
           </div>
           <div class="small muted" style="margin-top:.3rem">Faltam ${r.xp.afterLevel >= 200 ? 0 : Math.max(0, coachLevelReq(r.xp.afterLevel) - r.xp.afterXp)} XP para o próximo nível · nível atual ${r.xp.afterLevel}/200</div>
-          ${r.xp.levelsGained > 0 ? `<div class="tag" style="margin-top:.35rem;display:inline-block">🎉 Subiu ${r.xp.levelsGained} nível(is)! +${r.xp.pointsGained} ponto(s) de habilidade</div>` : ''}
+          ${r.xp.levelsGained > 0 ? `<div class="tag" style="margin-top:.35rem;display:inline-block">🎉 Subiu ${r.xp.levelsGained} ${plural(r.xp.levelsGained, 'nível', 'níveis')}! +${r.xp.pointsGained} ${plural(r.xp.pointsGained, 'ponto', 'pontos')} de habilidade</div>` : ''}
           ${r.xp.maxed ? '<div class="tag gold" style="margin-top:.35rem;display:inline-block">Nível máximo (200) alcançado</div>' : ''}
         </div>
         <div><button class="btn small primary" data-action="go" data-screen="skills">Abrir árvore →</button></div>
@@ -7706,7 +7720,7 @@ function remapFormation(ids, formation) {
   const pool = ids.filter(Boolean).map((id) => ({ id, p: findSquadPlayer(id) })).filter((x) => x.p);
   for (const s of slots) {
     let best = null, bs = -1;
-    pool.forEach((x) => { if (used.has(x.id)) return; const sc = affinity(x.p.pos, s.pos) * 100 + x.p.ovr; if (sc > bs) { bs = sc; best = x; } });
+    pool.forEach((x) => { if (used.has(x.id)) return; const sc = affinity(x.p, s.pos) * 100 + x.p.ovr; if (sc > bs) { bs = sc; best = x; } });
     if (best) { used.add(best.id); out.push(best.id); } else out.push(null);
   }
   return out;
@@ -8059,7 +8073,7 @@ function userInjury(m) {
     m.bench.forEach((id) => {
       if ((m.subbedOff || []).includes(id)) return;
       const b = findSquadPlayer(id); if (!b || isAbsent(b)) return;
-      const score = b.ovr * affinity(b.pos, slotPos) + b.cond * 0.1;
+      const score = b.ovr * affinity(b, slotPos) + b.cond * 0.1;
       if (score > best) { best = score; bId = id; }
     });
     if (bId) {
@@ -9270,7 +9284,7 @@ const handlers = {
     const cur = coachSkillLevel(branch);
     if (target !== cur + 1) { toast('Etapa bloqueada: compre a anterior primeiro.'); return; }
     if ((S.coachPoints || 0) < target) { toast('Pontos de habilidade insuficientes.'); return; }
-    confirmModal('Desbloquear habilidade', `Desbloquear <b>${esc(b.nodes[target - 1])}</b> (${esc(b.name)}) por <b>${target} ponto(s)</b>?<br>Efeito do ramo no nível ${target}: ${esc(b.effect(target))}`, 'Confirmar', 'skill-buy-do', `${branch}|${target}`, false);
+    confirmModal('Desbloquear habilidade', `Desbloquear <b>${esc(b.nodes[target - 1])}</b> (${esc(b.name)}) por <b>${target} ${plural(target, 'ponto', 'pontos')}</b>?<br>Efeito do ramo no nível ${target}: ${esc(b.effect(target))}`, 'Confirmar', 'skill-buy-do', `${branch}|${target}`, false);
   },
   'skill-buy-do': (el) => {
     const parts = (el.dataset.id || '').split('|');
@@ -9413,7 +9427,7 @@ function renderContracts() {
     </div>`;
   const cards = list.map((p) => `
     <div class="card">
-      <div class="row"><span class="pos ${p.pos}">${p.pos}</span><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.age} anos · geral ${p.ovr} · contrato: ${p.contract || 0} temporada(s) · salário ${money(p.wage)}/sem · valor ${money(p.value)}</div></div></div>
+      <div class="row"><span class="pos ${p.pos}">${p.pos}</span><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.age} anos · geral ${p.ovr} · contrato: ${p.contract || 0} ${plural(p.contract || 0, 'temporada', 'temporadas')} · salário ${money(p.wage)}/sem · valor ${money(p.value)}</div></div></div>
       <div class="row wrap" style="margin-top:.35rem;gap:.3rem">
         <button class="btn small ${isWindowOpen() ? 'primary' : ''}" data-action="renew-open" data-id="${p.id}" ${isWindowOpen() ? '' : 'disabled'}>Renovar contrato</button>
         <button class="btn small ghost" data-action="player-info" data-id="${p.id}">Ficha</button>
@@ -9451,11 +9465,11 @@ function renderFinance() {
     ${S.finance.revenue > 0 || S.finance.expenses > 0 ? `<div class="card" style="margin-bottom:.5rem"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">📊</span><div><div class="strong" style="font-size:.85rem">Resumo financeiro</div><div class="small muted">Receita: ${money(S.finance.revenue)} · Despesas: ${money(S.finance.expenses)} · Resultado: <span class="${(S.finance.revenue - S.finance.expenses) >= 0 ? 'pos' : 'neg'}">${money(S.finance.revenue - S.finance.expenses)}</span></div></div></div></div>` : ''}
     <div class="card" style="margin-bottom:.5rem">
       <h3>Empréstimo bancário</h3>
-      <div class="small muted" style="line-height:1.45;margin-bottom:.35rem">Pegue empréstimo para acelerar obras ou contratações. Pague quando tiver caixa. Juros não são cobrados nesta versão, mas a dívida afeta o patrimônio líquido.</div>
+      <div class="small muted" style="line-height:1.45;margin-bottom:.35rem">Pegue empréstimo para acelerar obras ou contratações e pague quando tiver caixa. O banco cobra 2% de juros por semana: esse valor entra na dívida a cada partida e aparece no extrato. A dívida também reduz o patrimônio líquido.</div>
       <div class="row wrap" style="gap:.3rem">
         <button class="btn small" data-action="bank-borrow" data-id="5000000">Pegar R$ 5 milhões</button>
         <button class="btn small" data-action="bank-borrow" data-id="10000000">Pegar R$ 10 milhões</button>
-        <button class="btn small gold" data-action="bank-repay">Pagar tudo o que puder</button>
+        <button class="btn small gold" data-action="bank-repay">Pagar o que puder</button>
       </div>
     </div>
     <div class="card">

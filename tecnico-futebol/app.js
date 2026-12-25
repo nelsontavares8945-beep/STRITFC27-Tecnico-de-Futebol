@@ -1888,6 +1888,32 @@ async function fetchSimulateRound(code, round, fixtures) {
   if (!r.ok) throw new Error('simulate-round-failed');
   return r.json();
 }
+async function sfcLeaguesRequest(path, opts) {
+  const tok = sfcToken();
+  if (!tok) throw new Error('no-token');
+  const r = await fetchWithTimeout(sfcApiBase() + path, Object.assign({ headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok } }, opts || {}), SFC_SIM_TIMEOUT);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+async function sfcCreateLeague(name) {
+  return sfcLeaguesRequest('/api/leagues', { method: 'POST', body: JSON.stringify({ name: name }) });
+}
+async function sfcJoinLeague(code) {
+  return sfcLeaguesRequest('/api/leagues/' + encodeURIComponent(code) + '/join', { method: 'POST' });
+}
+async function sfcSetTeam(code, teamName) {
+  return sfcLeaguesRequest('/api/leagues/' + encodeURIComponent(code) + '/team', { method: 'POST', body: JSON.stringify({ teamName: teamName }) });
+}
+async function sfcStartLeague(code) {
+  return sfcLeaguesRequest('/api/leagues/' + encodeURIComponent(code) + '/start', { method: 'POST' });
+}
+async function sfcListOpenLeagues() {
+  return sfcLeaguesRequest('/api/leagues/open');
+}
+async function sfcListMyLeagues() {
+  return sfcLeaguesRequest('/api/leagues');
+}
 async function simCupTieAsync(fx) {
   const h = S.teams[fx.home], a = S.teams[fx.away];
   let hg, ag, pn = null, w;
@@ -6248,9 +6274,15 @@ function renderHome() {
       <input id="sfc-pass-input" type="password" placeholder="Senha" style="width:100%;margin-bottom:.3rem" value="" autocomplete="current-password">
       <div class="row" style="align-items:center;margin-bottom:.4rem"><button class="btn small primary" type="submit">Entrar</button><button class="btn small ghost" type="button" data-action="sfc-register" style="margin-left:.3rem">Cadastrar</button><span class="small muted" style="margin-left:.5rem">${sfcToken() ? 'Token presente (online)' : 'Offline (sem token)'}</span></div>
       </form>
-      <input id="sfc-token-input" placeholder="Token JWT (opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcToken())}">
-      <input id="sfc-league-input" placeholder="Código da liga (ex: ABC123, opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcLeagueCode())}">
-      <div class="row" style="align-items:center"><button class="btn small ghost" data-action="connect-online">Salvar token/liga</button></div>
+             <input id="sfc-token-input" placeholder="Token JWT (opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcToken())}">
+       <input id="sfc-league-input" placeholder="Código da liga (ex: ABC123, opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcLeagueCode())}">
+       <div class="row" style="align-items:center;margin-bottom:.4rem"><button class="btn small ghost" data-action="connect-online">Salvar token/liga</button></div>
+       ${sfcToken() ? `<div class="card" style="margin-top:.4rem;padding:.5rem"><div class="small muted" style="margin-bottom:.3rem">Ligas online</div>
+         <div class="row" style="align-items:center;margin-bottom:.3rem"><input id="sfc-newleague-input" placeholder="Nome da nova liga" style="flex:1;margin-right:.3rem"><button class="btn small primary" data-action="sfc-create-league">Criar</button></div>
+         <div class="row" style="align-items:center;margin-bottom:.3rem"><input id="sfc-joinleague-input" placeholder="Código para entrar" style="flex:1;margin-right:.3rem"><button class="btn small ghost" data-action="sfc-join-league">Entrar</button><button class="btn small ghost" data-action="sfc-list-open" style="margin-left:.3rem">Abertas</button></div>
+         <div id="sfc-league-status" class="small muted">${esc(sfcLeagueCode() ? ('Liga ativa: ' + sfcLeagueCode()) : 'Nenhuma liga ativa')}</div>
+         <div id="sfc-open-leagues" class="small" style="margin-top:.3rem"></div>
+       </div>` : ''}
     </div>
     <div class="alert-list">${homeAlertsHTML()}</div>
     ${S.unbeaten > 0 ? `<div class="card" style="margin-top:.4rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.3rem">🛡️</span><div><div class="strong" style="font-size:.85rem">Sequência invicta: ${S.unbeaten} partida(s)</div><div class="small muted">Continue sem perder para desbloquear conquistas e bônus de reputação.</div></div></div></div>` : ''}
@@ -9480,6 +9512,46 @@ async function sfcAuth(mode) {
 handlers['sfc-login'] = () => { sfcAuth('login'); };
 handlers['sfc-register'] = () => { sfcAuth('register'); };
 window.__sfcAuth = sfcAuth;
+handlers['sfc-create-league'] = async () => {
+  const inp = document.getElementById('sfc-newleague-input');
+  const name = inp ? (inp.value || '').trim() : '';
+  if (!name) { toast('Informe o nome da liga.'); return; }
+  try {
+    const d = await sfcCreateLeague(name);
+    const code = d.league && d.league.code ? d.league.code : '';
+    if (code) {
+      try { localStorage.setItem('sfc_league', code); } catch (e) {}
+      if (S) S.leagueCode = code;
+      const li = document.getElementById('sfc-league-input'); if (li) li.value = code;
+      const st = document.getElementById('sfc-league-status'); if (st) st.textContent = 'Liga criada: ' + code;
+      toast('Liga criada: ' + code);
+      render();
+    }
+  } catch (e) { toast('Falha: ' + (e.message || e)); }
+};
+handlers['sfc-join-league'] = async () => {
+  const inp = document.getElementById('sfc-joinleague-input');
+  const code = inp ? (inp.value || '').trim().toUpperCase() : '';
+  if (!code) { toast('Informe o código da liga.'); return; }
+  try {
+    const d = await sfcJoinLeague(code);
+    try { localStorage.setItem('sfc_league', code); } catch (e) {}
+    if (S) S.leagueCode = code;
+    const li = document.getElementById('sfc-league-input'); if (li) li.value = code;
+    const st = document.getElementById('sfc-league-status'); if (st) st.textContent = 'Liga ativa: ' + code;
+    toast('Entrou na liga ' + code);
+    render();
+  } catch (e) { toast('Falha: ' + (e.message || e)); }
+};
+handlers['sfc-list-open'] = async () => {
+  const box = document.getElementById('sfc-open-leagues');
+  if (!box) return;
+  try {
+    const d = await sfcListOpenLeagues();
+    const list = (d.leagues || []).map(l => (l.code || '') + ' - ' + (l.name || '')).join('\n');
+    box.textContent = list || 'Nenhuma liga aberta.';
+  } catch (e) { box.textContent = 'Falha: ' + (e.message || e); }
+};
 document.addEventListener('click', (e) => {
   const inside = !!(e.target.closest('#topnav') || e.target.closest('#nav-dropdown'));
   if (!inside && ui.navGroup) { ui.navGroup = null; renderNav(); }

@@ -24,13 +24,29 @@ router.post('/sim/match', (req, res) => {
 // Simulate a full round for a league, persist results, broadcast.
 router.post('/leagues/:code/simulate-round', (req, res) => {
   const { round, fixtures } = req.body || {};
-  const r = Number.isFinite(+round) ? +round : 0;
+  if (!Number.isInteger(+round) || +round < 0) return res.status(400).json({ ok: false, error: 'Rodada inválida (inteiro >= 0)' });
+  const r = +round;
+  if (!Array.isArray(fixtures) || fixtures.length === 0) return res.status(400).json({ ok: false, error: 'fixtures deve ser um array não vazio' });
+  for (const fx of fixtures) {
+    if (!fx || typeof fx !== 'object') return res.status(400).json({ ok: false, error: 'Fixture inválido' });
+    if (fx.home === undefined || fx.home === null || String(fx.home).trim() === '') return res.status(400).json({ ok: false, error: 'home obrigatório' });
+    if (fx.away === undefined || fx.away === null || String(fx.away).trim() === '') return res.status(400).json({ ok: false, error: 'away obrigatório' });
+    if (!Number.isFinite(+fx.homeStrength)) return res.status(400).json({ ok: false, error: 'homeStrength deve ser número' });
+    if (!Number.isFinite(+fx.awayStrength)) return res.status(400).json({ ok: false, error: 'awayStrength deve ser número' });
+    if (fx.cup !== undefined && typeof fx.cup !== 'boolean') return res.status(400).json({ ok: false, error: 'cup deve ser boolean' });
+  }
   const league = stmts.findLeagueByCode.get(req.params.code.toUpperCase());
   if (!league) return res.status(404).json({ ok: false, error: 'Liga não encontrada' });
   const mem = stmts.listMembers.all(league.id).find(m => m.user_id === req.user.sub);
   if (!mem) return res.status(403).json({ ok: false, error: 'Você não está nesta liga' });
 
-  const results = sim.simulateRound(fixtures || []);
+  // normalize
+  const norm = fixtures.map(fx => ({
+    home: String(fx.home), away: String(fx.away),
+    homeStrength: +fx.homeStrength, awayStrength: +fx.awayStrength,
+    cup: !!fx.cup,
+  }));
+  const results = sim.simulateRound(norm);
   // persist
   stmts.deleteRoundMatches.run(league.id, r);
   for (const fx of results) {

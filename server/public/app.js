@@ -109,6 +109,16 @@ async function startLeague(){
   const d=await api('/api/leagues/'+currentLeague.code+'/start',{method:'POST'});
   log('Liga iniciada: ' + d.league.status);
 }
+async function simMatchDemo(){
+  try{
+    const d=await api('/api/sim/match',{method:'POST',body:JSON.stringify({homeStrength:80,awayStrength:70})});
+    log('Simulação: ' + d.homeGoals + ' x ' + d.awayGoals);
+    if (currentLeague){
+      const rd=await api('/api/leagues/'+currentLeague.code+'/simulate-round',{method:'POST',body:JSON.stringify({round:0,fixtures:[{home:'0',away:'1',homeStrength:80,awayStrength:72,cup:false}]})});
+      log('Rodada simulada: ' + JSON.stringify(rd.results));
+    }
+  } catch(e){ log('Erro: ' + e.message); }
+}
 
 if (token){
   // try me

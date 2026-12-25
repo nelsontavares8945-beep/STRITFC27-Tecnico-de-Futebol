@@ -1848,6 +1848,49 @@ function simMatch(sh, sa) {
   const la = clamp(1.35 * Math.pow(sa / sh, 1.7), 0.25, 4.2);
   return [poisson(lh), poisson(la)];
 }
+// ===== Integração com o servidor (fonte da verdade) =====
+function sfcToken() { try { return localStorage.getItem('sfc_token') || ''; } catch (e) { return ''; } }
+function sfcLeagueCode() { try { return (S && S.leagueCode) || localStorage.getItem('sfc_league') || ''; } catch (e) { return ''; } }
+function sfcApiBase() { try { return window.SFC_API || ''; } catch (e) { return ''; } }
+async function fetchSimMatch(hs, as, cup) {
+  const tok = sfcToken();
+  if (!tok) throw new Error('no-token');
+  const r = await fetch(sfcApiBase() + '/api/sim/match', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ homeStrength: hs, awayStrength: as, cup: !!cup }) });
+  if (!r.ok) throw new Error('sim-match-failed');
+  return r.json();
+}
+async function fetchSimulateRound(code, round, fixtures) {
+  const tok = sfcToken();
+  if (!tok || !code) throw new Error('no-league');
+  const r = await fetch(sfcApiBase() + '/api/leagues/' + encodeURIComponent(code) + '/simulate-round', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ round: round, fixtures: fixtures }) });
+  if (!r.ok) throw new Error('simulate-round-failed');
+  return r.json();
+}
+async function simCupTieAsync(fx) {
+  const h = S.teams[fx.home], a = S.teams[fx.away];
+  let hg, ag, pn = null, w;
+  const tok = sfcToken();
+  let used = false;
+  if (tok) {
+    try {
+      const d = await fetchSimMatch(h.strength, a.strength, true);
+      hg = d.homeGoals; ag = d.awayGoals; pn = d.pen; w = d.winner === 0 ? fx.home : (d.winner === 1 ? fx.away : (hg > ag ? fx.home : (hg < ag ? fx.away : fx.home)));
+      used = true;
+    } catch (e) { used = false; }
+  }
+  if (!used) {
+    const sim = simMatch(h.strength, a.strength);
+    hg = sim[0]; ag = sim[1];
+    if (hg === ag) {
+      const homeWinsPen = Math.random() < clamp(0.5 + (h.strength - a.strength) * 0.02, 0.35, 0.65);
+      let hp = randi(3, 5), ap = randi(3, 5);
+      if (homeWinsPen) { if (hp <= ap) hp = ap + 1; } else { if (ap <= hp) ap = hp + 1; }
+      pn = [hp, ap]; w = hp > ap ? fx.home : fx.away;
+    } else w = hg > ag ? fx.home : fx.away;
+  }
+  simScorers('copa', fx.home, hg); simScorers('copa', fx.away, ag);
+  return { res: { homeId: fx.home, awayId: fx.away, hg, ag, pen: pn }, w };
+}
 function buildSchedule() {
   const out = [];
   const rounds = S && Array.isArray(S.fixtures) && S.fixtures.length ? S.fixtures.length : LEAGUE_ROUNDS;
@@ -8464,14 +8507,14 @@ function halfContinue() {
   updateMatchHud();
   scheduleTick();
 }
-function finishMatch() {
+async function finishMatch() {
   const m = M;
   if (!m || m.ended) return;
   m.ended = true;
   m.running = false;
   clearTimeout(m.timer);
   clearTimeout(showFlash._t);
-  applyAfterMatch(m);
+  await applyAfterMatch(m);
   try { sfx.play(m.userScore > m.oppScore ? 'win' : m.userScore < m.oppScore ? 'lose' : 'draw'); } catch (e) {}
   try { saveCareer(false); } catch (e) {}
   M = null;
@@ -8495,7 +8538,7 @@ function simCupTie(fx) {
   } else w = hg > ag ? fx.home : fx.away;
   return { res: { homeId: fx.home, awayId: fx.away, hg, ag, pen: pn }, w };
 }
-function applyAfterMatch(m) {
+async function applyAfterMatch(m) {
   const u = S.teams[0];
   const oppIdx = m.oppIdx;
   const playedWeek = S.round;
@@ -8507,17 +8550,43 @@ function applyAfterMatch(m) {
   let userWon = ug > og, userLost = ug < og, pen = null;
   let prize = 0;
   if (comp === 'liga') {
-    S.fixtures[ref].forEach((fx) => {
+    const aiFixtures = (S.fixtures[ref] || []).filter((fx) => !(fx.home === 0 || fx.away === 0));
+    let serverResults = null;
+    const tok = sfcToken();
+    if (tok && aiFixtures.length) {
+      const code = sfcLeagueCode();
+      const fixtures = aiFixtures.map((fx) => ({ home: fx.home, away: fx.away, homeStrength: S.teams[fx.home].strength, awayStrength: S.teams[fx.away].strength }));
+      try {
+        if (code) {
+          const d = await fetchSimulateRound(code, ref, fixtures);
+          serverResults = d.results || null;
+        } else {
+          serverResults = [];
+          for (const fx of fixtures) {
+            const d = await fetchSimMatch(fx.homeStrength, fx.awayStrength);
+            serverResults.push({ home: fx.home, away: fx.away, hg: d.homeGoals, ag: d.awayGoals, pen: null, winner: null });
+          }
+        }
+      } catch (e) { serverResults = null; }
+    }
+    const resultMap = new Map();
+    if (serverResults) serverResults.forEach((r) => { if (r) resultMap.set(String(r.home) + ':' + String(r.away), r); });
+    (S.fixtures[ref] || []).forEach((fx) => {
       if (fx.home === 0 || fx.away === 0) {
         const hg = m.userIsHome ? ug : og, ag = m.userIsHome ? og : ug;
         results.push({ homeId: fx.home, awayId: fx.away, hg, ag });
         updateRow(fx.home, hg, ag); updateRow(fx.away, ag, hg);
       } else {
-        const h = S.teams[fx.home], a = S.teams[fx.away];
-        const sim = simMatch(h.strength, a.strength);
-        results.push({ homeId: fx.home, awayId: fx.away, hg: sim[0], ag: sim[1] });
-        updateRow(fx.home, sim[0], sim[1]); updateRow(fx.away, sim[1], sim[0]);
-        simScorers('liga', fx.home, sim[0]); simScorers('liga', fx.away, sim[1]);
+        const sr = resultMap.get(String(fx.home) + ':' + String(fx.away));
+        let hg, ag;
+        if (sr) { hg = sr.hg; ag = sr.ag; }
+        else {
+          const sim = simMatch(S.teams[fx.home].strength, S.teams[fx.away].strength);
+          hg = sim[0]; ag = sim[1];
+        }
+        results.push({ homeId: fx.home, awayId: fx.away, hg, ag });
+        updateRow(fx.home, hg, ag); updateRow(fx.away, ag, hg);
+        simScorers('liga', fx.home, hg); simScorers('liga', fx.away, ag);
       }
     });
     S.resultsByRound[ref] = results;
@@ -8526,7 +8595,7 @@ function applyAfterMatch(m) {
     if (!cupObj) { /* noop */ }
     const ties = (cupObj.ties[ref] || []).slice();
     const winners = [];
-    ties.forEach((fx) => {
+    for (const fx of ties) {
       let hg, ag, pn = null, wIdx;
       if (fx.home === 0 || fx.away === 0) {
         hg = m.userIsHome ? ug : og; ag = m.userIsHome ? og : ug;
@@ -8540,12 +8609,12 @@ function applyAfterMatch(m) {
           wIdx = pn[0] > pn[1] ? fx.home : fx.away;
         } else wIdx = hg > ag ? fx.home : fx.away;
       } else {
-        const t = simCupTie(fx);
+        const t = await simCupTieAsync(fx);
         hg = t.res.hg; ag = t.res.ag; pn = t.res.pen; wIdx = t.w;
       }
       results.push({ homeId: fx.home, awayId: fx.away, hg, ag, pen: pn });
       winners.push(wIdx);
-    });
+    }
     cupObj.results[ref] = results;
     if (pen) { userWon = pen[0] > pen[1]; userLost = !userWon; }
     if (ref < 2) {
@@ -8564,7 +8633,7 @@ function applyAfterMatch(m) {
         const tiesN = (cupObj.ties[ph] || []).filter((fx) => fx && fx.home != null && fx.away != null);
         if (!tiesN.length) break;
         const wn = []; const rn = [];
-        tiesN.forEach((fx) => { const t = simCupTie(fx); rn.push(t.res); wn.push(t.w); });
+        for (const fx of tiesN) { const t = await simCupTieAsync(fx); rn.push(t.res); wn.push(t.w); }
                  cupObj.results[ph] = rn;
         if (ph < 2) { const nn = []; for (let i = 0; i < wn.length; i += 2) nn.push({ home: wn[i], away: wn[i + 1] }); cupObj.ties[ph + 1] = nn; }
         else cupObj.champ = wn[0];

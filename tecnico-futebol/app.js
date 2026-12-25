@@ -1853,8 +1853,15 @@ function sfcToken() { try { return localStorage.getItem('sfc_token') || ''; } ca
 function sfcLeagueCode() { try { return (S && S.leagueCode) || localStorage.getItem('sfc_league') || ''; } catch (e) { return ''; } }
 function sfcApiBase() {
   try {
-    if (window.SFC_API) return window.SFC_API;
-    return (localStorage.getItem('sfc_api_base') || '').trim();
+    let base = '';
+    if (window.SFC_API) base = window.SFC_API;
+    else base = (localStorage.getItem('sfc_api_base') || '').trim();
+    // Evita conteúdo misto em páginas HTTPS: tenta HTTPS quando possível.
+    if (base && location.protocol === 'https:' && /^http:\/\//i.test(base)) {
+      base = base.replace(/^http:\/\//i, 'https://');
+    }
+    if (!base) base = location.origin;
+    return base.replace(/\/$/, '');
   } catch (e) { return ''; }
 }
 const SFC_SIM_TIMEOUT = 8000;
@@ -6235,10 +6242,12 @@ function renderHome() {
     ${S.weeklyChallenge && !S.weeklyChallenge.claimed ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.4)"><h3>🎯 Desafio da semana</h3><div class="small muted" style="margin-bottom:.3rem">${esc(S.weeklyChallenge.desc)} · Progresso: ${S.weeklyChallenge.progress || 0}/${S.weeklyChallenge.target}</div><div class="bar sm"><i style="width:${Math.round(((S.weeklyChallenge.progress || 0) / S.weeklyChallenge.target) * 100)}%"></i></div></div>` : ''}
     <div class="card" style="margin-top:.55rem"><h3>Conexão online (servidor)</h3>
       <div class="small muted" style="margin-bottom:.4rem">Faça login no servidor para obter o token automaticamente e usar a simulação do servidor como fonte da verdade. Deixe em branco para jogar offline.</div>
+      <form onsubmit="event.preventDefault(); if (window.__sfcAuth) window.__sfcAuth('login');" style="margin:0">
       <input id="sfc-base-input" placeholder="URL do servidor (ex: http://localhost:3000)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcApiBase())}">
-      <input id="sfc-user-input" placeholder="Usuário" style="width:100%;margin-bottom:.3rem" value="">
-      <input id="sfc-pass-input" type="password" placeholder="Senha" style="width:100%;margin-bottom:.3rem" value="">
-      <div class="row" style="align-items:center;margin-bottom:.4rem"><button class="btn small primary" data-action="sfc-login">Entrar</button><button class="btn small ghost" data-action="sfc-register" style="margin-left:.3rem">Cadastrar</button><span class="small muted" style="margin-left:.5rem">${sfcToken() ? 'Token presente (online)' : 'Offline (sem token)'}</span></div>
+      <input id="sfc-user-input" placeholder="Usuário" style="width:100%;margin-bottom:.3rem" value="" autocomplete="username">
+      <input id="sfc-pass-input" type="password" placeholder="Senha" style="width:100%;margin-bottom:.3rem" value="" autocomplete="current-password">
+      <div class="row" style="align-items:center;margin-bottom:.4rem"><button class="btn small primary" type="submit" data-action="sfc-login">Entrar</button><button class="btn small ghost" type="button" data-action="sfc-register" style="margin-left:.3rem">Cadastrar</button><span class="small muted" style="margin-left:.5rem">${sfcToken() ? 'Token presente (online)' : 'Offline (sem token)'}</span></div>
+      </form>
       <input id="sfc-token-input" placeholder="Token JWT (opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcToken())}">
       <input id="sfc-league-input" placeholder="Código da liga (ex: ABC123, opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcLeagueCode())}">
       <div class="row" style="align-items:center"><button class="btn small ghost" data-action="connect-online">Salvar token/liga</button></div>
@@ -9450,7 +9459,8 @@ async function sfcAuth(mode) {
   const base = baseEl ? (baseEl.value || '').trim() : '';
   if (!user || !pass) { toast('Informe usuário e senha.'); return; }
   if (base) { try { localStorage.setItem('sfc_api_base', base); } catch (e) {} }
-  const apiBase = (base || sfcApiBase()).replace(/\/$/, '');
+  let apiBase = (base || sfcApiBase()).replace(/\/$/, '');
+  if (!apiBase) apiBase = location.origin;
   if (!apiBase) { toast('Informe a URL do servidor.'); return; }
   try {
     const r = await fetchWithTimeout(apiBase + '/api/auth/' + mode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) }, SFC_SIM_TIMEOUT);
@@ -9460,11 +9470,16 @@ async function sfcAuth(mode) {
     toast(mode === 'login' ? 'Login realizado.' : 'Cadastro realizado.');
     render();
   } catch (e) {
-    toast('Falha: ' + (e.message || e));
+    let msg = e && e.message ? e.message : String(e);
+    if (location.protocol === 'https:' && /Failed to fetch|NetworkError|mixed/i.test(msg)) {
+      msg = 'Servidor inacessível em HTTPS. Use uma URL https:// ou rode o servidor atrás de HTTPS.';
+    }
+    toast('Falha: ' + msg);
   }
 }
 handlers['sfc-login'] = () => { sfcAuth('login'); };
 handlers['sfc-register'] = () => { sfcAuth('register'); };
+window.__sfcAuth = sfcAuth;
 document.addEventListener('click', (e) => {
   const inside = !!(e.target.closest('#topnav') || e.target.closest('#nav-dropdown'));
   if (!inside && ui.navGroup) { ui.navGroup = null; renderNav(); }

@@ -1,0 +1,18 @@
+{
+  "name": "stritfc27-online-server",
+  "version": "0.1.0",
+  "description": "Servidor online do STRITFC27 (Node.js + WebSocket + SQLite). Etapa 1: servidor + banco + login.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "jsonwebtoken": "^9.0.2",
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STRITFC27 Online — Teste</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#0b1020;color:#e8ecf4}
+  h1{font-size:18px}
+  .card{background:#151b33;padding:12px;border-radius:8px;margin:12px 0}
+  input,button{padding:8px;margin:4px 0;border-radius:6px;border:1px solid #333;background:#0b1020;color:#e8ecf4}
+  button{cursor:pointer;background:#2a6df4;border:none}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  #log{white-space:pre-wrap;font-family:monospace;font-size:12px;background:#000;padding:8px;border-radius:6px;max-height:240px;overflow:auto}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<h1>STRITFC27 Online — Etapa 1 (teste)</h1>
+<div id="auth" class="card">
+  <h2>Login / Cadastro</h2>
+  <input id="user" placeholder="usuário" />
+  <input id="pass" type="password" placeholder="senha" />
+  <div class="row">
+    <button onclick="register()">Cadastrar</button>
+    <button onclick="login()">Entrar</button>
+  </div>
+  <div id="authMsg"></div>
+</div>
+<div id="app" class="card hidden">
+  <h2>Usuário: <span id="who"></span></h2>
+  <div class="row">
+    <button onclick="loadMyLeagues()">Minhas ligas</button>
+    <button onclick="loadOpen()">Ligas abertas</button>
+    <button onclick="showCreate()">Criar liga</button>
+  </div>
+  <div id="createBox" class="hidden">
+    <input id="leagueName" placeholder="nome da liga" />
+    <button onclick="createLeague()">Criar</button>
+  </div>
+  <div id="joinBox" class="hidden">
+    <input id="joinCode" placeholder="código da liga" />
+    <button onclick="joinLeague()">Entrar</button>
+  </div>
+  <div id="teamBox" class="hidden">
+    <input id="teamName" placeholder="nome do time" />
+    <button onclick="pickTeam()">Escolher time</button>
+    <button onclick="startLeague()">Iniciar (dono)</button>
+  </div>
+  <ul id="list"></ul>
+  <div id="members"></div>
+  <div id="log"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

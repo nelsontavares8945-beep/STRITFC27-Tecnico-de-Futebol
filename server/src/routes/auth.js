@@ -1,6 +1,8 @@
 'use strict';
 const express = require('express');
 const router = express.Router();
+const { authRateLimiter } = require('../security');
+router.use(authRateLimiter);
 const { stmts, createUser } = require('../db');
 const { hashPassword, verifyPassword, signToken } = require('../auth');
 

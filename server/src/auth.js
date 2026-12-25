@@ -2,7 +2,11 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET.length < 16) {
+  console.error('JWT_SECRET ausente ou fraco. Defina no .env (veja .env.example).');
+  process.exit(1);
+}
 const JWT_EXPIRES = '7d';
 
 function hashPassword(password) {

@@ -2044,6 +2044,8 @@ async function sfcPullLeagueState() {
     const d = await sfcGetLeagueState(code);
     if (d && d.state) {
       sfcHydrateSharedLeagueState(d.state, targetName);
+      try { if (typeof ensureAllAiSquads === 'function') ensureAllAiSquads(); } catch (e) {}
+      try { if (typeof ensureLineup === 'function') ensureLineup(); } catch (e) {}
       sfcSetLeagueStateVersion(code, d.version || 0);
       render();
     }
@@ -2061,7 +2063,7 @@ async function sfcPushLeagueState() {
     try {
       const d = await sfcGetLeagueState(code);
       let tn = ''; try { tn = localStorage.getItem('sfc_team_' + code) || ''; } catch (e) {}
-      if (d && d.state) { sfcHydrateSharedLeagueState(d.state, tn); sfcSetLeagueStateVersion(code, d.version || 0); render(); }
+      if (d && d.state) { sfcHydrateSharedLeagueState(d.state, tn); try { if (typeof ensureAllAiSquads === 'function') ensureAllAiSquads(); } catch (e) {} sfcSetLeagueStateVersion(code, d.version || 0); render(); }
     } catch (e2) {}
   }
 }

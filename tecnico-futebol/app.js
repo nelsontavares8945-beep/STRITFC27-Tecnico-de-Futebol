@@ -6246,7 +6246,7 @@ function renderHome() {
       <input id="sfc-base-input" placeholder="URL do servidor (ex: http://localhost:3000)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcApiBase())}">
       <input id="sfc-user-input" placeholder="Usuário" style="width:100%;margin-bottom:.3rem" value="" autocomplete="username">
       <input id="sfc-pass-input" type="password" placeholder="Senha" style="width:100%;margin-bottom:.3rem" value="" autocomplete="current-password">
-      <div class="row" style="align-items:center;margin-bottom:.4rem"><button class="btn small primary" type="submit" data-action="sfc-login">Entrar</button><button class="btn small ghost" type="button" data-action="sfc-register" style="margin-left:.3rem">Cadastrar</button><span class="small muted" style="margin-left:.5rem">${sfcToken() ? 'Token presente (online)' : 'Offline (sem token)'}</span></div>
+      <div class="row" style="align-items:center;margin-bottom:.4rem"><button class="btn small primary" type="submit">Entrar</button><button class="btn small ghost" type="button" data-action="sfc-register" style="margin-left:.3rem">Cadastrar</button><span class="small muted" style="margin-left:.5rem">${sfcToken() ? 'Token presente (online)' : 'Offline (sem token)'}</span></div>
       </form>
       <input id="sfc-token-input" placeholder="Token JWT (opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcToken())}">
       <input id="sfc-league-input" placeholder="Código da liga (ex: ABC123, opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcLeagueCode())}">

@@ -24,7 +24,8 @@ const PORT = process.env.PORT || 3000;
 const app = express();
 app.set('trust proxy', 1);
 app.use(corsMiddleware);
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, service: 'stritfc27-online', time: new Date().toISOString() }));
 

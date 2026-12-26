@@ -4,7 +4,7 @@
 
   function buildSharedLeagueState(S) {
     if (!S) return null;
-    const teams = (S.teams || []).map((t) => t ? { name: t.name, country: t.country || '', league: t.league || '', leagueId: t.leagueId || '', strength: t.strength, c1: t.c1, c2: t.c2, formation: t.formation || null, squad: Array.isArray(t.squad) ? t.squad : [] } : null);
+    const teams = (S.teams || []).map((t) => t ? { name: t.name, country: t.country || '', league: t.league || '', leagueId: t.leagueId || '', strength: t.strength, c1: t.c1, c2: t.c2, formation: t.formation || null, plan: (t.plan && typeof t.plan === 'object') ? t.plan : null, squad: Array.isArray(t.squad) ? t.squad : [] } : null);
     const fixturesByName = (S.fixtures || []).map((round) => (round || []).map((fx) => (fx && S.teams[fx.home] && S.teams[fx.away]) ? { home: S.teams[fx.home].name, away: S.teams[fx.away].name } : null).filter(Boolean));
     const resultsByName = (S.resultsByRound || []).map((round) => (round || []).map((r) => (r && S.teams[r.homeId] && S.teams[r.awayId]) ? { homeName: S.teams[r.homeId].name, awayName: S.teams[r.awayId].name, hg: r.hg, ag: r.ag, pen: r.pen || null } : null).filter(Boolean));
     const tableByName = (S.table || []).map((row, i) => (row && S.teams[i]) ? { name: S.teams[i].name, p: row.p, w: row.w, d: row.d, l: row.l, gf: row.gf, ga: row.ga } : null).filter(Boolean);

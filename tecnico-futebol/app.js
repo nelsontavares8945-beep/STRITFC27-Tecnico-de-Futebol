@@ -1936,7 +1936,21 @@ function sfcLeagueStateVersion(code) {
 function sfcSetLeagueStateVersion(code, v) {
   try { localStorage.setItem('sfc_league_state_ver_' + code, String(v || 0)); } catch (e) {}
 }
-function sfcBuildSharedLeagueState() { return (typeof buildSharedLeagueState === 'function' && S) ? buildSharedLeagueState(S) : null; }
+function sfcBuildSharedLeagueState() {
+  if (typeof buildSharedLeagueState !== 'function' || !S) return null;
+  const st = buildSharedLeagueState(S);
+  // O seu clube viaja com a formação e o estilo de jogo escolhidos. Se o outro técnico
+  // não estiver online, a IA joga com o seu time usando exatamente isso.
+  try {
+    const i = S.myClubIdx || 0;
+    if (st && st.teams && st.teams[i]) {
+      st.teams[i].formation = S.formation || st.teams[i].formation;
+      const pl = (S.plans && S.plans[S.plan]) || (S.plans && S.plans.principal) || null;
+      if (pl) st.teams[i].plan = JSON.parse(JSON.stringify(pl));
+    }
+  } catch (e) {}
+  return st;
+}
 function sfcHydrateSharedLeagueState(state, targetName) { if (!S || !state || typeof hydrateSharedLeagueState !== 'function') return; hydrateSharedLeagueState(S, state, targetName, (typeof genSquad === 'function' ? genSquad : null)); }
 function sfcApplySharedState(state, targetName, version) {
   if (!state) return;
@@ -1944,6 +1958,8 @@ function sfcApplySharedState(state, targetName, version) {
   try { if (typeof ensureAllAiSquads === 'function') ensureAllAiSquads(); } catch (e) {}
   try { if (typeof ensureLineup === 'function') ensureLineup(); } catch (e) {}
   if (typeof version === 'number') sfcSetLeagueStateVersion(sfcLeagueCode(), version);
+  // A formação ativa do jogador manda no clube dele, não a cópia vinda do servidor.
+  try { const i = S.myClubIdx || 0; if (S.teams && S.teams[i] && FORMATIONS[S.formation]) S.teams[i].formation = S.formation; } catch (e) {}
   render();
 }
 let sfcWs = null; // legacy, unused
@@ -6151,6 +6167,7 @@ function renderTop() {
   $('#tb-cash').textContent = money(S.cash);
   const wk = document.getElementById('tb-week'); if (wk) wk.textContent = S.seasonOver ? 'Temporada encerrada' : `Sem ${Math.min(S.round + 1, S.schedule.length)}/${S.schedule.length}`;
   const inj = document.getElementById('tb-inj'); if (inj) { const n = (S.squad || []).filter((p) => (p.inj || 0) > 0).length; inj.hidden = n === 0; inj.title = n ? `${n} jogador(es) lesionado(s)` : ''; }
+  sfcRenderRoomBar();
   const unread = S.inbox.filter((m) => !m.read).length;
   const b = $('#tb-badge');
   b.textContent = unread > 9 ? '9+' : String(unread);
@@ -6158,6 +6175,37 @@ function renderTop() {
   const sb = document.getElementById('tb-sound');
   if (sb) { sb.textContent = sfx.enabled ? '🔊' : '🔇'; sb.setAttribute('aria-label', sfx.enabled ? 'Som ligado' : 'Som desligado'); sb.title = sfx.enabled ? 'Som ligado' : 'Som desligado'; }
   syncThemeBtn(document.body.classList.contains('light-theme'));
+}
+function sfcRenderRoomBar() {
+  const bar = document.getElementById('roombar');
+  if (!bar) return;
+  const code = (S && S.leagueCode) || '';
+  let online = false;
+  try { online = !!(code && sfcToken()); } catch (e) { online = false; }
+  if (!online) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.hidden = false;
+  bar.innerHTML = `<span>Código da sala:</span> <b id="roombar-code">${esc(code)}</b> <button class="btn small ghost" type="button" data-action="copy-room-code">Copiar código</button>`;
+}
+function sfcCopyRoomCode() {
+  const code = (S && S.leagueCode) || '';
+  if (!code) { toast('Você não está em uma sala online.'); return; }
+  const done = () => toast('Código ' + code + ' copiado.');
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = code; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) { done(); return; }
+    } catch (e) {}
+    try { window.prompt('Copie o código da sala:', code); } catch (e2) { toast('Código da sala: ' + code); }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(done, fallback);
+    return;
+  }
+  fallback();
 }
 function renderNav() {
   const u = myClub();
@@ -9247,6 +9295,7 @@ function changeFormation(f) {
     M.uRating = teamRatingFor(M.onField, S.formation);
     addEvent(M.minute, `📋 Formação alterada para ${f}.`, 'info');
     toast(`Formação ${f} em campo.`);
+    if (S && S.leagueCode && sfcToken()) sfcPushLeagueState();
     updateMatchHud();
     return;
   }
@@ -9257,6 +9306,7 @@ function changeFormation(f) {
   ensureLineup(); ensureRoles(); syncPlan();
   toast(`Formação ${f} aplicada.`);
   saveCareer(false);
+  if (S && S.leagueCode && sfcToken()) sfcPushLeagueState();
   render();
 }
 function lineupSlotTap(i) {
@@ -9319,6 +9369,7 @@ function planSelect(v) {
   }
   toast(`Plano ${PLAN_LABEL[v]} ativo para o próximo jogo.`);
   saveCareer(false);
+  if (S && S.leagueCode && sfcToken()) sfcPushLeagueState();
   render();
 }
 function tacSet(k, v) {
@@ -9337,6 +9388,7 @@ function tacSet(k, v) {
     return;
   }
   saveCareer(false);
+  if (S && S.leagueCode && sfcToken()) sfcPushLeagueState();
   render();
 }
 function trainFocus(v) {
@@ -9637,6 +9689,7 @@ const handlers = {
 handlers['nego-pct'] = (el) => { if (ui.nego) { ui.nego.pct = +el.dataset.id; openModal(negoHTML()); } };
 handlers['nego-years'] = (el) => { if (ui.nego) { ui.nego.years = +el.dataset.id; openModal(negoHTML()); } };
 handlers['player-raise-do'] = () => { if (ui.raisePid) { doRaiseAccept(ui.raisePid); ui.raisePid = null; closeModal(); } };
+handlers['copy-room-code'] = () => sfcCopyRoomCode();
 handlers['connect-online'] = () => {
   const tokEl = document.getElementById('sfc-token-input');
   const codeEl = document.getElementById('sfc-league-input');

@@ -2,56 +2,49 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>STRITFC27 Online — Teste</title>
-<style>
-  body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#0b1020;color:#e8ecf4}
-  h1{font-size:18px}
-  .card{background:#151b33;padding:12px;border-radius:8px;margin:12px 0}
-  input,button{padding:8px;margin:4px 0;border-radius:6px;border:1px solid #333;background:#0b1020;color:#e8ecf4}
-  button{cursor:pointer;background:#2a6df4;border:none}
-  .row{display:flex;gap:8px;flex-wrap:wrap}
-  #log{white-space:pre-wrap;font-family:monospace;font-size:12px;background:#000;padding:8px;border-radius:6px;max-height:240px;overflow:auto}
-  .hidden{display:none}
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050810">
+<title>STRITFC27 — Técnico de Futebol</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=114">
+<link rel="stylesheet" href="styles.css?v=114">
 </head>
 <body>
-<h1>STRITFC27 Online — Etapa 1 (teste)</h1>
-<div id="auth" class="card">
-  <h2>Login / Cadastro</h2>
-  <input id="user" placeholder="usuário" />
-  <input id="pass" type="password" placeholder="senha" />
-  <div class="row">
-    <button onclick="register()">Cadastrar</button>
-    <button onclick="login()">Entrar</button>
-  </div>
-  <div id="authMsg"></div>
+
+<div id="rotate"><div><div class="rot-ico">📱</div><h2>Vire o telefone</h2><p>O jogo foi feito para a tela na horizontal.</p></div></div>
+
+<div id="landing" class="landing"></div>
+
+<div id="shell" hidden>
+  <header class="topbar">
+    <button class="icon-btn" type="button" data-action="menu" aria-label="Abrir menu">☰</button>
+    <span class="brand-mini">STRITFC27</span>
+    <nav class="topnav" id="topnav" aria-label="Menu principal"></nav>
+    <span class="tb-club" id="tb-club"></span>
+    <span class="spacer"></span>
+    <span class="tb-cash" id="tb-cash"></span>
+    <span class="tb-week" id="tb-week"></span>
+    <span class="tb-inj" id="tb-inj" hidden>🏥</span>
+    <button class="icon-btn" type="button" id="tb-save" data-action="quick-save" aria-label="Salvar carreira">💾</button>
+    <button class="icon-btn" type="button" id="tb-sound" data-action="sound-toggle" aria-label="Som ligado">🔊</button>
+    <button class="icon-btn" type="button" id="tb-theme" data-action="theme-toggle" aria-label="Tema">🌙</button>
+    <button class="icon-btn tb-mail" type="button" data-action="go" data-screen="inbox" aria-label="Mensagens">✉<span class="dot-badge" id="tb-badge"></span></button>
+  </header>
+  <aside class="drawer" id="drawer" aria-label="Menu do jogo" hidden></aside>
+  <div class="nav-dropdown" id="nav-dropdown" hidden></div>
+  <div class="scrim" id="scrim" data-action="close-drawer"></div>
+  <main class="view" id="view"></main>
 </div>
-<div id="app" class="card hidden">
-  <h2>Usuário: <span id="who"></span></h2>
-  <div class="row">
-    <button onclick="loadMyLeagues()">Minhas ligas</button>
-    <button onclick="loadOpen()">Ligas abertas</button>
-    <button onclick="showCreate()">Criar liga</button>
-  </div>
-  <div id="createBox" class="hidden">
-    <input id="leagueName" placeholder="nome da liga" />
-    <button onclick="createLeague()">Criar</button>
-  </div>
-  <div id="joinBox" class="hidden">
-    <input id="joinCode" placeholder="código da liga" />
-    <button onclick="joinLeague()">Entrar</button>
-  </div>
-  <div id="teamBox" class="hidden">
-    <input id="teamName" placeholder="nome do time" />
-    <button onclick="pickTeam()">Escolher time</button>
-    <button onclick="startLeague()">Iniciar (dono)</button>
-    <button onclick="simMatchDemo()">Simular partida (servidor)</button>
-  </div>
-  <ul id="list"></ul>
-  <div id="members"></div>
-  <div id="log"></div>
-</div>
-<script src="app.js"></script>
+
+<div class="modal" id="modal" hidden><div class="modal-card" id="modal-card"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="catalog.js"></script>
+<script src="catalog-sfc.js"></script>
+<script src="real-rosters.js"></script>
+<script src="crest-data.js"></script>
+<script src="crest-data-extra.js"></script>
+<script src="competitions.js?v=1"></script>
+<script src="shared-state.js?v=1"></script>
+<script src="app.js?v=115"></script>
 </body>
 </html>

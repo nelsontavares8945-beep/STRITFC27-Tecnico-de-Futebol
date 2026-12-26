@@ -38,14 +38,19 @@ userB.teams[0].squad = [{ name: 'BPlayer', pos: 'MEI', ovr: 85 }];
 
 const hydrated = hydrateSharedLeagueState(userB, shared, 'STRITFC27', genSquad);
 console.log('Hydrated teams:', hydrated.teams.map(t => t.name));
+console.log('myClubIdx:', hydrated.myClubIdx);
+console.log('User club:', hydrated.teams[hydrated.myClubIdx || 0].name);
 console.log('AI squad after hydrate:', JSON.stringify(hydrated.teams[1].squad));
 
-if (hydrated.teams[0].name !== 'STRITFC27') { console.error('FAIL: club not at index 0'); process.exit(1); }
+if (hydrated.teams[hydrated.myClubIdx || 0].name !== 'STRITFC27') { console.error('FAIL: club not at index 0'); process.exit(1); }
 if (!hydrated.teams[1].squad.length || hydrated.teams[1].squad[0].name !== 'AISquadPlayer') { console.error('FAIL: AI squad not preserved'); process.exit(1); }
 
-const userD = { season: 1, round: 0, teams: [{ name: 'RandomClub', strength: 70, c1: '#000', c2: '#fff', formation: '4-4-2', country: '', league: '', leagueId: '' }], table: [{ p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 }], fixtures: [], resultsByRound: [], schedule: [], champ: null, seasonOver: false, scorers: {}, goals: {} };
+// Test genSquad path: shared squad empty + user squad empty
+const sharedEmpty = JSON.parse(JSON.stringify(shared));
+sharedEmpty.teams.forEach(t => t.squad = []);
+const userD = { season: 1, round: 0, myClubIdx: 0, teams: [{ name: 'RandomClub', strength: 70, c1: '#000', c2: '#fff', formation: '4-4-2', country: '', league: '', leagueId: '' }], table: [{ p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 }], fixtures: [], resultsByRound: [], schedule: [], champ: null, seasonOver: false, scorers: {}, goals: {} };
 userD.teams[0].squad = [];
-const hydrated3 = hydrateSharedLeagueState(userD, shared, 'STRITFC27', genSquad);
-if (!hydrated3.teams[0].squad.length || hydrated3.teams[0].squad[0].name !== 'P1') { console.error('FAIL: squad not generated'); process.exit(1); }
+const hydrated3 = hydrateSharedLeagueState(userD, sharedEmpty, 'STRITFC27', genSquad);
+if (!hydrated3.teams[hydrated3.myClubIdx || 0].squad.length || hydrated3.teams[hydrated3.myClubIdx || 0].squad[0].name !== 'P1') { console.error('FAIL: squad not generated'); process.exit(1); }
 
 console.log('ALL TESTS PASSED');

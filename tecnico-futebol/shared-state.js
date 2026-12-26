@@ -18,7 +18,7 @@
     if (Array.isArray(state.teams) && state.teams.length) {
       const shared = state.teams.map((t) => Object.assign({}, t || {}, { squad: Array.isArray(t && t.squad) ? t.squad.slice() : [], cash: (t && t.cash) || 0 }));
       let targetIdx = 0;
-      const curName = (S.teams && S.teams[0]) ? S.teams[0].name : null;
+      const curName = (S.teams && S.teams[S.myClubIdx || 0]) ? S.teams[S.myClubIdx || 0].name : null;
       if (targetName) {
         const found = shared.findIndex((t) => t && t.name === targetName);
         if (found >= 0) targetIdx = found;
@@ -26,17 +26,18 @@
         const found = shared.findIndex((t) => t && t.name === curName);
         if (found >= 0) targetIdx = found;
       }
-      const reordered = [shared[targetIdx], ...shared.filter((_, i) => i !== targetIdx)];
+      // Keep clubs in shared (fixed) order; track user's club via myClubIdx.
       const squadByName = {};
       (S.teams || []).forEach((t) => { if (t && t.name) squadByName[t.name] = t.squad; });
-      reordered.forEach((t, i) => {
-        if (i === 0) { t.squad = (curName && squadByName[curName]) ? squadByName[curName] : (Array.isArray(t.squad) && t.squad.length ? t.squad : ((S.teams[0] && S.teams[0].squad) || [])); }
-        else { t.squad = (squadByName[t.name] && squadByName[t.name].length) ? squadByName[t.name] : (Array.isArray(t.squad) ? t.squad : []); }
+      shared.forEach((t) => {
+        if (squadByName[t.name] && squadByName[t.name].length) t.squad = squadByName[t.name];
         if (!Array.isArray(t.squad)) t.squad = [];
       });
-      S.teams = reordered;
-      if (!Array.isArray(S.teams[0].squad) || !S.teams[0].squad.length) {
-        S.teams[0].squad = (typeof genSquad === 'function') ? genSquad(S.teams[0].strength || 75) : [];
+      S.teams = shared;
+      S.myClubIdx = targetIdx;
+      const mc = S.teams[S.myClubIdx || 0];
+      if (mc && (!Array.isArray(mc.squad) || !mc.squad.length)) {
+        mc.squad = (typeof genSquad === 'function') ? genSquad(mc.strength || 75) : [];
       }
     }
     const nameToIdx = {};

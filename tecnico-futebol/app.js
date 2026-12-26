@@ -7023,9 +7023,13 @@ function renderCalendar() {
     const isCurrent = w === S.round && !S.seasonOver;
     const status = w < S.round ? '<span class="tag">Encerrada</span>' : isCurrent ? '<span class="tag warn">Atual</span>' : '<span class="tag">Próxima</span>';
     const isCup = ev.c === 'copa';
-    const title = isCup ? `Copa · ${CUP_PHASES[ev.r]}` : `Rodada ${ev.r + 1} do Campeonato`;
-    const fxs = (isCup ? (S.cup.ties[ev.r] || []) : (S.fixtures[ev.r] || [])).filter((f) => f && f.home != null && f.away != null);
-    const res = isCup ? (S.cup.results[ev.r] || []) : (S.resultsByRound[ev.r] || null);
+    const isCont = ev.c === 'continental';
+    // Mata-mata (Copa e Continental) lê as chaves e os resultados da própria competição.
+    const ko = isCup ? S.cup : (isCont ? S.continental : null);
+    const isKo = !!(isCup || isCont);
+    const title = isCup ? `Copa · ${CUP_PHASES[ev.r]}` : (isCont ? `Continental · ${CUP_PHASES[ev.r]}` : `Rodada ${ev.r + 1} do Campeonato`);
+    const fxs = ((isKo ? ((ko && ko.ties[ev.r]) || []) : (S.fixtures[ev.r] || []))).filter((f) => f && f.home != null && f.away != null);
+    const res = isKo ? ((ko && ko.results[ev.r]) || []) : (S.resultsByRound[ev.r] || null);
     const mine = fxs.find((f) => f && (f.home === 0 || f.away === 0));
     const notes = [];
     if (w >= S.round && !S.seasonOver) {
@@ -7051,7 +7055,7 @@ function renderCalendar() {
         <span class="cal-chev" aria-hidden="true">${open ? '▴' : '▾'}</span>
       </button>
       ${open ? `<div class="cal-body">
-        <div class="stack" style="gap:.24rem">${fxs.slice(0, 4).map((f) => (isCup ? cupRowHTML(f, res) : fixtureRowHTML(f, res))).join('')}${fxs.length > 4 ? `<button class="btn small ghost" data-action="league-round" data-v="${ev.r}">Ver todos os ${fxs.length} jogos</button>` : ''}</div>
+        <div class="stack" style="gap:.24rem">${fxs.slice(0, 4).map((f) => (isKo ? cupRowHTML(f, res) : fixtureRowHTML(f, res))).join('')}${fxs.length > 4 ? `<button class="btn small ghost" data-action="league-round" data-v="${ev.r}">Ver todos os ${fxs.length} jogos</button>` : ''}</div>
         ${notes.length ? `<div class="small muted" style="margin-top:.3rem">${notes.join(' · ')}</div>` : ''}
         ${isCurrent && mine ? `<div class="row wrap" style="margin-top:.45rem"><button class="btn gold small" data-action="go" data-screen="prematch">Preparar partida ▶</button><button class="btn small ghost" data-action="go" data-screen="lineup">Ajustar escalação</button><span class="small muted">${mine.home === 0 ? 'Em casa' : 'Fora de casa'}</span></div>` : ''}
       </div>` : ''}

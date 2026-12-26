@@ -28,4 +28,19 @@ router.post('/login', (req, res) => {
   res.json({ ok: true, token, user: { id: u.id, username: u.username } });
 });
 
+const crypto = require('crypto');
+
+router.post('/guest', (req, res) => {
+  const { username } = req.body || {};
+  if (!username || String(username).trim().length < 2) return res.status(400).json({ ok: false, error: 'Nome do técnico obrigatório (mín. 2 caracteres)' });
+  const name = String(username).trim().slice(0, 18);
+  let u = stmts.findUserByName.get(name);
+  if (!u) {
+    const dummyHash = crypto.randomBytes(16).toString('hex') + ':' + crypto.randomBytes(32).toString('hex');
+    u = createUser(name, dummyHash);
+  }
+  const token = signToken(u);
+  res.json({ ok: true, token, user: { id: u.id, username: u.username } });
+});
+
 module.exports = router;

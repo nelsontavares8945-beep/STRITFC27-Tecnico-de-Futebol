@@ -262,7 +262,7 @@ let M = null;   // partida ao vivo
 const ui = {
   screen: 'landing', sameScreen: false,
   landingForm: false, slot: 1,
-  nc: { name: 'STRITFC27', coach: 'Professor', age: 38, color: 'azul', diff: 'normal', step: 'country', country: null, leagueId: null, teamName: null, online: false, roomCode: '' },
+  nc: { name: 'STRITFC27', coach: 'Professor', age: 38, color: 'azul', diff: 'normal', step: 'country', country: null, leagueId: null, teamName: null, online: false, onlineMode: 'create', roomCode: '', roomName: '' },
   selSlot: null,
   squadFilter: 'TODOS', squadSort: 'pos', squadQ: '',
   marketTab: 'buy', marketPos: 'TODOS', marketSort: 'ovr', marketAge: 'todas', marketCountry: 'todos', marketQ: '', soundOn: true,
@@ -2886,10 +2886,14 @@ function syncNcInputs() {
   const c = document.getElementById('nc-coach');
   const a = document.getElementById('nc-age');
   const r = document.getElementById('nc-roomcode');
+  const rn = document.getElementById('nc-roomname');
+  const co = document.getElementById('nc-coach-online');
   if (n) ui.nc.name = n.value;
   if (c) ui.nc.coach = c.value;
   if (a) ui.nc.age = +a.value || 38;
   if (r) ui.nc.roomCode = r.value;
+  if (rn) ui.nc.roomName = rn.value;
+  if (co) ui.nc.coach = co.value;
 }
 function startCareer() {
   syncNcInputs();
@@ -2962,7 +2966,9 @@ function startCareer() {
   saveCareer(false);
   go('home');
   if (ui.nc && ui.nc.online) {
+    const joinMode = ui.nc.onlineMode === 'join';
     const roomCode = (ui.nc.roomCode || '').trim().toUpperCase();
+    const roomName = (ui.nc.roomName || '').trim().slice(0, 40);
     // Modo online: conecta como convidado e cria/entra em sala
     (async () => {
       try {
@@ -2973,14 +2979,14 @@ function startCareer() {
         if (!r.ok) throw new Error(d.error || r.statusText);
         try { localStorage.setItem('sfc_token', d.token); } catch (e) {}
         try { localStorage.setItem('sfc_api_base', apiBase); } catch (e) {}
-        let code = roomCode;
-        if (code) {
+        let code = '';
+        if (joinMode && roomCode) {
           // Entrar em sala existente
-          const jd = await sfcJoinLeague(code);
-          if (jd && jd.league && jd.league.code) code = jd.league.code;
+          const jd = await sfcJoinLeague(roomCode);
+          code = (jd && jd.league && jd.league.code) ? jd.league.code : roomCode;
         } else {
           // Criar nova sala
-          const leagueName = (S.leagueName || S.clubName || 'Liga Online').slice(0, 40);
+          const leagueName = roomName || (S.leagueName || S.clubName || 'Liga Online').slice(0, 40);
           const ld = await sfcCreateLeague(leagueName);
           code = ld.league && ld.league.code ? ld.league.code : '';
         }
@@ -2991,7 +2997,7 @@ function startCareer() {
           try { localStorage.setItem('sfc_team_' + code, realName); } catch (e) {}
           try { await sfcSetTeam(code, realName); } catch (e) { toast('Time indisponível: ' + (e.message || e)); }
           try { await sfcPushLeagueState(); } catch (e) {}
-          toast(roomCode ? ('Entrou na sala ' + code + '.') : ('Sala online criada: ' + code + '. Compartilhe o código.'));
+          toast(joinMode ? ('Entrou na sala ' + code + '.') : ('Sala online criada: ' + code + '. Compartilhe o código.'));
           render();
         }
       } catch (e) {
@@ -6243,7 +6249,11 @@ function renderLanding() {
       <div class="brand-logo" style="font-size:1.7rem">STRITFC27</div>
       <div class="brand-sub">Nova carreira · espaço ${ui.slot} · escolha o país</div>
       <div class="row" style="align-items:center;gap:.5rem;margin-bottom:.5rem"><label style="display:flex;align-items:center;gap:.4rem;cursor:pointer"><input type="checkbox" id="nc-online-toggle" ${onlineOn ? 'checked' : ''} data-action="nc-online-toggle"> <span class="small">Jogar online (com amigos)</span></label></div>
-      ${onlineOn ? `<div class="card" style="margin-bottom:.5rem;padding:.5rem"><div class="small muted" style="margin-bottom:.3rem">Modo online: apenas o nome do técnico é necessário.</div><input id="nc-roomcode" placeholder="Código da sala (deixe vazio para criar nova)" style="width:100%;margin-top:.3rem" value="${esc(ui.nc.roomCode || '')}"></div>` : ''}
+      ${onlineOn ? `<div class="card" style="margin-bottom:.5rem;padding:.5rem"><div class="small muted" style="margin-bottom:.3rem">Modo online: informe o nome do técnico. Crie uma sala ou entre por código.</div>
+        <input id="nc-coach-online" placeholder="Nome do técnico" style="width:100%;margin-top:.3rem;margin-bottom:.3rem" value="${esc(ui.nc.coach || 'Professor')}">
+        <div class="row" style="gap:.4rem;margin-bottom:.3rem"><button class="btn small ${ui.nc.onlineMode === 'create' ? 'primary' : 'ghost'}" data-action="nc-online-mode" data-v="create">Criar sala</button><button class="btn small ${ui.nc.onlineMode === 'join' ? 'primary' : 'ghost'}" data-action="nc-online-mode" data-v="join">Entrar por código</button></div>
+        ${ui.nc.onlineMode === 'join' ? `<input id="nc-roomcode" placeholder="Código da sala do amigo" style="width:100%;margin-bottom:.3rem" value="${esc(ui.nc.roomCode || '')}">` : `<input id="nc-roomname" placeholder="Nome da sala (ex: Liga dos Amigos)" style="width:100%;margin-bottom:.3rem" value="${esc(ui.nc.roomName || '')}">`}
+      </div>` : ''}
       <div class="small muted" style="margin-bottom:.5rem">Selecione o país onde seu clube vai disputar o campeonato.</div>
       <div class="stack" style="gap:.35rem">${countries.map((ct) => `<button class="btn ghost" style="justify-content:flex-start" data-action="nc-country" data-v="${esc(ct)}">${flagOf(ct)} ${esc(ct)} · ${SFC_CATALOG[ct].length} liga(s)</button>`).join('')}</div>
       <div class="row" style="justify-content:center;gap:.5rem;flex-wrap:wrap;margin-top:.5rem"><button class="btn ghost" data-action="nc-back">Voltar</button></div>
@@ -6412,23 +6422,6 @@ function renderHome() {
     ${S.pendingEvent ? `<div class="card event-card" style="margin-bottom:.5rem"><h3>📣 ${esc(S.pendingEvent.title)}</h3><div class="small muted" style="margin-bottom:.4rem">${esc(S.pendingEvent.desc)}</div><div class="row wrap" style="gap:.35rem"><button class="btn small primary" data-action="event-answer" data-v="a">${esc(S.pendingEvent.a)}</button><button class="btn small ghost" data-action="event-answer" data-v="b">${esc(S.pendingEvent.b)}</button></div></div>` : ''}
     ${S.superCupPending ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(255,210,63,.4)"><h3>🏆 Super Copa</h3><div class="small muted" style="margin-bottom:.4rem">Você é o campeão da Copa da temporada passada. Dispute a Super Copa contra o campeão do campeonato anterior. Premiação: R$ 3 milhões.</div><button class="btn small gold" data-action="super-cup-play">Jogar Super Copa</button></div>` : ''}
     ${S.weeklyChallenge && !S.weeklyChallenge.claimed ? `<div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.4)"><h3>🎯 Desafio da semana</h3><div class="small muted" style="margin-bottom:.3rem">${esc(S.weeklyChallenge.desc)} · Progresso: ${S.weeklyChallenge.progress || 0}/${S.weeklyChallenge.target}</div><div class="bar sm"><i style="width:${Math.round(((S.weeklyChallenge.progress || 0) / S.weeklyChallenge.target) * 100)}%"></i></div></div>` : ''}
-    <div class="card" style="margin-top:.55rem"><h3>Conexão online (servidor)</h3>
-      <div class="small muted" style="margin-bottom:.4rem">Conecte-se ao servidor para jogar online com amigos. Informe o nome do técnico e clique em Entrar. Sem senha. Deixe em branco para jogar offline.</div>
-      <input id="sfc-base-input" placeholder="URL do servidor (ex: http://localhost:3000)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcApiBase())}">
-      <input id="sfc-coach-input" placeholder="Nome do técnico (para identificar você)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcTokenUsername())}" autocomplete="off">
-      <div class="row" style="align-items:center;margin-bottom:.4rem"><button class="btn small primary" data-action="sfc-guest">Entrar online</button><span class="small muted" style="margin-left:.5rem">${sfcToken() ? 'Online: ' + esc(sfcTokenUsername()) : 'Offline'}</span></div>
-             <input id="sfc-token-input" placeholder="Token JWT (opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcToken())}">
-       <input id="sfc-league-input" placeholder="Código da liga (ex: ABC123, opcional)" style="width:100%;margin-bottom:.3rem" value="${esc(sfcLeagueCode())}">
-       <div class="row" style="align-items:center;margin-bottom:.4rem"><button class="btn small ghost" data-action="connect-online">Salvar token/liga</button></div>
-       ${sfcToken() ? `<div class="card" style="margin-top:.4rem;padding:.5rem"><div class="small muted" style="margin-bottom:.3rem">Ligas online</div>
-         <div class="row" style="align-items:center;margin-bottom:.3rem"><input id="sfc-newleague-input" placeholder="Nome da nova liga" style="flex:1;margin-right:.3rem"><button class="btn small primary" data-action="sfc-create-league">Criar</button></div>
-         <div class="row" style="align-items:center;margin-bottom:.3rem"><input id="sfc-joinleague-input" placeholder="Código para entrar" style="flex:1;margin-right:.3rem"><button class="btn small ghost" data-action="sfc-join-league">Entrar</button><button class="btn small ghost" data-action="sfc-list-open" style="margin-left:.3rem">Abertas</button></div>
-         <div id="sfc-league-status" class="small muted">${esc(sfcLeagueCode() ? ('Liga ativa: ' + sfcLeagueCode()) : 'Nenhuma liga ativa')}</div>
-         <div class="row" style="align-items:center;margin-top:.3rem;margin-bottom:.3rem"><input id="sfc-teamname-input" placeholder="Nome do seu time na liga" style="flex:1;margin-right:.3rem"><button class="btn small ghost" data-action="sfc-set-team">Definir time</button></div>
-         <div class="row" style="align-items:center;margin-bottom:.3rem"><button class="btn small primary" data-action="sfc-start-league">Iniciar liga</button></div>
-         <div id="sfc-open-leagues" class="small" style="margin-top:.3rem"></div>
-       </div>` : ''}
-    </div>
     <div class="alert-list">${homeAlertsHTML()}</div>
     ${S.unbeaten > 0 ? `<div class="card" style="margin-top:.4rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.3rem">🛡️</span><div><div class="strong" style="font-size:.85rem">Sequência invicta: ${S.unbeaten} partida(s)</div><div class="small muted">Continue sem perder para desbloquear conquistas e bônus de reputação.</div></div></div></div>` : ''}
     ${(Array.isArray(S.recentForm) && S.recentForm.length) ? `<div class="card" style="margin-top:.4rem"><div class="strong" style="font-size:.85rem;margin-bottom:.3rem">📈 Forma recente</div><div class="row" style="gap:.3rem">${S.recentForm.map((x) => `<span class="badge ${x === 'V' ? 'green' : x === 'E' ? 'gold' : 'red'}" style="font-size:.85rem;padding:.2rem .5rem">${x}</span>`).join('')}</div><div class="small muted" style="margin-top:.3rem">Últimos ${S.recentForm.length} resultados · V=Vitória E=Empate D=Derrota</div></div>` : ''}
@@ -9364,7 +9357,8 @@ const handlers = {
   'nc-color': (el) => { syncNcInputs(); ui.nc.color = el.dataset.v; renderLanding(); },
   'nc-diff': (el) => { syncNcInputs(); ui.nc.diff = el.dataset.v; renderLanding(); },
   'start-career': () => { syncNcInputs(); ui.nc.step = 'country'; renderLanding(); },
-     'nc-online-toggle': (el) => { syncNcInputs(); ui.nc.online = !!el.checked; try { localStorage.setItem('sfc_online_mode', ui.nc.online ? '1' : '0'); } catch (e) {} render(); },
+           'nc-online-toggle': (el) => { syncNcInputs(); ui.nc.online = !!el.checked; try { localStorage.setItem('sfc_online_mode', ui.nc.online ? '1' : '0'); } catch (e) {} render(); },
+      'nc-online-mode': (el) => { syncNcInputs(); ui.nc.onlineMode = el.dataset.v || 'create'; render(); },
    'nc-back': () => { if (ui.nc.step === 'team') ui.nc.step = 'league'; else if (ui.nc.step === 'league') ui.nc.step = 'country'; else { ui.landingForm = false; renderLanding(); return; } renderLanding(); },
   'nc-country': (el) => { syncNcInputs(); ui.nc.country = el.dataset.v; ui.nc.leagueId = null; ui.nc.teamName = null; ui.nc.step = 'league'; renderLanding(); },
   'nc-league': (el) => { syncNcInputs(); ui.nc.leagueId = el.dataset.v; ui.nc.teamName = null; ui.nc.step = 'team'; renderLanding(); },

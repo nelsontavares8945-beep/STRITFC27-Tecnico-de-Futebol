@@ -1004,7 +1004,7 @@ function ensureMarketSearch(q) {
         const teamMatch = (lg.name || '').toLowerCase().includes(term);
         for (const tm of (lg.teams || [])) {
           if (added >= 90) break;
-          if (S.teams[S.myClubIdx || 0] && tm.name === S.teams[S.myClubIdx || 0].name) continue;
+          if (myClub() && tm.name === myClub().name) continue;
           const meta = catalogTeamMeta(country, lg, tm);
           const loaded = S.world && S.world[tm.name];
           if (loaded && Array.isArray(loaded.squad) && loaded.squad.length) {
@@ -2098,7 +2098,7 @@ function artilleryHTML(comp, limit) {
   const list = artillery(comp, limit);
   if (!list.length) return '<div class="small muted">Ninguém marcou ainda.</div>';
   return `<div class="stack" style="gap:.24rem">${list.map((x, i) => {
-    const t = S.teams[x.teamIdx] || S.teams[S.myClubIdx || 0];
+    const t = S.teams[x.teamIdx] || myClub();
     return `<div class="lrow ${x.teamIdx === 0 ? 'me' : ''}"><span class="strong" style="width:1.5rem">${i + 1}º</span><span class="crest" style="width:1.3rem;height:1.3rem;font-size:.42rem;${crestStyle(t.name,t.c1,t.c2)}">${esc(t.abbr)}</span><span class="grow"><span class="nm">${esc(x.name)}</span></span><span class="gold strong">${x.goals} ${x.goals === 1 ? 'gol' : 'gols'}</span></div>`;
   }).join('')}</div>`;
 }
@@ -2143,7 +2143,7 @@ function roundIncome(isHome) {
 }
 function weeklyBalance(isHome) { return roundIncome(isHome) - wageBill() - upkeepCost(); }
 function objectiveFor() {
-  const mine = S.teams[S.myClubIdx || 0].strength;
+  const mine = myClub().strength;
   const stronger = S.teams.slice(1).filter((t) => t.strength > mine + 1).length;
   if (stronger === 0) return 'champ';
   if (stronger <= 2) return 'top4';
@@ -2251,6 +2251,7 @@ function migrateLeagueExpansion(o) {
   } catch (e) { return false; }
   finally { S = prevS; }
 }
+function myClub() { return (S && Array.isArray(S.teams)) ? S.teams[S.myClubIdx || 0] : null; }
 function hydrate(o) {
   if (o.myClubIdx == null) o.myClubIdx = 0;
   if (!Array.isArray(o.resultsByRound)) o.resultsByRound = [];
@@ -2636,7 +2637,7 @@ function unlockAch(id) {
   if (!S.ach) S.ach = [];
   if (S.ach.some((a) => a.id === id)) return;
   const d = ACHS.find((a) => a.id === id);
-  S.ach.push({ id, season: S.season, club: S.teams[S.myClubIdx || 0].name });
+  S.ach.push({ id, season: S.season, club: myClub().name });
   toast('🏆 Conquista: ' + (d ? d.label : id));
 }
 
@@ -3068,7 +3069,7 @@ function newSeason() {
   if (!S) return;
   if (S.sacked) { toast('Você foi demitido. Procure um novo clube em Carreira.'); go('career'); return; }
   const notes = seasonTransition();
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const divAdj = (S.division || 1) === 2 ? -8 : 0;
   const opps = shuffle(S.teams.slice(1).map((t) => ({ ...t, formation: pick(FORM_KEYS), names: genNames(), strength: clamp(t.strength + randi(-2, 2) + divAdj, 58, 92), plan: makeAiPlan() })));
   S.teams = [u, ...opps];
@@ -3093,7 +3094,7 @@ function newSeason() {
   retiring.forEach((p) => { mail('Aposentadoria', `${p.name} se aposenta`, `${p.name} (${p.pos}, ${p.age} anos) anunciou sua aposentadoria do futebol. Agradecemos pelos serviços prestados!`, false, { link: 'squad' }); });
   S.squad = S.squad.filter((p) => !retiring.includes(p));
   if (S.squad.length < 14) { // reforçar elenco se necessário
-    const extra = genSquad(S.teams[S.myClubIdx || 0].strength).slice(0, 14 - S.squad.length);
+    const extra = genSquad(myClub().strength).slice(0, 14 - S.squad.length);
     S.squad.push(...extra);
   }
   S.squad.forEach((p) => { p.cond = Math.round(clamp(Math.max(p.cond, 80) + 10, 0, 100)); p.morale = Math.round(clamp(p.morale + 8, 55, 90)); p.inj = 0; p.injType = null; p.susp = 0; p.form = 55; p.dmState = null; p.injCause = null; p.injProc = null; p.injAt = null; p.injRound = null; p.injTotal = 0; p.arrivalPending = false; p.arriveAt = null; p.integrationMode = null; p.integration = 100; p.arrivedAt = null; p.arrivedFrom = null; });
@@ -3120,7 +3121,7 @@ function seasonRecord() {
 }
 function jobNeed(strength) { return 24 + Math.max(0, strength - 70) * 3.4; }
 function generateJobOffers() {
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   S.teams.forEach((t, i) => {
     if (i === 0) return;
     const need = jobNeed(t.strength);
@@ -3135,7 +3136,7 @@ function generateJobOffers() {
   S.jobOffers = S.jobOffers.slice(0, 3);
 }
 function finishSeason() {
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const sorted = sortedTable();
   const champ = sorted[0].team;
   S.seasonOver = true; S.champ = champ.name;
@@ -3208,7 +3209,7 @@ function finishSeason() {
 function acceptJob(idx) {
   const o = S.jobOffers && S.jobOffers[idx]; if (!o) return;
   const t = S.teams[o.teamIdx]; if (!t || o.teamIdx === 0) return;
-  const old = S.teams[S.myClubIdx || 0];
+  const old = myClub();
   const newClub = { ...t, isUser: true };
   S.teams[o.teamIdx] = { ...old, isUser: false, formation: pick(FORM_KEYS), names: genNames(), plan: makeAiPlan() };
   S.myClubIdx = o.teamIdx;
@@ -3537,7 +3538,7 @@ function openArrivalModal(id) {
 function arrivalHTML() {
   const a = ui.arrival; if (!a) return '';
   const p = findSquadPlayer(a.pid); if (!p) return '';
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const from = p.arrivedFrom;
   const headHtml = `<div class="nego-head"><span class="pill pos-${p.pos}">${p.pos}</span><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.age} anos · geral ${p.ovr}/potencial ${p.pot}${from && from.name ? ' · veio do ' + esc(from.name) + (from.country ? ' (' + esc(from.country) + ')' : '') : ' · agente livre'}</div></div></div>`;
   if (a.step === 'press') {
@@ -3634,7 +3635,7 @@ function rivalInterestFor(p, club) {
   if (cat) {
     for (const country of Object.keys(cat)) for (const lg of (cat[country] || [])) for (const tm of (lg.teams || [])) {
       if (club.name && tm.name === club.name) continue;
-      if (S.teams[S.myClubIdx || 0] && tm.name === S.teams[S.myClubIdx || 0].name) continue;
+      if (myClub() && tm.name === myClub().name) continue;
       if (seen.has(tm.name)) continue;
       seen.add(tm.name);
       pool.push({ name: tm.name, country, league: lg.name || '', strength: worldClubStrength(tm.name, lg.id) });
@@ -3764,7 +3765,7 @@ function negoSatisfaction(p, n) {
   const rep = clamp(((S.rep == null ? 35 : S.rep) - 40) / 10, -2, 5);
   const club = playerClub(p);
   let bigClub = 0;
-  if (club && club.teamIdx !== 0) { const myS = S.teams[S.myClubIdx || 0] ? S.teams[S.myClubIdx || 0].strength : 75; bigClub = clamp((club.strength - myS) * 0.25, -4, 6); }
+  if (club && club.teamIdx !== 0) { const myS = myClub() ? myClub().strength : 75; bigClub = clamp((club.strength - myS) * 0.25, -4, 6); }
   const score = clamp(Math.round(salarySat + yearsSat + bonusSat + mood + rep - bigClub), 0, 100);
   const need = 62;
   let reason = '';
@@ -3938,7 +3939,7 @@ function negoConfirm() { snapshotUndo('Contratação de jogador');
   trackDeal();
   ui.nego = null;
   sfx.play('deal');
-  toast(swapP ? `${p.name} chega em troca de ${swapFromClubName}! Viagem: ${tw} ${plural(tw, 'semana', 'semanas')}.` : `${p.name} é o novo reforço do ${S.teams[S.myClubIdx || 0].name}! Chega em ${tw} ${plural(tw, 'semana', 'semanas')}.`);
+  toast(swapP ? `${p.name} chega em troca de ${swapFromClubName}! Viagem: ${tw} ${plural(tw, 'semana', 'semanas')}.` : `${p.name} é o novo reforço do ${myClub().name}! Chega em ${tw} ${plural(tw, 'semana', 'semanas')}.`);
   ensureLineup(); ensureRoles();
   saveCareer(false); render();
 }
@@ -4747,7 +4748,7 @@ function ensureYouth() {
     const n = 3 + (lv >= 3 ? 1 : 0) + (lv >= 5 ? 1 : 0);
     const added = genYouthIntake(n);
     S.youthInitSeason = S.season;
-    if (!first && added) mail('Categorias de base', `Nova safra da base (temporada ${S.season})`, `${added} jovens chegaram às categorias de base do ${S.teams[S.myClubIdx || 0].name}. Em Categorias de base você define o foco de cada um, marca uma peneira ou promove quem estiver pronto.`, false, { link: 'youth' });
+    if (!first && added) mail('Categorias de base', `Nova safra da base (temporada ${S.season})`, `${added} jovens chegaram às categorias de base do ${myClub().name}. Em Categorias de base você define o foco de cada um, marca uma peneira ou promove quem estiver pronto.`, false, { link: 'youth' });
   }
   return S.youth;
 }
@@ -5154,8 +5155,8 @@ const PRESS_POOL = [
   ] },
 ];
 function pressQuestion() {
-  if (!S || !S.teams || !S.teams[S.myClubIdx || 0]) return PRESS_POOL[0];
-  const idx = hashStr(String(S.season || 1) + '|' + String(S.round || 0) + '|' + (S.teams[S.myClubIdx || 0].name || '')) % PRESS_POOL.length;
+  if (!S || !S.teams || !myClub()) return PRESS_POOL[0];
+  const idx = hashStr(String(S.season || 1) + '|' + String(S.round || 0) + '|' + (myClub().name || '')) % PRESS_POOL.length;
   return PRESS_POOL[idx];
 }
 function pressDoneThisWeek() { return !!(S && S.press && S.press.round === S.round && S.press.season === S.season); }
@@ -6075,7 +6076,7 @@ function render() {
   scheduleLightFix();
 }
 function renderTop() {
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   $('#tb-club').innerHTML = `<span class="crest" style="width:1.25rem;height:1.25rem;font-size:.44rem;${crestStyle(u.name,u.c1,u.c2)}">${esc(u.abbr)}</span>${esc(u.name)}`;
   $('#tb-cash').textContent = money(S.cash);
   const wk = document.getElementById('tb-week'); if (wk) wk.textContent = S.seasonOver ? 'Temporada encerrada' : `Sem ${Math.min(S.round + 1, S.schedule.length)}/${S.schedule.length}`;
@@ -6089,7 +6090,7 @@ function renderTop() {
   syncThemeBtn(document.body.classList.contains('light-theme'));
 }
 function renderNav() {
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const unread = S.inbox.filter((m) => !m.read).length;
   const cntFor = (k) => (k === 'inbox' ? unread : k === 'offers' ? S.offers.length : k === 'missions' ? (claimableMissionsCount() + (dailyCanClaim() ? 1 : 0)) : 0);
   const drawer = document.getElementById('drawer');
@@ -6247,7 +6248,7 @@ function resTag(ug, og) {
   return '<span class="tag red">Derrota</span>';
 }
 function homeAlertsHTML() {
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const out = [];
   const push = (cls, icon, text, btnLabel, action, attrs) => out.push(`<div class="alert ${cls}"><span class="ai">${icon}</span><span class="grow">${text}</span><button class="btn small ${cls === 'red' ? 'danger' : cls === 'gold' ? 'gold' : 'ghost'}" data-action="${action}" ${attrs || ''}>${btnLabel}</button></div>`);
   if (S.seasonOver) {
@@ -6301,7 +6302,7 @@ function homeAlertsHTML() {
   return html;
 }
 function renderHome() {
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const sorted = sortedTable();
   const pos = sorted.findIndex((s) => s.team === u) + 1;
   const avgMor = Math.round(S.squad.reduce((a, p) => a + p.morale, 0) / Math.max(1, S.squad.length));
@@ -6590,7 +6591,7 @@ function openPlayerInfo(id) {
       <div class="kv"><span class="k">Salário</span><span class="v">${p.loan ? `${money(wageCost(p))}/sem (você paga ${p.loan.wagePct}% de ${money(p.wage)})` : `${money(p.wage)}/sem`}</span></div>
       <div class="kv"><span class="k">Contrato</span><span class="v">${p.loan ? `Empréstimo até o fim da temporada ${p.loan.until}` : `${p.contract} ${plural(p.contract, 'temporada', 'temporadas')}`}</span></div>
       <div class="kv"><span class="k">Valor de mercado</span><span class="v">${money(p.value)}</span></div>
-      <div class="kv"><span class="k">Clube</span><span class="v">${p.loan ? `Empréstimo do ${esc(loanOriginName(p))}` : (mine ? S.teams[S.myClubIdx || 0].name : pClub ? esc(sellerLabel(pClub)) : 'Agente livre')}</span></div>
+      <div class="kv"><span class="k">Clube</span><span class="v">${p.loan ? `Empréstimo do ${esc(loanOriginName(p))}` : (mine ? myClub().name : pClub ? esc(sellerLabel(pClub)) : 'Agente livre')}</span></div>
       ${mine ? `<div class="kv"><span class="k">Foco de desenvolvimento</span><select class="sel" data-inp="dev-focus" data-pid="${p.id}"><option value="">Nenhum</option>${attrList.map((k) => `<option value="${k}" ${p.devFocus === k ? 'selected' : ''}>${ATTR_LABEL[k]}</option>`).join('')}</select></div><div class="small muted">Escolha um atributo para ganhar +10% de chance de evolução quando o treino da semana trabalhar esse atributo.</div>` : ''}
       ${evoW ? '<div class="tag" style="display:inline-block;margin-top:.2rem">⭐ Evoluiu no treino desta semana</div>' : ''}
       <div class="small muted" style="margin-top:.15rem">Temporada ${S.season}: ${st.apps} jogos · ${st.mins} min · ${st.goals} gols · ${st.assists} assist. · ${st.yc}🟨 ${st.rc}🟥 · nota média ${avg}</div>
@@ -6625,7 +6626,7 @@ function roleLabelFor(slotPos, key) { const o = (ROLE_OPTS[slotPos] || []).find(
 function renderLineup() {
   ensureLineup(); ensureRoles();
   const slots = FORMATIONS[S.formation];
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const bench = S.squad.filter((p) => !S.lineup.includes(p.id)).sort((a, b) => ((isAbsent(a) ? 1 : 0) - (isAbsent(b) ? 1 : 0)) || POS_ORDER[a.pos] - POS_ORDER[b.pos] || b.ovr - a.ovr);
   const absent = S.squad.filter(isAbsent);
   const absentTxt = absent.length ? `<p class="small" style="margin-top:.35rem;color:#ff9a9a">Desfalques: ${absent.map((p) => esc(shortName(p.name)) + ' (' + (p.susp > 0 ? 'suspenso' : 'lesionado') + ')').join(', ')}</p>` : '';
@@ -7206,7 +7207,7 @@ function renderStaff() {
 // ===== Meu clube e finanças =====
 function ledgerLabel(cat) { return { receita: 'Receita', salario: 'Salários', manutencao: 'Manutenção', premio: 'Premiação', transferencia: 'Transferências', comissao: 'Comissão técnica', obra: 'Obras', outros: 'Outros' }[cat] || 'Outros'; }
 function renderClub() {
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const wage = wageBill();
   const homeInc = roundIncome(true), awayInc = roundIncome(false);
   const upk = upkeepCost();
@@ -7291,7 +7292,7 @@ function renderClub() {
         </div>
         <div class="card">
           <h3>Informações do clube</h3>
-          ${statLine(`Força do elenco: ${S.teams[S.myClubIdx || 0].strength}`, 'Nível do time')}
+          ${statLine(`Força do elenco: ${myClub().strength}`, 'Nível do time')}
           ${statLine(`${S.squad.length} atletas · ${S.squad.reduce((a, p) => a + p.age, 0) / Math.max(1, S.squad.length) < 25 ? 'elenco jovem' : 'elenco experiente'}`, 'Elenco')}
           ${statLine(`${money(squadWage())} · comissão ${money(staffWage())}`, 'Folha por categoria')}
           ${statLine(`${S.history.length} ${plural(S.history.length, 'temporada concluída', 'temporadas concluídas')}`, 'Histórico')}
@@ -7330,13 +7331,13 @@ function renderCareer() {
   if (offers.length && S.seasonOver) {
     offerHtml = offers.map((o, i) => {
       const t = S.teams[o.teamIdx]; if (!t) return '';
-      return `<div class="card" style="padding:.5rem .6rem"><div class="row"><span class="crest big" style="${crestStyle(t.name,t.c1,t.c2)}">${esc(t.abbr)}</span><div class="grow"><div class="strong">${esc(t.name)}</div><div class="small muted">Força do elenco: ${t.strength} · posição no último campeonato: ${sortedTable().findIndex((s) => s.team === t) + 1}º${o.reason === 'sacked' ? ' · clube disposto a te dar uma nova chance' : ''}</div></div><div class="row" style="gap:.25rem"><button class="btn small ghost" data-action="job-decline" data-v="${i}">Recusar</button><button class="btn small primary" data-action="job-accept" data-v="${i}">Aceitar e mudar de clube</button></div></div><div class="small muted" style="margin-top:.3rem">Ao aceitar: você assume o ${esc(t.name)} com elenco, caixa e estrutura do clube. Seu histórico, títulos, reputação e conquistas são mantidos. O ${esc(S.teams[S.myClubIdx || 0].name)} passa a ser comandado por outro treinador.</div></div>`;
+      return `<div class="card" style="padding:.5rem .6rem"><div class="row"><span class="crest big" style="${crestStyle(t.name,t.c1,t.c2)}">${esc(t.abbr)}</span><div class="grow"><div class="strong">${esc(t.name)}</div><div class="small muted">Força do elenco: ${t.strength} · posição no último campeonato: ${sortedTable().findIndex((s) => s.team === t) + 1}º${o.reason === 'sacked' ? ' · clube disposto a te dar uma nova chance' : ''}</div></div><div class="row" style="gap:.25rem"><button class="btn small ghost" data-action="job-decline" data-v="${i}">Recusar</button><button class="btn small primary" data-action="job-accept" data-v="${i}">Aceitar e mudar de clube</button></div></div><div class="small muted" style="margin-top:.3rem">Ao aceitar: você assume o ${esc(t.name)} com elenco, caixa e estrutura do clube. Seu histórico, títulos, reputação e conquistas são mantidos. O ${esc(myClub().name)} passa a ser comandado por outro treinador.</div></div>`;
     }).join('');
   }
   const hist = (S.history || []).map((h) => `<div class="lrow"><span class="pill-score">T${h.season}</span><span class="grow"><span class="nm">${esc(h.club)} · ${h.leaguePos}º lugar (${h.leaguePts} pts)${h.met ? ' ✓' : ' ✗'} · ${esc(h.cupResult)}</span><span class="small muted" style="display:block">Campeão: ${esc(h.champion)} · Copa: ${esc(h.cupChampion)} · Artilheiro do time: ${esc(h.topScorer)} · Caixa: ${money(h.cash)} · Confiança ${Math.round(h.boardStart)}% → ${Math.round(h.boardEnd)}% · Reputação ${Math.round(h.repStart)} → ${Math.round(h.repEnd)}</span></span><span class="tag ${h.met ? '' : 'red'}">${h.met ? 'Meta cumprida' : 'Meta não cumprida'}</span></div>`).join('');
-  return `${head('Carreira do técnico', `${esc(S.coach)}, ${S.coachAge || 38} anos · ${esc(S.teams[S.myClubIdx || 0].name)} · ${esc(DIFFS[S.difficulty].label)}`)}
+  return `${head('Carreira do técnico', `${esc(S.coach)}, ${S.coachAge || 38} anos · ${esc(myClub().name)} · ${esc(DIFFS[S.difficulty].label)}`)}
     <div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">💡</span><div><div class="strong" style="font-size:.85rem">Dica de carreira</div><div class="small muted">Seu técnico evolui com XP ganho em partidas. Cumpra objetivos da diretoria para manter o emprego. Se for demitido, procure outro clube para continuar a carreira.</div></div></div></div>
-    ${S.sacked ? `<div class="alert red" style="margin-bottom:.5rem"><span class="ai">🚪</span><span class="grow">Você foi demitido do ${esc(S.teams[S.myClubIdx || 0].name)}. ${offers.length ? 'Aceite uma proposta abaixo para continuar a carreira.' : 'Nenhum clube fez proposta ainda. Use o botão Procurar clube para oferecer o seu trabalho aos clubes.'}</span>${offers.length ? '' : '<button class="btn small gold" data-action="job-search">Procurar clube</button>'}</div>` : ''}
+    ${S.sacked ? `<div class="alert red" style="margin-bottom:.5rem"><span class="ai">🚪</span><span class="grow">Você foi demitido do ${esc(myClub().name)}. ${offers.length ? 'Aceite uma proposta abaixo para continuar a carreira.' : 'Nenhum clube fez proposta ainda. Use o botão Procurar clube para oferecer o seu trabalho aos clubes.'}</span>${offers.length ? '' : '<button class="btn small gold" data-action="job-search">Procurar clube</button>'}</div>` : ''}
     ${offerHtml ? `<div class="section-title" style="margin-top:0">Propostas de outros clubes</div><div class="stack" style="margin-bottom:.5rem">${offerHtml}</div>` : ''}
     <div class="card" style="margin-bottom:.5rem">
       <h3>Perfil do técnico · nível ${S.coachLevel || 1} de 200</h3>
@@ -7411,7 +7412,7 @@ function renderStats() {
   const topScorersCup = Object.values(S.scorers.copa || {}).sort((a, b) => b.goals - a.goals).slice(0, 5);
   const squadAvg = Math.round(S.squad.reduce((a, p) => a + p.ovr, 0) / Math.max(1, S.squad.length));
   const bestPlayer = S.squad.slice().sort((a, b) => b.ovr - a.ovr)[0];
-  return `${head('Estatísticas da carreira', `${esc(S.coach)} · ${esc(S.teams[S.myClubIdx || 0].name)} · Temporada ${S.season}`)}
+  return `${head('Estatísticas da carreira', `${esc(S.coach)} · ${esc(myClub().name)} · Temporada ${S.season}`)}
     <div class="grid cols-2">
       <div class="stack">
         <div class="card">
@@ -7499,7 +7500,7 @@ function renderSkills() {
     </div>`;
   }).join('');
   const summary = SKILL_BRANCHES.map((b) => `<div class="tile"><div class="k">${esc(b.name)}</div><div class="v">${coachSkillLevel(b.key)}/5</div><div class="s">${esc(b.effect(coachSkillLevel(b.key)))}</div></div>`).join('');
-  return `${head('Atributos do técnico', `${esc(S.coach)} · ${esc(S.teams[S.myClubIdx || 0].name)} · nível ${lvl} de 200`)}
+  return `${head('Atributos do técnico', `${esc(S.coach)} · ${esc(myClub().name)} · nível ${lvl} de 200`)}
     <div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">💡</span><div><div class="strong" style="font-size:.85rem">Dica de atributos</div><div class="small muted">Ganhe XP em partidas para subir de nível e desbloquear pontos de atributo. Use pontos para comprar habilidades em cada ramo. Atributos melhoram treinos, táticas e recuperação.</div></div></div></div>
     <div class="card">
       <h3>Perfil do técnico</h3>
@@ -7549,7 +7550,7 @@ function jobSearch() {
 }
 
 function aiCoachRanking() {
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const r = S.coachRecord || {};
   const myPts = (r.w || 0) * 3 + (r.d || 0) + (r.leagueTitles || 0) * 10 + (r.cupTitles || 0) * 8 + Math.round((S.rep || 0) / 2);
   const list = [{ name: S.coach, club: u.name, rep: S.rep || 0, titles: (r.leagueTitles || 0) + (r.cupTitles || 0), wins: r.w || 0, pts: myPts, isUser: true }];
@@ -7618,7 +7619,7 @@ function renderPrematch() {
   ensureLineup(); ensureRoles(); syncPlan();
   const fx = S.seasonOver ? null : matchFixture(S.round);
   if (!fx) return `${head('Preparação', `Semana ${S.round + 1}`)}<div class="card">Não há partida nesta semana.${S.seasonOver ? ' A temporada terminou: veja o resumo na Central.' : ''}</div><div class="row wrap" style="margin-top:.5rem"><button class="btn ghost small" data-action="go" data-screen="home">Voltar à Central</button><button class="btn ghost small" data-action="go" data-screen="calendar">Calendário</button></div>`;
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const oppIdx = fx.home === 0 ? fx.away : fx.home;
   const opp = S.teams[oppIdx];
   const isHome = fx.home === 0;
@@ -7722,7 +7723,7 @@ function planKeyOfOpp(opp) {
 function renderResult() {
   const r = S.lastResult;
   if (!r) return `<div class="card">Sem resultado recente.</div>`;
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const opp = S.teams[r.oppIdx];
   const isCup = r.comp === 'copa';
   const win = r.userWon != null ? r.userWon : r.userScore > r.oppScore;
@@ -7812,7 +7813,7 @@ function renderSummary() {
   }
   const rec = sm.record || { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 };
   const offers = S.jobOffers || [];
-  if (sm.champion === S.teams[S.myClubIdx || 0].name && S.celebratedSeason !== S.season) { S.celebratedSeason = S.season; saveCareer(false); setTimeout(() => { try { celebrateTitle(); } catch (e) {} }, 250); }
+  if (sm.champion === myClub().name && S.celebratedSeason !== S.season) { S.celebratedSeason = S.season; saveCareer(false); setTimeout(() => { try { celebrateTitle(); } catch (e) {} }, 250); }
   return `${head(`Temporada ${sm.season} encerrada`, `${esc(sm.club)} · objetivo: ${esc(sm.objective)} — ${sm.met ? 'cumprido' : 'não cumprido'}`)}
     <div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">💡</span><div><div class="strong" style="font-size:.85rem">Dica de resumo</div><div class="small muted">Analise sua temporada para identificar pontos fortes e fracos. Use o resumo para planejar a próxima temporada. Aceite propostas de outros clubes se quiser mudar de time.</div></div></div></div>
     <div class="grid cols-2">
@@ -7889,7 +7890,7 @@ function boardCheckpoint() {
   const key = S.season + ':' + wk;
   if (S.boardChecks.includes(key)) return;
   S.boardChecks.push(key);
-  const pos = sortedTable().findIndex((s) => s.team === S.teams[S.myClubIdx || 0]) + 1;
+  const pos = sortedTable().findIndex((s) => s.team === myClub()) + 1;
   const need = OBJECTIVES[S.objective] ? OBJECTIVES[S.objective].need : 4;
   if (pos <= need) { S.board = clamp(S.board + 3, 5, 100); mail('Diretoria', `Balanço da semana ${wk}: no caminho`, `Você está em ${pos}º lugar e dentro da meta (${objectiveText()}). A diretoria aprovou o rumo e a confiança subiu para ${Math.round(S.board)}%.`, true, { link: 'club' }); }
   else { S.board = clamp(S.board - 2, 5, 100); mail('Diretoria', `Balanço da semana ${wk}: atenção`, `Você está em ${pos}º lugar, fora da meta (${objectiveText()}). A diretoria cobra reação; confiança atual ${Math.round(S.board)}%.`, false, { link: 'club' }); }
@@ -7983,7 +7984,7 @@ function startMatch() {
   return M;
 }
 function renderMatchShell() {
-  const u = S.teams[S.myClubIdx || 0], opp = S.teams[M.oppIdx];
+  const u = myClub(), opp = S.teams[M.oppIdx];
   $('#view').className = 'view match-view';
   $('#view').innerHTML = `
   <div class="mv">
@@ -8380,7 +8381,7 @@ function matchGoal(m, side, scorer, pid, assist) {
   try { sfx.play('crowd'); } catch (e) {}
   if (side === 'user') m.userScore++; else m.oppScore++;
   m.justScored = true;
-  const team = side === 'user' ? S.teams[S.myClubIdx || 0] : S.teams[m.oppIdx];
+  const team = side === 'user' ? myClub() : S.teams[m.oppIdx];
   m.goalList.push({ min: m.minute, side, scorer, pid: pid || null, assist: assist ? assist.name : null, assistPid: assist ? assist.id : null, team: team.name });
   if (side === 'user') addGoal(m.comp || 'liga', 0, scorer, pid || null);
   else addGoal(m.comp || 'liga', m.oppIdx, scorer, null);
@@ -8447,7 +8448,7 @@ function doCorner(m, atkIsUser) {
   if (atkIsUser) m.stats.uCorners++; else m.stats.oCorners++;
   const pts = buildMovePts(m, atkIsUser, 'corner');
   pts.push({ x: dir > 0 ? 0.985 : 0.015, y: Math.random() < 0.5 ? 0.04 : 0.96 });
-  const teamName = atkIsUser ? S.teams[S.myClubIdx || 0].name : S.teams[m.oppIdx].name;
+  const teamName = atkIsUser ? myClub().name : S.teams[m.oppIdx].name;
   if (Math.random() < 0.16) {
     setVis(m, pts, 'corner', atkIsUser, 0.9, null);
     addEvent(m.minute, `🚩 Escanteio para o ${teamName}... e a bola é cabeceada na área!`, 'shot');
@@ -8460,7 +8461,7 @@ function doCorner(m, atkIsUser) {
 function doOffside(m, atkIsUser) {
   if (atkIsUser) m.stats.uOffs++; else m.stats.oOffs++;
   const pts = buildMovePts(m, atkIsUser, 'offside');
-  const teamName = atkIsUser ? S.teams[S.myClubIdx || 0].name : S.teams[m.oppIdx].name;
+  const teamName = atkIsUser ? myClub().name : S.teams[m.oppIdx].name;
   addEvent(m.minute, `🚫 Impedimento marcado contra o ${teamName}.`, 'info');
   setVis(m, pts, 'offside', atkIsUser, 0.7, null);
 }
@@ -8472,7 +8473,7 @@ function doPenalty(m, atkIsUser) {
     const takerFin = taker ? taker.fin : 68;
     const gk = S.teams[m.oppIdx].strength - 4;
     const conv = clamp(0.76 + (takerFin - 70) * 0.004 - (gk - 72) * 0.003, 0.58, 0.9);
-    addEvent(m.minute, `⚠️ PÊNALTI para o ${S.teams[S.myClubIdx || 0].name}!`, 'goal');
+    addEvent(m.minute, `⚠️ PÊNALTI para o ${myClub().name}!`, 'goal');
     const pts = [{ x: m.ballX, y: m.ballY }, { x: 0.5, y: 0.5 }, { x: 0.84, y: 0.5 + (Math.random() - .5) * 0.3 }];
     if (Math.random() < conv) {
       m.stats.uOn++;
@@ -8514,8 +8515,8 @@ function foulCardFor(m, byUser) {
 }
 function doFoul(m, atkIsUser) {
   const pts = buildMovePts(m, atkIsUser, 'foul');
-  const atkTeam = atkIsUser ? S.teams[S.myClubIdx || 0].name : S.teams[m.oppIdx].name;
-  const defTeam = atkIsUser ? S.teams[m.oppIdx].name : S.teams[S.myClubIdx || 0].name;
+  const atkTeam = atkIsUser ? myClub().name : S.teams[m.oppIdx].name;
+  const defTeam = atkIsUser ? S.teams[m.oppIdx].name : myClub().name;
   if (Math.random() < 0.09) {
     setVis(m, pts, 'foul', atkIsUser, 0.6, null);
     if (atkIsUser) m.stats.oFouls++; else m.stats.uFouls++;
@@ -8533,8 +8534,8 @@ function doLost(m, atkIsUser) {
   const pts = buildMovePts(m, atkIsUser, 'lost');
   const dir = atkIsUser ? 1 : -1;
   pts.push({ x: clamp(m.ballX - dir * 0.12, 0.08, 0.92), y: clamp(m.ballY + (Math.random() - .5) * 0.3, 0.1, 0.9) });
-  const atkTeam = atkIsUser ? S.teams[S.myClubIdx || 0].name : S.teams[m.oppIdx].name;
-  const defTeam = atkIsUser ? S.teams[m.oppIdx].name : S.teams[S.myClubIdx || 0].name;
+  const atkTeam = atkIsUser ? myClub().name : S.teams[m.oppIdx].name;
+  const defTeam = atkIsUser ? S.teams[m.oppIdx].name : myClub().name;
   if (atkIsUser) m.stats.uPasses += 1; else m.stats.oPasses += 1;
   if (Math.random() < 0.3) addEvent(m.minute, `Recuperação de bola do ${defTeam}.`, 'info');
   setVis(m, pts, 'lost', atkIsUser, 0.3, null);
@@ -8631,7 +8632,7 @@ function tick() {
   if (m.minute >= 90) {
     m.running = false;
     addEvent(90, '🏁 Fim de jogo!', 'info');
-    showFlash('FIM DE JOGO', `${S.teams[S.myClubIdx || 0].name} ${m.userScore} × ${m.oppScore} ${S.teams[m.oppIdx].name}`);
+    showFlash('FIM DE JOGO', `${myClub().name} ${m.userScore} × ${m.oppScore} ${S.teams[m.oppIdx].name}`);
     updateMatchHud();
     clearTimeout(m.timer);
     m.timer = setTimeout(() => { if (M === m) finishMatch(); }, 1500 / m.speed);
@@ -8651,7 +8652,7 @@ function showHalftime() {
   if (!m || m.ended) return;
   sfx.play('whistle');
   m.halfShown = true;
-  const u = S.teams[S.myClubIdx || 0], opp = S.teams[m.oppIdx];
+  const u = myClub(), opp = S.teams[m.oppIdx];
   const poss = Math.round(m.poss);
   let tip;
   if (m.stamina < 55) tip = 'O time está cansado. Considere uma substituição e um plano mais econômico (Defensivo ou ritmo lento).';
@@ -8696,7 +8697,7 @@ async function finishMatch() {
 }
 // ===== Consequências da partida =====
 async function applyAfterMatch(m) {
-  const u = S.teams[S.myClubIdx || 0];
+  const u = myClub();
   const oppIdx = m.oppIdx;
   const playedWeek = S.round;
   const ev = weekEvent(playedWeek) || { c: 'liga', r: Math.min(playedWeek, S.fixtures.length - 1) };
@@ -8949,7 +8950,7 @@ async function applyAfterMatch(m) {
     if (wc.id === 'wc_wins2' && userWon) wc.progress = (wc.progress || 0) + 1;
     if (wc.id === 'wc_clean' && og === 0) wc.progress = (wc.progress || 0) + 1;
     if (wc.id === 'wc_goals3') wc.progress = (wc.progress || 0) + ug;
-    if (wc.id === 'wc_pos4') { const sorted = sortedTable(); const pos = sorted.findIndex((s) => s.team === S.teams[S.myClubIdx || 0]) + 1; if (pos <= 4) wc.progress = 1; }
+    if (wc.id === 'wc_pos4') { const sorted = sortedTable(); const pos = sorted.findIndex((s) => s.team === myClub()) + 1; if (pos <= 4) wc.progress = 1; }
     if (wc.progress >= wc.target) { wc.done = true; if (!wc.claimed) { wc.claimed = true; const rw = wc.reward || {}; if (rw.cash) { fin('Desafio da semana', rw.cash, 'premio'); } if (rw.rep) S.rep = clamp(S.rep + rw.rep, 5, 100); toast('Desafio da semana concluído!'); } }
   }
   if (userWon) S.winStreak = (S.winStreak || 0) + 1; else S.winStreak = 0;
@@ -9146,7 +9147,7 @@ function drawPitch(now) {
   ctx.strokeRect(fx, fy + fh / 2 - gbH / 2, gbW, gbH);
   ctx.strokeRect(fx + fw - gbW, fy + fh / 2 - gbH / 2, gbW, gbH);
   const t = now / 1000;
-  const u = S.teams[S.myClubIdx || 0], opp = S.teams[m.oppIdx];
+  const u = myClub(), opp = S.teams[m.oppIdx];
   const ball = visBall(m, now);
   const mapX = (x) => fx + clamp(x, 0.02, 0.98) * fw;
   const mapY = (y) => fy + clamp(y, 0.02, 0.98) * fh;
@@ -9386,7 +9387,7 @@ const handlers = {
     S.superCupPending = false;
     saveCareer(false);
     toast(won ? '🏆 Você venceu a Super Copa!' : 'Super Copa disputada. Premiação garantida.');
-    mail('Diretoria', 'Super Copa', won ? `Parabéns! O ${S.teams[S.myClubIdx || 0].name} venceu a Super Copa e ganhou ${money(prize)}.` : `A Super Copa foi disputada. Premiação: ${money(prize)}.`, true, { link: 'home' });
+    mail('Diretoria', 'Super Copa', won ? `Parabéns! O ${myClub().name} venceu a Super Copa e ganhou ${money(prize)}.` : `A Super Copa foi disputada. Premiação: ${money(prize)}.`, true, { link: 'home' });
     render();
   },
   'week-prep': (el) => setWeekPrep(el.dataset.v),
@@ -9402,7 +9403,7 @@ const handlers = {
   'sponsor-cancel-do': (el) => sponsorCancelDo(el.dataset.id),
   'share-result': () => {
     const r = S.lastResult; if (!r) return;
-    const u = S.teams[S.myClubIdx || 0], opp = S.teams[r.oppIdx];
+    const u = myClub(), opp = S.teams[r.oppIdx];
     const text = `⚽ ${u.name} ${r.userScore} × ${r.oppScore} ${opp.name}\n${r.comp === 'copa' ? 'Copa' : 'Rodada ' + (r.round + 1)} · STRITFC27`;
     if (navigator.clipboard) { navigator.clipboard.writeText(text).then(() => toast('Resultado copiado!')).catch(() => toast(text)); }
     else toast(text);
@@ -9493,7 +9494,7 @@ const handlers = {
   'job-accept': (el) => {
     const o = S.jobOffers && S.jobOffers[+el.dataset.v]; if (!o) return;
     const t = S.teams[o.teamIdx]; if (!t) return;
-    confirmModal('Mudar de clube', `Assumir o <b>${esc(t.name)}</b> (força ${t.strength}) e iniciar a temporada ${S.season + 1}?<br>Você deixa o ${esc(S.teams[S.myClubIdx || 0].name)}. Seu histórico, títulos, conquistas e reputação continuam com você. O elenco e o caixa passam a ser os do novo clube.`, 'Assumir o clube', 'job-accept-do', el.dataset.v, false);
+    confirmModal('Mudar de clube', `Assumir o <b>${esc(t.name)}</b> (força ${t.strength}) e iniciar a temporada ${S.season + 1}?<br>Você deixa o ${esc(myClub().name)}. Seu histórico, títulos, conquistas e reputação continuam com você. O elenco e o caixa passam a ser os do novo clube.`, 'Assumir o clube', 'job-accept-do', el.dataset.v, false);
   },
   'job-accept-do': (el) => { closeModal(); acceptJob(+el.dataset.id); },
   'job-decline': (el) => declineJob(+el.dataset.v),
@@ -9549,7 +9550,7 @@ const handlers = {
       const blob = new Blob([exportSaveString()], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = `stritfc27-temporada${S.season}-${(S.teams[S.myClubIdx || 0].abbr || 'clube')}.json`;
+      a.href = url; a.download = `stritfc27-temporada${S.season}-${(myClub().abbr || 'clube')}.json`;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
       toast('Arquivo de backup gerado.');

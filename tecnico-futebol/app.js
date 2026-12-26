@@ -1974,10 +1974,61 @@ function sfcBuildSharedLeagueState() {
   return st;
 }
 function sfcHydrateSharedLeagueState(state, targetName) { if (!S || !state || typeof hydrateSharedLeagueState !== 'function') return; hydrateSharedLeagueState(S, state, targetName, (typeof genSquad === 'function' ? genSquad : null)); }
+// Jogo do técnico na semana (nome dos dois clubes), lido do estado local antes do merge.
+function sfcUserFixtureFor(round) {
+  try {
+    const ev = weekEvent(round);
+    if (!ev || !S || !S.teams) return null;
+    if (ev.c === 'liga') {
+      const fx = matchFixture(round);
+      if (!fx || !S.teams[fx.home] || !S.teams[fx.away]) return null;
+      return { c: 'liga', r: ev.r, home: S.teams[fx.home].name, away: S.teams[fx.away].name };
+    }
+    const cupObj = ev.c === 'continental' ? S.continental : S.cup;
+    const ties = (cupObj && cupObj.ties && cupObj.ties[ev.r]) || [];
+    const fx = ties.find((t) => t && (t.home === 0 || t.away === 0));
+    if (!fx || !S.teams[fx.home] || !S.teams[fx.away]) return null;
+    return { c: ev.c, r: ev.r, home: S.teams[fx.home].name, away: S.teams[fx.away].name };
+  } catch (e) { return null; }
+}
+// Resultado desse confronto já presente no estado vindo do servidor.
+function sfcResultInSharedState(state, wk) {
+  try {
+    let list = null;
+    if (wk.c === 'liga') list = state.resultsByRound && state.resultsByRound[wk.r];
+    else {
+      const cup = wk.c === 'continental' ? state.continental : state.cup;
+      list = cup && cup.results && cup.results[wk.r];
+    }
+    if (!Array.isArray(list) || !list.length) return null;
+    return list.find((r) => r && r.homeName === wk.home && r.awayName === wk.away) || null;
+  } catch (e) { return null; }
+}
+function sfcResultAlreadyLocal(wk) {
+  try {
+    let list = null;
+    if (wk.c === 'liga') list = (S.resultsByRound && S.resultsByRound[wk.r]) || [];
+    else {
+      const cup = wk.c === 'continental' ? S.continental : S.cup;
+      list = (cup && cup.results && cup.results[wk.r]) || [];
+    }
+    return list.some((r) => r && S.teams[r.homeId] && S.teams[r.awayId] && S.teams[r.homeId].name === wk.home && S.teams[r.awayId].name === wk.away);
+  } catch (e) { return false; }
+}
+// Aviso: a sala avançou de semana porque o outro técnico já jogou o jogo do seu time.
+function sfcShowPlayedByRivalNotice(wk, res) {
+  const compLabel = wk.c === 'liga' ? 'Campeonato' : (wk.c === 'copa' ? 'Copa' : 'Continental');
+  const pen = res.pen && res.pen.length === 2 ? ` (pênaltis ${res.pen[0]} × ${res.pen[1]})` : '';
+  const score = `${esc(wk.home)} ${res.hg} × ${res.ag} ${esc(wk.away)}${pen}`;
+  openModal(`<h3>Jogo da semana já jogado</h3><div class="m-desc"><p>O outro técnico já jogou o jogo desta semana (${compLabel}) entre o seu time e o dele. Você não precisa jogar essa partida.</p><p><b>${score}</b></p><p>O resultado já está na tabela da sala e a competição avançou para a semana ${S.round + 1}. Veja o resultado no calendário.</p></div><div class="m-actions"><button class="btn primary small" data-action="shared-played-ok">Entendi</button></div>`);
+}
 function sfcApplySharedState(state, targetName, version) {
   if (!state) return;
   // Não troca a rodada no meio da sua partida: a sua partida ainda é a da rodada atual.
   const liveRound = (typeof M !== 'undefined' && M && !M.ended && ui.screen === 'match') ? S.round : null;
+  const prevRound = S.round;
+  const prevWk = liveRound == null ? sfcUserFixtureFor(prevRound) : null;
+  const prevPlayed = prevWk ? sfcResultAlreadyLocal(prevWk) : true;
   sfcHydrateSharedLeagueState(state, targetName);
   if (liveRound != null) S.round = liveRound;
   try { if (typeof ensureAllAiSquads === 'function') ensureAllAiSquads(); } catch (e) {}
@@ -1986,6 +2037,12 @@ function sfcApplySharedState(state, targetName, version) {
   // A formação ativa do jogador manda no clube dele, não a cópia vinda do servidor.
   try { const i = S.myClubIdx || 0; if (S.teams && S.teams[i] && FORMATIONS[S.formation]) S.teams[i].formation = S.formation; } catch (e) {}
   render();
+  // O outro técnico jogou o jogo desta semana e a sala avançou. Sem isso o jogador
+  // só via a semana passar, sem nenhuma explicação.
+  if (prevWk && !prevPlayed && typeof S.round === 'number' && S.round > prevRound) {
+    const res = sfcResultInSharedState(state, prevWk);
+    if (res) { try { sfcShowPlayedByRivalNotice(prevWk, res); } catch (e) {} }
+  }
 }
 let sfcWs = null; // legacy, unused
 let sfcRt = null;
@@ -9553,6 +9610,7 @@ const handlers = {
   'squad-quick': (el) => { ui.squadQuick = el.dataset.v; ui.screen = 'squad'; render(); },
   'player-info': (el) => openPlayerInfo(el.dataset.id),
   'close-modal': () => { ui.clubView = null; closeModal(); },
+  'shared-played-ok': () => { closeModal(); },
   'club-open': (el) => openClubProfile(el.dataset.kind, el.dataset.id),
   'club-player': (el) => { if (ui.clubView) { ui.clubView.pid = el.dataset.id; openModal(clubProfileHTML(), 'wide'); const mc = $('#modal-card'); if (mc) mc.scrollTop = 0; } },
   'club-back': () => { if (ui.clubView) { ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },

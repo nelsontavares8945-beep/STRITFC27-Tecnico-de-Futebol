@@ -343,8 +343,10 @@ async function handleApi(request, env, url) {
     const user = await authMiddleware(request, env);
     if (!user) return json({ ok: false, error: 'Não autorizado' }, 401);
     const code = stateGetMatch[1].toUpperCase();
-    const league = await env.DB.prepare('SELECT state_json, state_version, state_updated_at, current_round FROM leagues WHERE code = ?').bind(code).first();
+    const league = await env.DB.prepare('SELECT id, state_json, state_version, state_updated_at, current_round FROM leagues WHERE code = ?').bind(code).first();
     if (!league) return json({ ok: false, error: 'Liga não encontrada' }, 404);
+    const mem = await env.DB.prepare('SELECT user_id FROM league_members WHERE league_id = ? AND user_id = ?').bind(league.id, user.sub).first();
+    if (!mem) return json({ ok: false, error: 'Você não está nesta liga' }, 403);
     let state = null;
     try { if (league.state_json) state = JSON.parse(league.state_json); } catch (e) {}
     return json({ ok: true, version: league.state_version || 0, updatedAt: league.state_updated_at, state, currentRound: league.current_round });
@@ -357,6 +359,8 @@ async function handleApi(request, env, url) {
     const code = stateGetMatch[1].toUpperCase();
     const league = await env.DB.prepare('SELECT * FROM leagues WHERE code = ?').bind(code).first();
     if (!league) return json({ ok: false, error: 'Liga não encontrada' }, 404);
+    const mem = await env.DB.prepare('SELECT user_id FROM league_members WHERE league_id = ? AND user_id = ?').bind(league.id, user.sub).first();
+    if (!mem) return json({ ok: false, error: 'Você não está nesta liga' }, 403);
     let body = {};
     try { body = await request.json(); } catch (e) {}
     const state = body.state;

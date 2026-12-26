@@ -15,6 +15,7 @@
     if (!S || !state) return S;
     if (typeof state.season === 'number') S.season = state.season;
     if (typeof state.round === 'number') S.round = state.round;
+    const oldToNew = {};
     if (Array.isArray(state.teams) && state.teams.length) {
       const shared = state.teams.map((t) => Object.assign({}, t || {}, { squad: Array.isArray(t && t.squad) ? t.squad.slice() : [], cash: (t && t.cash) || 0 }));
       let targetIdx = 0;
@@ -26,15 +27,19 @@
         const found = shared.findIndex((t) => t && t.name === curName);
         if (found >= 0) targetIdx = found;
       }
-      // Keep clubs in shared (fixed) order; track user's club via myClubIdx.
+      // The coach's club goes to index 0. Fixtures, the table and the match engine
+      // all treat index 0 as the user's club.
+      const perm = [targetIdx];
+      for (let i = 0; i < shared.length; i++) if (i !== targetIdx) perm.push(i);
       const squadByName = {};
       (S.teams || []).forEach((t) => { if (t && t.name) squadByName[t.name] = t.squad; });
       shared.forEach((t) => {
         if (squadByName[t.name] && squadByName[t.name].length) t.squad = squadByName[t.name];
         if (!Array.isArray(t.squad)) t.squad = [];
       });
-      S.teams = shared;
-      S.myClubIdx = targetIdx;
+      perm.forEach((old, pos) => { oldToNew[old] = pos; });
+      S.teams = perm.map((old) => shared[old]);
+      S.myClubIdx = 0;
       const mc = S.teams[S.myClubIdx || 0];
       if (mc && (!Array.isArray(mc.squad) || !mc.squad.length)) {
         mc.squad = (typeof genSquad === 'function') ? genSquad(mc.strength || 75) : [];
@@ -42,10 +47,14 @@
     }
     const nameToIdx = {};
     (S.teams || []).forEach((t, i) => { if (t && t.name) nameToIdx[t.name] = i; });
+    // Shared order used by the state we just read, so numeric ids can be moved
+    // to the local order (the coach's club at 0).
+    const sharedNameToNew = (typeof oldToNew === 'object' && oldToNew) ? oldToNew : null;
+    const oldToNewIdx = (old) => (sharedNameToNew && sharedNameToNew[old] != null) ? sharedNameToNew[old] : old;
     if (Array.isArray(state.table)) {
       const newTable = (S.teams || []).map(() => ({ p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 }));
       if (state.table.length && state.table[0] && state.table[0].name === undefined && typeof state.table[0].p === 'number') {
-        state.table.forEach((row, i) => { if (row && i < newTable.length) newTable[i] = { p: row.p || 0, w: row.w || 0, d: row.d || 0, l: row.l || 0, gf: row.gf || 0, ga: row.ga || 0 }; });
+        state.table.forEach((row, i) => { const pos = oldToNewIdx(i); if (row && pos < newTable.length) newTable[pos] = { p: row.p || 0, w: row.w || 0, d: row.d || 0, l: row.l || 0, gf: row.gf || 0, ga: row.ga || 0 }; });
       } else {
         (state.table || []).forEach((row) => {
           if (row && row.name && nameToIdx[row.name] != null) {
@@ -60,9 +69,9 @@
       const newFixtures = (state.fixtures || []).map((round) => (round || []).map((fx) => {
         if (!fx || fx.home == null || fx.away == null) return null;
         let hi, ai;
-        if (typeof fx.home === 'number') { hi = (fx.home >= 0 && fx.home < (S.teams || []).length) ? fx.home : null; }
+        if (typeof fx.home === 'number') { const h = oldToNewIdx(fx.home); hi = (h >= 0 && h < (S.teams || []).length) ? h : null; }
         else { hi = nameToIdx[fx.home]; }
-        if (typeof fx.away === 'number') { ai = (fx.away >= 0 && fx.away < (S.teams || []).length) ? fx.away : null; }
+        if (typeof fx.away === 'number') { const a = oldToNewIdx(fx.away); ai = (a >= 0 && a < (S.teams || []).length) ? a : null; }
         else { ai = nameToIdx[fx.away]; }
         if (hi == null || ai == null) return null;
         return { home: hi, away: ai };
@@ -73,10 +82,10 @@
       const newResults = (state.resultsByRound || []).map((round) => (round || []).map((r) => {
         if (!r) return null;
         let hi = null, ai = null;
-        if (typeof r.homeId === 'number') { hi = (r.homeId >= 0 && r.homeId < (S.teams || []).length) ? r.homeId : null; }
+        if (typeof r.homeId === 'number') { const h = oldToNewIdx(r.homeId); hi = (h >= 0 && h < (S.teams || []).length) ? h : null; }
         else if (r.homeName && nameToIdx[r.homeName] != null) { hi = nameToIdx[r.homeName]; }
         else if (r.home != null && nameToIdx[r.home] != null) { hi = nameToIdx[r.home]; }
-        if (typeof r.awayId === 'number') { ai = (r.awayId >= 0 && r.awayId < (S.teams || []).length) ? r.awayId : null; }
+        if (typeof r.awayId === 'number') { const a = oldToNewIdx(r.awayId); ai = (a >= 0 && a < (S.teams || []).length) ? a : null; }
         else if (r.awayName && nameToIdx[r.awayName] != null) { ai = nameToIdx[r.awayName]; }
         else if (r.away != null && nameToIdx[r.away] != null) { ai = nameToIdx[r.away]; }
         if (hi == null || ai == null) return null;

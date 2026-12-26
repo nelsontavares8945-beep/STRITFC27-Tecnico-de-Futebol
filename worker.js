@@ -377,6 +377,13 @@ async function handleApi(request, env, url) {
     }
     const newVersion = (league.state_version || 0) + 1;
     await env.DB.prepare('UPDATE leagues SET state_json = ?, state_version = ?, state_updated_at = datetime(\'now\'), current_round = COALESCE(?, current_round) WHERE id = ?').bind(JSON.stringify(state), newVersion, (currentRound == null ? null : +currentRound), league.id).run();
+    // broadcast to realtime room (best effort)
+    try {
+      if (env.REALTIME) {
+        const hub = env.REALTIME.get(env.REALTIME.idFromName('hub'));
+        await hub.fetch(new Request('https://realtime/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: code, event: 'league-state-updated', data: { version: newVersion } }) }));
+      }
+    } catch (e) {}
     return json({ ok: true, version: newVersion });
   }
 
@@ -394,6 +401,32 @@ async function handleApi(request, env, url) {
     }
     const s = simMatch(hs, as);
     return json({ ok: true, homeGoals: s[0], awayGoals: s[1] });
+  }
+
+  // realtime ticket
+  if (path === '/api/realtime/ticket' && method === 'POST') {
+    const user = await authMiddleware(request, env);
+    if (!user) return json({ ok: false, error: 'Não autorizado' }, 401);
+    const reqOrigin = request.headers.get('Origin');
+    if (reqOrigin && reqOrigin !== url.origin) return json({ ok: false, error: 'Origem inválida' }, 403);
+    let body = {};
+    try { body = await request.json(); } catch (e) {}
+    const room = String(body.room || '').trim();
+    if (!room || !/^[A-Za-z0-9][A-Za-z0-9_:.\/-]{0,95}$/.test(room)) return json({ ok: false, error: 'Sala inválida' }, 400);
+    const league = await env.DB.prepare('SELECT id FROM leagues WHERE code = ?').bind(room.toUpperCase()).first();
+    if (!league) return json({ ok: false, error: 'Liga não encontrada' }, 404);
+    const mem = await env.DB.prepare('SELECT user_id FROM league_members WHERE league_id = ? AND user_id = ?').bind(league.id, user.sub).first();
+    if (!mem) return json({ ok: false, error: 'Você não está nesta liga' }, 403);
+    if (!env.REALTIME) return json({ ok: false, error: 'Realtime não disponível' }, 503);
+    try {
+      const hub = env.REALTIME.get(env.REALTIME.idFromName('hub'));
+      const r = await hub.fetch(new Request('https://realtime/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: room, userId: String(user.sub), origin: url.origin, publish: false, presence: true }) }));
+      if (!r.ok) return json({ ok: false, error: 'Falha ao criar ticket realtime' }, 500);
+      const ticket = await r.json();
+      return json(ticket);
+    } catch (e) {
+      return json({ ok: false, error: String(e && e.message ? e.message : e) }, 500);
+    }
   }
 
   return json({ ok: false, error: 'Endpoint não encontrado' }, 404);

@@ -1946,26 +1946,31 @@ function sfcApplySharedState(state, targetName, version) {
   if (typeof version === 'number') sfcSetLeagueStateVersion(sfcLeagueCode(), version);
   render();
 }
-let sfcWs = null;
+let sfcWs = null; // legacy, unused
+let sfcRt = null;
 function sfcConnectWs() {
-  if (sfcWs && sfcWs.readyState <= 1) return;
   const tok = sfcToken(); const code = sfcLeagueCode();
   if (!tok || !code) return;
-  const base = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+  if (typeof connectRealtime !== 'function') return;
+  // close previous connection if league changed
+  if (sfcRt) { try { sfcRt.close(); } catch (e) {} sfcRt = null; }
   try {
-    sfcWs = new WebSocket(base + '/ws?token=' + encodeURIComponent(tok));
-    sfcWs.onopen = () => { try { sfcWs.send(JSON.stringify({ type: 'join-room', leagueCode: code })); } catch (e) {} };
-    sfcWs.onmessage = (ev) => {
-      let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
-      if (msg.type === 'league-state-updated' && msg.version != null) {
-        const cur = sfcLeagueStateVersion(code);
-        if (msg.version > cur) { sfcPullLeagueState(); }
-      } else if (msg.type === 'round-simulated') {
-        sfcPullLeagueState();
-      }
-    };
-    sfcWs.onclose = () => { sfcWs = null; };
-  } catch (e) { sfcWs = null; }
+    sfcRt = connectRealtime({
+      room: code,
+      onMessage: (msg) => {
+        if (!msg) return;
+        if (msg.type === 'ready') { sfcPullLeagueState(); return; }
+        if (msg.type === 'broadcast') {
+          const ev = msg.event;
+          if (ev === 'league-state-updated' || ev === 'round-simulated') sfcPullLeagueState();
+          return;
+        }
+        if (msg.type === 'league-state-updated') { sfcPullLeagueState(); return; }
+        if (msg.type === 'round-simulated') { sfcPullLeagueState(); return; }
+      },
+      onStatus: () => {}
+    });
+  } catch (e) { sfcRt = null; }
 }
 async function sfcPullLeagueState() {
   if (!S || !sfcToken() || !sfcLeagueCode()) return;

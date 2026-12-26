@@ -1948,6 +1948,13 @@ function sfcApplySharedState(state, targetName, version) {
 }
 let sfcWs = null; // legacy, unused
 let sfcRt = null;
+let sfcPollTimer = null;
+function sfcStartPolling() {
+  if (sfcPollTimer) return;
+  sfcPollTimer = setInterval(() => {
+    try { if (S && sfcToken() && sfcLeagueCode()) sfcPullLeagueState(); } catch (e) {}
+  }, 20000);
+}
 function sfcConnectWs() {
   const tok = sfcToken(); const code = sfcLeagueCode();
   if (!tok || !code) return;
@@ -1955,8 +1962,10 @@ function sfcConnectWs() {
   // close previous connection if league changed
   if (sfcRt) { try { sfcRt.close(); } catch (e) {} sfcRt = null; }
   try {
+    sfcStartPolling();
     sfcRt = connectRealtime({
       room: code,
+      headers: { Authorization: 'Bearer ' + tok },
       onMessage: (msg) => {
         if (!msg) return;
         if (msg.type === 'ready') { sfcPullLeagueState(); return; }
@@ -2545,7 +2554,11 @@ function loadSlot(n) {
   ensureLineup(); ensureRoles(); syncPlan();
   go('home');
   toast('Carreira carregada.');
-  if (S && S.leagueCode && sfcToken()) { try { sfcConnectWs(); } catch (e) {} sfcPullLeagueState(); }
+  if (S && S.leagueCode && sfcToken()) {
+    try { sfcConnectWs(); } catch (e) {}
+    sfcStartPolling();
+    sfcPullLeagueState();
+  }
   return true;
 }
 function continueCareer() { return loadSlot(ui.slot || 1); }
@@ -3001,7 +3014,7 @@ function startCareer() {
           try { sfcConnectWs(); } catch (e) {}
           try { localStorage.setItem('sfc_team_' + code, realName); } catch (e) {}
           try { await sfcSetTeam(code, realName); } catch (e) { toast('Time indisponível: ' + (e.message || e)); }
-          try { await sfcPushLeagueState(); } catch (e) {}
+          if (joinMode) { try { await sfcPullLeagueState(); } catch (e) {} } else { try { await sfcPushLeagueState(); } catch (e) {} }
           toast(joinMode ? ('Entrou na sala ' + code + '.') : ('Sala online criada: ' + code + '. Compartilhe o código.'));
           render();
         }

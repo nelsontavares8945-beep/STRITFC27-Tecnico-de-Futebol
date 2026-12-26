@@ -1,5 +1,5 @@
 // No tickets are persisted. Every reconnect reauthorizes through your app API.
-function connectRealtime({ ticketUrl = '/api/realtime/ticket', room, onMessage = () => {}, onStatus = () => {}, websocketUrl = (url) => url }) {
+function connectRealtime({ ticketUrl = '/api/realtime/ticket', room, headers = {}, onMessage = () => {}, onStatus = () => {}, websocketUrl = (url) => url }) {
   const endpoint = new URL(ticketUrl, window.location.href);
   if (endpoint.origin !== window.location.origin) throw new Error('The realtime ticket endpoint must be same-origin.');
   let socket, timer, renewal, stopped = false, retry = 0, pending;
@@ -32,7 +32,7 @@ function connectRealtime({ ticketUrl = '/api/realtime/ticket', room, onMessage =
     const controller = new AbortController(); pending = controller;
     const timeout = setTimeout(() => controller.abort(), 20_000);
     try {
-      const response = await fetch(endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room }), signal: controller.signal });
+      const response = await fetch(endpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: JSON.stringify({ room }), signal: controller.signal });
       if (stopped) return;
       if (response.status === 401 || response.status === 403) { stopped = true; onStatus('unauthorized'); return; }
       if (!response.ok) throw new Error('Ticket request failed.');

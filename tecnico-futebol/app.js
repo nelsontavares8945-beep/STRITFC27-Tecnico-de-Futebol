@@ -1955,14 +1955,18 @@ function sfcStartPolling() {
     try { if (S && sfcToken() && sfcLeagueCode()) sfcPullLeagueState(); } catch (e) {}
   }, 20000);
 }
+function sfcStopPolling() {
+  if (!sfcPollTimer) return;
+  clearInterval(sfcPollTimer);
+  sfcPollTimer = null;
+}
 function sfcConnectWs() {
   const tok = sfcToken(); const code = sfcLeagueCode();
   if (!tok || !code) return;
-  if (typeof connectRealtime !== 'function') return;
+  if (typeof connectRealtime !== 'function') { sfcStartPolling(); return; }
   // close previous connection if league changed
   if (sfcRt) { try { sfcRt.close(); } catch (e) {} sfcRt = null; }
   try {
-    sfcStartPolling();
     sfcRt = connectRealtime({
       room: code,
       headers: { Authorization: 'Bearer ' + tok },
@@ -1977,7 +1981,11 @@ function sfcConnectWs() {
         if (msg.type === 'league-state-updated') { sfcPullLeagueState(); return; }
         if (msg.type === 'round-simulated') { sfcPullLeagueState(); return; }
       },
-      onStatus: () => {}
+      onStatus: (st) => {
+        // Realtime is the main path. Polling only runs while the connection is down.
+        if (st === 'connected') sfcStopPolling();
+        else if (st === 'disconnected' || st === 'unauthorized') sfcStartPolling();
+      }
     });
   } catch (e) { sfcRt = null; }
 }
@@ -2556,7 +2564,6 @@ function loadSlot(n) {
   toast('Carreira carregada.');
   if (S && S.leagueCode && sfcToken()) {
     try { sfcConnectWs(); } catch (e) {}
-    sfcStartPolling();
     sfcPullLeagueState();
   }
   return true;

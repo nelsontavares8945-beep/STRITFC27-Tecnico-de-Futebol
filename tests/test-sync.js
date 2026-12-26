@@ -1,5 +1,5 @@
 'use strict';
-const { buildSharedLeagueState, hydrateSharedLeagueState } = require('./shared-state.js');
+const { buildSharedLeagueState, hydrateSharedLeagueState } = require('../tecnico-futebol/shared-state.js');
 
 function genSquad(strength) { return [{ name: 'P1', pos: 'GOL', ovr: strength }]; }
 

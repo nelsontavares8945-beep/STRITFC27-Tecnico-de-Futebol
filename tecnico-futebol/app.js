@@ -1936,92 +1936,15 @@ function sfcLeagueStateVersion(code) {
 function sfcSetLeagueStateVersion(code, v) {
   try { localStorage.setItem('sfc_league_state_ver_' + code, String(v || 0)); } catch (e) {}
 }
-function sfcBuildSharedLeagueState() {
-  if (!S) return null;
-  if (typeof buildSharedLeagueState === 'function') return buildSharedLeagueState(S);
-  return null;
-}
-function sfcHydrateSharedLeagueState(state, targetName) {
-  if (!S || !state) return;
-  if (typeof hydrateSharedLeagueState === 'function') { hydrateSharedLeagueState(S, state, targetName, (typeof genSquad === 'function' ? genSquad : null)); return; }
-  if (typeof state.season === 'number') S.season = state.season;
-  if (typeof state.round === 'number') S.round = state.round;
-  if (Array.isArray(state.teams) && state.teams.length) {
-    const shared = state.teams.map((t) => Object.assign({}, t || {}, { squad: [], cash: (t && t.cash) || 0 }));
-    // Find which shared club the current user owns (by name match), default to first.
-    let targetIdx = 0;
-    const curName = (S.teams && S.teams[0]) ? S.teams[0].name : null;
-    if (targetName) {
-      const found = shared.findIndex((t) => t && t.name === targetName);
-      if (found >= 0) targetIdx = found;
-    } else if (curName) {
-      const found = shared.findIndex((t) => t && t.name === curName);
-      if (found >= 0) targetIdx = found;
-    }
-    // Reorder so the user's club is at index 0 (game engine assumes teams[0] is the user).
-    const reordered = [shared[targetIdx], ...shared.filter((_, i) => i !== targetIdx)];
-    // Attach squads: keep the user's squad for index 0; others keep squad by name if possible.
-    const squadByName = {};
-    (S.teams || []).forEach((t) => { if (t && t.name) squadByName[t.name] = t.squad; });
-    reordered.forEach((t, i) => {
-      if (i === 0) { t.squad = (curName && squadByName[curName]) ? squadByName[curName] : (S.teams[0] && S.teams[0].squad) || []; }
-      else { t.squad = squadByName[t.name] || []; }
-      if (!Array.isArray(t.squad)) t.squad = [];
-    });
-    S.teams = reordered;
-    if (!Array.isArray(S.teams[0].squad) || !S.teams[0].squad.length) {
-      S.teams[0].squad = genSquad(S.teams[0].strength || 75);
-    }
-  }
-  const nameToIdx = {};
-  (S.teams || []).forEach((t, i) => { if (t && t.name) nameToIdx[t.name] = i; });
-  if (Array.isArray(state.table)) {
-    const newTable = (S.teams || []).map(() => ({ p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 }));
-    if (state.table.length && state.table[0] && state.table[0].name === undefined && typeof state.table[0].p === 'number') {
-      state.table.forEach((row, i) => { if (row && i < newTable.length) newTable[i] = { p: row.p || 0, w: row.w || 0, d: row.d || 0, l: row.l || 0, gf: row.gf || 0, ga: row.ga || 0 }; });
-    } else {
-      (state.table || []).forEach((row) => {
-        if (row && row.name && nameToIdx[row.name] != null) {
-          const i = nameToIdx[row.name];
-          newTable[i] = { p: row.p || 0, w: row.w || 0, d: row.d || 0, l: row.l || 0, gf: row.gf || 0, ga: row.ga || 0 };
-        }
-      });
-    }
-    S.table = newTable;
-  }
-  if (Array.isArray(state.fixtures)) {
-    const newFixtures = (state.fixtures || []).map((round) => (round || []).map((fx) => {
-      if (!fx || fx.home == null || fx.away == null) return null;
-      let hi, ai;
-      if (typeof fx.home === 'number') { hi = (fx.home >= 0 && fx.home < (S.teams || []).length) ? fx.home : null; }
-      else { hi = nameToIdx[fx.home]; }
-      if (typeof fx.away === 'number') { ai = (fx.away >= 0 && fx.away < (S.teams || []).length) ? fx.away : null; }
-      else { ai = nameToIdx[fx.away]; }
-      if (hi == null || ai == null) return null;
-      return { home: hi, away: ai };
-    }).filter(Boolean));
-    S.fixtures = newFixtures;
-  }
-  if (Array.isArray(state.resultsByRound)) {
-    const newResults = (state.resultsByRound || []).map((round) => (round || []).map((r) => {
-      if (!r) return null;
-      let hi = null, ai = null;
-      if (typeof r.homeId === 'number') { hi = (r.homeId >= 0 && r.homeId < (S.teams || []).length) ? r.homeId : null; }
-      else if (r.homeName && nameToIdx[r.homeName] != null) { hi = nameToIdx[r.homeName]; }
-      else if (r.home != null && nameToIdx[r.home] != null) { hi = nameToIdx[r.home]; }
-      if (typeof r.awayId === 'number') { ai = (r.awayId >= 0 && r.awayId < (S.teams || []).length) ? r.awayId : null; }
-      else if (r.awayName && nameToIdx[r.awayName] != null) { ai = nameToIdx[r.awayName]; }
-      else if (r.away != null && nameToIdx[r.away] != null) { ai = nameToIdx[r.away]; }
-      if (hi == null || ai == null) return null;
-      return { homeId: hi, awayId: ai, hg: r.hg, ag: r.ag, pen: r.pen || null, homeName: r.homeName || (S.teams[hi] && S.teams[hi].name), awayName: r.awayName || (S.teams[ai] && S.teams[ai].name) };
-    }).filter(Boolean));
-    S.resultsByRound = newResults;
-  }
-  if (Array.isArray(state.schedule)) S.schedule = state.schedule;
-  if (state.champ !== undefined) S.champ = state.champ;
-  if (typeof state.seasonOver === 'boolean') S.seasonOver = state.seasonOver;
-  if (state.scorers) S.scorers = state.scorers;
-  if (state.goals) S.goals = state.goals;
+function sfcBuildSharedLeagueState() { return (typeof buildSharedLeagueState === 'function' && S) ? buildSharedLeagueState(S) : null; }
+function sfcHydrateSharedLeagueState(state, targetName) { if (!S || !state || typeof hydrateSharedLeagueState !== 'function') return; hydrateSharedLeagueState(S, state, targetName, (typeof genSquad === 'function' ? genSquad : null)); }
+function sfcApplySharedState(state, targetName, version) {
+  if (!state) return;
+  sfcHydrateSharedLeagueState(state, targetName);
+  try { if (typeof ensureAllAiSquads === 'function') ensureAllAiSquads(); } catch (e) {}
+  try { if (typeof ensureLineup === 'function') ensureLineup(); } catch (e) {}
+  if (typeof version === 'number') sfcSetLeagueStateVersion(sfcLeagueCode(), version);
+  render();
 }
 async function sfcPullLeagueState() {
   if (!S || !sfcToken() || !sfcLeagueCode()) return;
@@ -2040,13 +1963,7 @@ async function sfcPullLeagueState() {
   }
   try {
     const d = await sfcGetLeagueState(code);
-    if (d && d.state) {
-      sfcHydrateSharedLeagueState(d.state, targetName);
-      try { if (typeof ensureAllAiSquads === 'function') ensureAllAiSquads(); } catch (e) {}
-      try { if (typeof ensureLineup === 'function') ensureLineup(); } catch (e) {}
-      sfcSetLeagueStateVersion(code, d.version || 0);
-      render();
-    }
+    if (d && d.state) sfcApplySharedState(d.state, targetName, d.version || 0);
   } catch (e) {}
 }
 async function sfcPushLeagueState() {
@@ -2061,7 +1978,7 @@ async function sfcPushLeagueState() {
     try {
       const d = await sfcGetLeagueState(code);
       let tn = ''; try { tn = localStorage.getItem('sfc_team_' + code) || ''; } catch (e) {}
-      if (d && d.state) { sfcHydrateSharedLeagueState(d.state, tn); try { if (typeof ensureAllAiSquads === 'function') ensureAllAiSquads(); } catch (e) {} sfcSetLeagueStateVersion(code, d.version || 0); render(); }
+      if (d && d.state) sfcApplySharedState(d.state, tn, d.version || 0);
     } catch (e2) {}
   }
 }

@@ -8,7 +8,12 @@
     const fixturesByName = (S.fixtures || []).map((round) => (round || []).map((fx) => (fx && S.teams[fx.home] && S.teams[fx.away]) ? { home: S.teams[fx.home].name, away: S.teams[fx.away].name } : null).filter(Boolean));
     const resultsByName = (S.resultsByRound || []).map((round) => (round || []).map((r) => (r && S.teams[r.homeId] && S.teams[r.awayId]) ? { homeName: S.teams[r.homeId].name, awayName: S.teams[r.awayId].name, hg: r.hg, ag: r.ag, pen: r.pen || null } : null).filter(Boolean));
     const tableByName = (S.table || []).map((row, i) => (row && S.teams[i]) ? { name: S.teams[i].name, p: row.p, w: row.w, d: row.d, l: row.l, gf: row.gf, ga: row.ga } : null).filter(Boolean);
-    return { season: S.season, round: S.round, teams: teams, table: tableByName, fixtures: fixturesByName, resultsByRound: resultsByName, schedule: S.schedule, champ: S.champ, seasonOver: S.seasonOver, scorers: S.scorers, goals: S.goals };
+    const cupByName = (c) => c ? {
+      ties: (c.ties || []).map((ph) => (ph || []).map((fx) => (fx && S.teams[fx.home] && S.teams[fx.away]) ? { home: S.teams[fx.home].name, away: S.teams[fx.away].name } : null).filter(Boolean)),
+      results: (c.results || []).map((ph) => (ph || []).map((r) => (r && S.teams[r.homeId] && S.teams[r.awayId]) ? { homeName: S.teams[r.homeId].name, awayName: S.teams[r.awayId].name, hg: r.hg, ag: r.ag, pen: r.pen || null } : null).filter(Boolean)),
+      champ: (c.champ == null || !S.teams[c.champ]) ? null : S.teams[c.champ].name,
+    } : null;
+    return { season: S.season, round: S.round, teams: teams, table: tableByName, fixtures: fixturesByName, resultsByRound: resultsByName, schedule: S.schedule, champ: S.champ, seasonOver: S.seasonOver, scorers: S.scorers, goals: S.goals, cup: cupByName(S.cup), continental: cupByName(S.continental) };
   }
 
   function hydrateSharedLeagueState(S, state, targetName, genSquad) {
@@ -93,6 +98,29 @@
       }).filter(Boolean));
       S.resultsByRound = newResults;
     }
+    // Chaves da Copa e da Continental também são da sala: os dois técnicos veem os mesmos confrontos.
+    const hydrateCup = (src, dst) => {
+      if (!src || !dst) return;
+      if (Array.isArray(src.ties)) {
+        dst.ties = src.ties.map((ph) => (ph || []).map((fx) => {
+          if (!fx) return null;
+          const h = nameToIdx[fx.home], a = nameToIdx[fx.away];
+          if (h == null || a == null) return null;
+          return { home: h, away: a };
+        }).filter(Boolean));
+      }
+      if (Array.isArray(src.results)) {
+        dst.results = src.results.map((ph) => (ph || []).map((r) => {
+          if (!r) return null;
+          const h = nameToIdx[r.homeName], a = nameToIdx[r.awayName];
+          if (h == null || a == null) return null;
+          return { homeId: h, awayId: a, hg: r.hg, ag: r.ag, pen: r.pen || null };
+        }).filter(Boolean));
+      }
+      if (src.champ !== undefined) dst.champ = (src.champ != null && nameToIdx[src.champ] != null) ? nameToIdx[src.champ] : null;
+    };
+    if (state.cup) hydrateCup(state.cup, S.cup);
+    if (state.continental) hydrateCup(state.continental, S.continental);
     if (Array.isArray(state.schedule)) S.schedule = state.schedule;
     if (state.champ !== undefined) S.champ = state.champ;
     if (typeof state.seasonOver === 'boolean') S.seasonOver = state.seasonOver;

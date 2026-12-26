@@ -18,16 +18,31 @@ export default {
 };
 
 // ---------- D1 schema ----------
-async function ensureSchema(env) {
+// O schema é criado uma vez por isolate, não em cada requisição.
+let schemaReady = null;
+function ensureSchema(env) {
+  if (!schemaReady) {
+    schemaReady = initSchema(env).catch((e) => {
+      schemaReady = null;
+      throw e;
+    });
+  }
+  return schemaReady;
+}
+
+async function initSchema(env) {
   const stmts = [
     `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')));`,
     `CREATE TABLE IF NOT EXISTS leagues (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE, owner_id INTEGER NOT NULL, season INTEGER NOT NULL DEFAULT 1, current_round INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'open', state_json TEXT, state_version INTEGER NOT NULL DEFAULT 0, state_updated_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')));`,
     `CREATE TABLE IF NOT EXISTS league_members (league_id INTEGER NOT NULL, user_id INTEGER NOT NULL, team_name TEXT, joined_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (league_id, user_id));`,
     `CREATE TABLE IF NOT EXISTS matches (id INTEGER PRIMARY KEY AUTOINCREMENT, league_id INTEGER NOT NULL, round INTEGER NOT NULL, home TEXT NOT NULL, away TEXT NOT NULL, home_goals INTEGER NOT NULL, away_goals INTEGER NOT NULL, pen_home INTEGER, pen_away INTEGER, result_json TEXT, simulated_at TEXT NOT NULL DEFAULT (datetime('now')));`,
+    `CREATE TABLE IF NOT EXISTS match_claims (league_id INTEGER NOT NULL, comp TEXT NOT NULL, phase INTEGER NOT NULL, home TEXT NOT NULL, away TEXT NOT NULL, user_id INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (league_id, comp, phase, home, away));`,
   ];
-  for (const s of stmts) {
-    await env.DB.prepare(s).run();
-  }
+  await env.DB.batch(stmts.map((s) => env.DB.prepare(s)));
+  // fixture_claims foi trocada por match_claims, que também guarda a competição.
+  // A tabela antiga é removida uma única vez, e só se ainda existir.
+  const old = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'fixture_claims'").first();
+  if (old) await env.DB.prepare('DROP TABLE fixture_claims').run();
 }
 
 // ---------- JWT ----------
@@ -317,6 +332,39 @@ async function handleApi(request, env, url) {
     const newRound = Math.max(league.current_round || 0, round + 1);
     await env.DB.prepare('UPDATE leagues SET current_round = ? WHERE id = ?').bind(newRound, league.id).run();
     return json({ ok: true, round, results });
+  }
+
+  // claim: um jogo entre dois técnicos da sala só tem um resultado
+  const claimMatch = path.match(/^\/api\/leagues\/([^/]+)\/claim$/);
+  if (claimMatch && method === 'POST') {
+    const user = await authMiddleware(request, env);
+    if (!user) return json({ ok: false, error: 'Não autorizado' }, 401);
+    const code = claimMatch[1].toUpperCase();
+    const league = await env.DB.prepare('SELECT * FROM leagues WHERE code = ?').bind(code).first();
+    if (!league) return json({ ok: false, error: 'Liga não encontrada' }, 404);
+    const mem = await env.DB.prepare('SELECT * FROM league_members WHERE league_id = ? AND user_id = ?').bind(league.id, user.sub).first();
+    if (!mem) return json({ ok: false, error: 'Você não está nesta liga' }, 403);
+    let body = {};
+    try { body = await request.json(); } catch (e) {}
+    const comp = String(body.comp || 'liga').trim();
+    // Cliente antigo manda apenas round; a liga é o mesmo número da fase.
+    const phase = body.phase != null ? +body.phase : +body.round;
+    const home = String(body.home || '').trim();
+    const away = String(body.away || '').trim();
+    if (!['liga', 'copa', 'continental'].includes(comp) || !Number.isInteger(phase) || phase < 0 || !home || !away) return json({ ok: false, error: 'Dados inválidos' }, 400);
+    // O outro clube tem técnico nesta sala?
+    const myTeam = (mem.team_name || '').trim();
+    const oppTeam = (myTeam === home) ? away : (myTeam === away ? home : '');
+    const rival = oppTeam
+      ? await env.DB.prepare('SELECT user_id FROM league_members WHERE league_id = ? AND user_id != ? AND team_name = ?').bind(league.id, user.sub, oppTeam).first()
+      : null;
+    // Contra a IA a partida sempre pode ser jogada.
+    if (!rival) return json({ ok: true, claimed: true });
+    // Uma reserva antiga (15 min) expira, para a rodada não travar para sempre.
+    await env.DB.prepare("DELETE FROM match_claims WHERE league_id = ? AND comp = ? AND phase = ? AND home = ? AND away = ? AND created_at < datetime('now', '-15 minutes')").bind(league.id, comp, phase, home, away).run();
+    await env.DB.prepare('INSERT OR IGNORE INTO match_claims (league_id, comp, phase, home, away, user_id) VALUES (?, ?, ?, ?, ?, ?)').bind(league.id, comp, phase, home, away, user.sub).run();
+    const row = await env.DB.prepare('SELECT user_id FROM match_claims WHERE league_id = ? AND comp = ? AND phase = ? AND home = ? AND away = ?').bind(league.id, comp, phase, home, away).first();
+    return json({ ok: true, claimed: !!(row && String(row.user_id) === String(user.sub)) });
   }
 
   // matches list

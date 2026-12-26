@@ -361,7 +361,7 @@ h1,h2,h3,h4,p{margin:0;}
 #rotate h2{margin:.6rem 0 .3rem;font-size:1.4rem;}
 #rotate p{margin:0;color:#9ab8a7;}
 @keyframes spin{0%,100%{transform:rotate(0)}50%{transform:rotate(90deg)}}
-@media (orientation:portrait) and (hover:none) and (pointer:coarse){ #rotate{display:grid;} }
+@media (orientation:portrait) and (hover:none) and (pointer:coarse){ #rotate{display:none;} }
 
 /* ===== v4: ferramentas, alertas, comparação, negociação e carreira ===== */
 .inp,.sel,.textarea{background:rgba(6,16,28,.75);border:1px solid var(--border);color:var(--text);border-radius:.6rem;padding:.4rem .58rem;font:inherit;font-size:.76rem;min-width:0;transition:border-color .15s,box-shadow .15s;}

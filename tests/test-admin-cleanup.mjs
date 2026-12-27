@@ -24,6 +24,13 @@ function makeStmt(sql, args) {
       return null;
     },
     async all() {
+      // O banco falso já vem com as colunas atuais: assim o init do schema não migra nada.
+      if (q.startsWith('PRAGMA table_info(match_claims)')) {
+        return { results: ['league_id', 'season', 'comp', 'phase', 'home', 'away', 'user_id', 'created_at'].map((name) => ({ name })) };
+      }
+      if (q.startsWith('PRAGMA table_info(users)')) {
+        return { results: ['id', 'username', 'password_hash', 'created_at', 'is_guest'].map((name) => ({ name })) };
+      }
       if (q.includes('FROM leagues l LEFT JOIN users')) {
         const rows = db.leagues.map((l) => ({
           ...l,

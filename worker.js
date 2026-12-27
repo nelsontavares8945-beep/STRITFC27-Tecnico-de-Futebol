@@ -41,6 +41,7 @@ async function initSchema(env) {
     `CREATE TABLE IF NOT EXISTS league_members (league_id INTEGER NOT NULL, user_id INTEGER NOT NULL, team_name TEXT, joined_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (league_id, user_id));`,
     `CREATE TABLE IF NOT EXISTS matches (id INTEGER PRIMARY KEY AUTOINCREMENT, league_id INTEGER NOT NULL, round INTEGER NOT NULL, home TEXT NOT NULL, away TEXT NOT NULL, home_goals INTEGER NOT NULL, away_goals INTEGER NOT NULL, pen_home INTEGER, pen_away INTEGER, result_json TEXT, simulated_at TEXT NOT NULL DEFAULT (datetime('now')));`,
     MATCH_CLAIMS_SQL,
+    `CREATE TABLE IF NOT EXISTS rate_limits (bucket_key TEXT PRIMARY KEY, window_start INTEGER NOT NULL, hits INTEGER NOT NULL);`,
   ];
   await env.DB.batch(stmts.map((s) => env.DB.prepare(s)));
   // fixture_claims foi trocada por match_claims, que também guarda a competição.
@@ -59,6 +60,14 @@ async function initSchema(env) {
       env.DB.prepare('DROP TABLE match_claims_old'),
     ]);
   }
+  // Contas de convidado passam a ser marcadas. As contas antigas de convidado
+  // ficaram sem senha, então elas são reconhecidas por isso.
+  const userCols = await env.DB.prepare('PRAGMA table_info(users)').all();
+  const userNames = (userCols.results || []).map((c) => c.name);
+  if (!userNames.includes('is_guest')) {
+    await env.DB.prepare('ALTER TABLE users ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0').run();
+    await env.DB.prepare("UPDATE users SET is_guest = 1 WHERE password_hash = ''").run();
+  }
 }
 
 // ---------- Validação e merge do estado ----------
@@ -76,7 +85,106 @@ function keepOtherTeams(stored, incoming, lockedNames) {
   const teams = incoming.teams.map((t) => (
     t && lockedNames.has(t.name) && storedByName.has(t.name) ? storedByName.get(t.name) : t
   ));
+  // Nenhum time some do estado da sala: o que estava guardado e não veio fica como estava.
+  const present = new Set(teams.filter((t) => t && t.name).map((t) => t.name));
+  for (const t of stored.teams) {
+    if (t && t.name && !present.has(t.name)) {
+      teams.push(t);
+      present.add(t.name);
+    }
+  }
   return Object.assign({}, incoming, { teams });
+}
+
+// ---------- Schema do estado ----------
+const TEAM_NAME_MAX = 60;
+const MAX_TEAMS = 64;
+const MAX_ROUNDS = 400;
+const MAX_TIES_PER_ROUND = 64;
+
+function isPlainObject(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+function isFiniteNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+function isName(value) {
+  return typeof value === 'string' && value.trim() !== '' && value.length <= TEAM_NAME_MAX;
+}
+function isCount(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 9999;
+}
+
+function validateFixtures(value, label) {
+  if (!Array.isArray(value) || value.length > MAX_ROUNDS) return `${label} deve ser uma lista de rodadas`;
+  for (const round of value) {
+    if (!Array.isArray(round) || round.length > MAX_TIES_PER_ROUND) return `${label}: cada rodada deve ser uma lista de confrontos`;
+    for (const fx of round) {
+      if (!isPlainObject(fx) || !isName(fx.home) || !isName(fx.away) || fx.home === fx.away) return `${label}: confronto inválido`;
+    }
+  }
+  return null;
+}
+
+function validateResults(value, label) {
+  if (!Array.isArray(value) || value.length > MAX_ROUNDS) return `${label} deve ser uma lista de rodadas`;
+  for (const round of value) {
+    if (!Array.isArray(round) || round.length > MAX_TIES_PER_ROUND) return `${label}: cada rodada deve ser uma lista de resultados`;
+    for (const r of round) {
+      if (!isPlainObject(r) || !isName(r.homeName) || !isName(r.awayName)) return `${label}: resultado sem os dois times`;
+      if (!isCount(r.hg) || !isCount(r.ag)) return `${label}: placar inválido`;
+      if (r.pen != null && (!Array.isArray(r.pen) || r.pen.length !== 2 || !isCount(r.pen[0]) || !isCount(r.pen[1]))) return `${label}: pênaltis inválidos`;
+    }
+  }
+  return null;
+}
+
+function validateCup(value, label) {
+  if (value == null) return null;
+  if (!isPlainObject(value)) return `${label} deve ser um objeto`;
+  let problem = validateFixtures(value.ties, `${label}.ties`);
+  if (problem) return problem;
+  problem = validateResults(value.results, `${label}.results`);
+  if (problem) return problem;
+  if (value.champ != null && !isName(value.champ)) return `${label}.champ inválido`;
+  return null;
+}
+
+// O estado da sala tem a mesma forma que o jogo grava (save v4 e migração v3).
+// Só a forma é conferida: campos a mais passam, então save antigo continua abrindo.
+function validateLeagueState(state) {
+  if (!isPlainObject(state)) return 'state deve ser um objeto';
+  const teams = state.teams;
+  if (!Array.isArray(teams) || teams.length === 0 || teams.length > MAX_TEAMS) return `teams deve ter de 1 a ${MAX_TEAMS} times`;
+  const names = new Set();
+  for (const t of teams) {
+    if (!isPlainObject(t)) return 'cada time deve ser um objeto';
+    if (!isName(t.name)) return 'cada time precisa de um nome';
+    if (names.has(t.name)) return `time repetido: ${t.name}`;
+    names.add(t.name);
+    if (t.strength !== undefined && !(isFiniteNumber(t.strength) && t.strength > 0 && t.strength <= 200)) return `força inválida em ${t.name}`;
+    if (t.squad !== undefined && !Array.isArray(t.squad)) return `elenco inválido em ${t.name}`;
+  }
+  if (state.table !== undefined) {
+    if (!Array.isArray(state.table) || state.table.length > MAX_TEAMS) return 'table deve ser uma lista de times';
+    for (const row of state.table) if (!isPlainObject(row)) return 'table: cada linha deve ser um objeto';
+  }
+  let problem = validateFixtures(state.fixtures, 'fixtures');
+  if (problem) return problem;
+  problem = validateResults(state.resultsByRound, 'resultsByRound');
+  if (problem) return problem;
+  problem = validateCup(state.cup, 'cup');
+  if (problem) return problem;
+  problem = validateCup(state.continental, 'continental');
+  if (problem) return problem;
+  if (state.season !== undefined && !isFiniteNumber(state.season)) return 'season deve ser número';
+  if (state.round !== undefined && !isCount(state.round)) return 'round deve ser inteiro';
+  if (state.seasonOver !== undefined && typeof state.seasonOver !== 'boolean') return 'seasonOver deve ser booleano';
+  if (state.champ != null && !isName(state.champ)) return 'champ inválido';
+  if (state.scorers !== undefined && !Array.isArray(state.scorers)) return 'scorers deve ser uma lista';
+  if (state.goals !== undefined && !Array.isArray(state.goals)) return 'goals deve ser uma lista';
+  if (state.schedule !== undefined && !Array.isArray(state.schedule)) return 'schedule deve ser uma lista';
+  return null;
 }
 
 async function readJsonBody(request) {
@@ -86,31 +194,175 @@ async function readJsonBody(request) {
 }
 
 // ---------- JWT ----------
-const JWT_SECRET = (env) => env.JWT_SECRET || 'stritfc27-dev-secret-change-me-please-32chars';
+// O segredo vem só da variável de ambiente do site. Sem ele, o login fica desligado.
+const JWT_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+function jwtSecret(env) {
+  const secret = String(env.JWT_SECRET || '');
+  return secret.length >= 16 ? secret : '';
+}
+
+function b64urlEncodeBytes(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+function b64urlEncodeJson(value) {
+  return b64urlEncodeBytes(new TextEncoder().encode(JSON.stringify(value)));
+}
+function b64urlDecodeBytes(text) {
+  const pad = text.length % 4 ? '='.repeat(4 - (text.length % 4)) : '';
+  const bin = atob(String(text).replace(/-/g, '+').replace(/_/g, '/') + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function b64urlDecodeJson(text) {
+  return JSON.parse(new TextDecoder().decode(b64urlDecodeBytes(text)));
+}
+
+function hmacKey(env, usage) {
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(jwtSecret(env)), { name: 'HMAC', hash: 'SHA-256' }, false, [usage]);
+}
 
 async function signJwt(env, payload) {
-  const header = { alg: 'HS256', typ: 'JWT' };
-  const enc = (o) => btoa(JSON.stringify(o)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  const data = enc(header) + '.' + enc({ ...payload, iat: Math.floor(Date.now()/1000) });
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(JWT_SECRET(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
-  const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  return data + '.' + sigB64;
+  const now = Math.floor(Date.now() / 1000);
+  const data = b64urlEncodeJson({ alg: 'HS256', typ: 'JWT' }) + '.'
+    + b64urlEncodeJson({ ...payload, iat: now, exp: now + JWT_TTL_SECONDS });
+  const sig = await crypto.subtle.sign('HMAC', await hmacKey(env, 'sign'), new TextEncoder().encode(data));
+  return data + '.' + b64urlEncodeBytes(new Uint8Array(sig));
 }
 
 async function verifyJwt(env, token) {
   if (!token) return null;
-  const parts = token.split('.');
+  const parts = String(token).split('.');
   if (parts.length !== 3) return null;
   const [h, p, s] = parts;
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(JWT_SECRET(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
-  const sigBytes = Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
-  const ok = await crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(h + '.' + p));
-  if (!ok) return null;
+  let header;
+  try { header = b64urlDecodeJson(h); } catch (e) { return null; }
+  if (!header || header.alg !== 'HS256') return null;
+  let ok = false;
   try {
-    const payload = JSON.parse(atob(p.replace(/-/g,'+').replace(/_/g,'/')));
-    return payload;
+    ok = await crypto.subtle.verify('HMAC', await hmacKey(env, 'verify'), b64urlDecodeBytes(s), new TextEncoder().encode(h + '.' + p));
   } catch (e) { return null; }
+  if (!ok) return null;
+  let payload;
+  try { payload = b64urlDecodeJson(p); } catch (e) { return null; }
+  if (!payload || !payload.sub) return null;
+  const now = Math.floor(Date.now() / 1000);
+  // Token sem data de validade ou vencido não vale.
+  if (typeof payload.exp !== 'number' || payload.exp <= now) return null;
+  if (typeof payload.iat === 'number' && payload.iat > now + 60) return null;
+  return payload;
+}
+
+// ---------- Senhas ----------
+const PASSWORD_PREFIX = 'pbkdf2$';
+const PBKDF2_ITERATIONS = 100000;
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 72;
+
+async function pbkdf2Bits(password, salt, iterations) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(password)), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256));
+}
+
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const bits = await pbkdf2Bits(password, salt, PBKDF2_ITERATIONS);
+  return `${PASSWORD_PREFIX}${PBKDF2_ITERATIONS}$${b64urlEncodeBytes(salt)}$${b64urlEncodeBytes(bits)}`;
+}
+
+function isHashedPassword(stored) {
+  return String(stored || '').startsWith(PASSWORD_PREFIX);
+}
+
+function timingSafeEqual(a, b) {
+  const x = String(a);
+  const y = String(b);
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return diff === 0;
+}
+
+// Confere a senha nova (PBKDF2) e as senhas antigas gravadas em texto puro.
+async function verifyPassword(password, stored) {
+  const s = String(stored || '');
+  if (!s) return false;
+  if (!isHashedPassword(s)) return timingSafeEqual(password, s);
+  const parts = s.split('$');
+  const iterations = parseInt(parts[1], 10);
+  if (!iterations || iterations < 10000 || !parts[2] || !parts[3]) return false;
+  const expected = b64urlDecodeBytes(parts[3]);
+  const calc = await pbkdf2Bits(password, b64urlDecodeBytes(parts[2]), iterations);
+  if (calc.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < calc.length; i++) diff |= calc[i] ^ expected[i];
+  return diff === 0;
+}
+
+// ---------- Limite de pedidos ----------
+const RATE_LIMITS = {
+  auth: { max: 20, windowMs: 15 * 60 * 1000 },
+  guest: { max: 12, windowMs: 15 * 60 * 1000 },
+  login: { max: 8, windowMs: 15 * 60 * 1000 },
+  write: { max: 240, windowMs: 60 * 1000 },
+};
+
+function clientIp(request) {
+  return String(request.headers.get('CF-Connecting-IP') || request.headers.get('X-Real-IP') || 'local').slice(0, 60);
+}
+
+function rateKey(bucket, request, extra) {
+  return `${bucket}:${clientIp(request)}${extra ? ':' + String(extra).slice(0, 40).toLowerCase() : ''}`;
+}
+
+// Contador por janela fixa. Fica no banco para valer entre isolates.
+async function rateLimit(env, request, bucket, extra) {
+  const rule = RATE_LIMITS[bucket] || RATE_LIMITS.auth;
+  const now = Date.now();
+  const start = Math.floor(now / rule.windowMs) * rule.windowMs;
+  const key = rateKey(bucket, request, extra);
+  const row = await env.DB.prepare('SELECT window_start, hits FROM rate_limits WHERE bucket_key = ?').bind(key).first();
+  const hits = row && row.window_start === start ? (row.hits || 0) + 1 : 1;
+  await env.DB.prepare(`INSERT INTO rate_limits (bucket_key, window_start, hits) VALUES (?, ?, ?)
+    ON CONFLICT(bucket_key) DO UPDATE SET window_start = excluded.window_start, hits = excluded.hits`).bind(key, start, hits).run();
+  if (hits === 1) {
+    // Limpa janelas velhas de vez em quando.
+    await env.DB.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(now - 24 * 60 * 60 * 1000).run();
+  }
+  return { ok: hits <= rule.max, retryAfter: Math.max(1, Math.ceil((start + rule.windowMs - now) / 1000)) };
+}
+
+async function clearRateLimit(env, bucket, request, extra) {
+  await env.DB.prepare('DELETE FROM rate_limits WHERE bucket_key = ?').bind(rateKey(bucket, request, extra)).run();
+}
+
+function limited(retryAfter) {
+  return new Response(JSON.stringify({ ok: false, error: 'Muitas tentativas. Tente de novo mais tarde.' }), {
+    status: 429,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Retry-After': String(retryAfter) },
+  });
+}
+
+// ---------- Nome e senha do cliente ----------
+const USERNAME_RE = /^[\p{L}\p{N} ._-]+$/u;
+
+function normalizeUsername(value) {
+  const name = String(value == null ? '' : value)
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (name.length < 2 || name.length > 18) return null;
+  if (!USERNAME_RE.test(name)) return null;
+  return name;
+}
+
+function readPassword(value) {
+  if (typeof value !== 'string') return null;
+  if (value.length < PASSWORD_MIN || value.length > PASSWORD_MAX) return null;
+  return value;
 }
 
 async function authMiddleware(request, env) {
@@ -123,13 +375,14 @@ async function authMiddleware(request, env) {
 
 // ---------- helpers ----------
 function json(data, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 }
 
 function genCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
   let s = '';
-  for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < 6; i++) s += chars[bytes[i] % chars.length];
   return s;
 }
 
@@ -205,6 +458,7 @@ async function handleApi(request, env, url) {
     return json({ ok: true, service: 'stritfc27-online', time: new Date().toISOString() });
   }
 
+
   // ---------- admin: listar e remover salas de teste antigas ----------
   // Protegido pelo segredo ADMIN_TOKEN. Sem ele, a rota fica desativada.
   if (path === '/api/admin/leagues' || path === '/api/admin/leagues/cleanup') {
@@ -274,43 +528,94 @@ async function handleApi(request, env, url) {
     return json({ ok: false, error: 'Método não permitido' }, 405);
   }
 
-  // auth guest
+  // Sem segredo configurado nada de login funciona. Não existe segredo padrão no código.
+  // A limpeza de salas (ADMIN_TOKEN) fica acima disso e segue funcionando.
+  if (!jwtSecret(env)) {
+    return json({ ok: false, error: 'Servidor sem JWT_SECRET configurado. Defina a variável de ambiente no site.' }, 503);
+  }
+
+  // auth guest: cria conta nova ou retoma uma conta de convidado. Nunca abre conta com senha.
   if (path === '/api/auth/guest' && method === 'POST') {
+    const limit = await rateLimit(env, request, 'guest');
+    if (!limit.ok) return limited(limit.retryAfter);
     let body = {};
     try { body = await request.json(); } catch (e) {}
-    const username = (body.username || '').trim();
-    if (!username) return json({ ok: false, error: 'Nome do técnico obrigatório' }, 400);
-    // find or create user
-    let user = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
-    if (!user) {
-      await env.DB.prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)').bind(username, '').run();
-      user = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
+    const requiredCode = String(env.GUEST_ACCESS_CODE || '').trim();
+    if (requiredCode) {
+      const given = String(body.accessCode || '').trim();
+      if (!given || !timingSafeEqual(given, requiredCode)) {
+        return json({ ok: false, error: 'Código de acesso inválido. Peça o código ao organizador da sala.' }, 403);
+      }
+    }
+    const username = normalizeUsername(body.username);
+    if (!username) return json({ ok: false, error: 'Nome do técnico inválido (2 a 18 caracteres, sem símbolos).' }, 400);
+    const existing = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
+    let user = existing;
+    if (existing) {
+      const hasPassword = String(existing.password_hash || '') !== '';
+      // Uma conta com senha não é assumida por um convidado.
+      if (hasPassword && Number(existing.is_guest) !== 1) {
+        return json({ ok: false, error: 'Este nome já tem senha. Entre com usuário e senha, ou escolha outro nome.' }, 409);
+      }
+      if (!hasPassword && Number(existing.is_guest) !== 1) {
+        // Conta antiga de convidado (sem senha) passa a ser marcada como convidado.
+        await env.DB.prepare('UPDATE users SET is_guest = 1 WHERE id = ?').bind(existing.id).run();
+      }
+    } else {
+      // Senha aleatória: a conta de convidado não abre por senha adivinhada.
+      const randomPassword = b64urlEncodeBytes(crypto.getRandomValues(new Uint8Array(24)));
+      const hash = await hashPassword(randomPassword);
+      const r = await env.DB.prepare('INSERT INTO users (username, password_hash, is_guest) VALUES (?, ?, 1)').bind(username, hash).run();
+      user = { id: Number(r.meta.last_row_id), username };
     }
     const token = await signJwt(env, { sub: user.id, username: user.username });
     return json({ ok: true, token, user: { id: user.id, username: user.username } });
   }
 
-  // auth register/login (legacy, optional)
+  // auth register
   if (path === '/api/auth/register' && method === 'POST') {
+    const limit = await rateLimit(env, request, 'auth');
+    if (!limit.ok) return limited(limit.retryAfter);
     let body = {};
     try { body = await request.json(); } catch (e) {}
-    const username = (body.username || '').trim();
-    const password = body.password || '';
-    if (!username || !password) return json({ ok: false, error: 'Usuário e senha obrigatórios' }, 400);
+    const username = normalizeUsername(body.username);
+    if (!username) return json({ ok: false, error: 'Nome de usuário inválido (2 a 18 letras, números, espaço, ponto, hífen ou _).' }, 400);
+    const password = readPassword(body.password);
+    if (!password) return json({ ok: false, error: `A senha deve ter de ${PASSWORD_MIN} a ${PASSWORD_MAX} caracteres.` }, 400);
     const exists = await env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(username).first();
-    if (exists) return json({ ok: false, error: 'Usuário já existe' }, 409);
-    await env.DB.prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)').bind(username, password).run();
-    const user = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
+    if (exists) return json({ ok: false, error: 'Este nome de usuário já existe. Entre com a senha.' }, 409);
+    const hash = await hashPassword(password);
+    const r = await env.DB.prepare('INSERT INTO users (username, password_hash, is_guest) VALUES (?, ?, 0)').bind(username, hash).run();
+    const user = { id: Number(r.meta.last_row_id), username };
     const token = await signJwt(env, { sub: user.id, username: user.username });
-    return json({ ok: true, token, user: { id: user.id, username: user.username } });
+    return json({ ok: true, token, user });
   }
   if (path === '/api/auth/login' && method === 'POST') {
+    const limit = await rateLimit(env, request, 'auth');
+    if (!limit.ok) return limited(limit.retryAfter);
     let body = {};
     try { body = await request.json(); } catch (e) {}
-    const username = (body.username || '').trim();
-    const password = body.password || '';
+    const username = normalizeUsername(body.username);
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!username || !password || password.length > PASSWORD_MAX) {
+      return json({ ok: false, error: 'Informe usuário e senha válidos.' }, 400);
+    }
+    // 8 falhas por IP e usuário travam o par por 15 min.
+    const guard = await rateLimit(env, request, 'login', username);
+    if (!guard.ok) return limited(guard.retryAfter);
     const user = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
-    if (!user || user.password_hash !== password) return json({ ok: false, error: 'Credenciais inválidas' }, 401);
+    const ok = !!user && Number(user.is_guest) !== 1 && await verifyPassword(password, user.password_hash);
+    if (!ok) {
+      // Gasta o mesmo tempo quando a conta não existe.
+      if (!user) await hashPassword(password);
+      return json({ ok: false, error: 'Usuário ou senha inválidos' }, 401);
+    }
+    await clearRateLimit(env, 'login', request, username);
+    if (!isHashedPassword(user.password_hash)) {
+      // A senha antiga estava em texto puro. Troca por PBKDF2 no primeiro login com sucesso.
+      const hash = await hashPassword(password);
+      await env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(hash, user.id).run();
+    }
     const token = await signJwt(env, { sub: user.id, username: user.username });
     return json({ ok: true, token, user: { id: user.id, username: user.username } });
   }
@@ -422,12 +727,15 @@ async function handleApi(request, env, url) {
     return json({ ok: true });
   }
 
-  // simulate-round
-  const simMatch = path.match(/^\/api\/leagues\/([^/]+)\/simulate-round$/);
-  if (simMatch && method === 'POST') {
+  // simulate-round: a força vem do estado guardado e cada rodada é simulada uma vez só.
+  // O nome difere da função simMatch() de propósito: um const aqui esconderia a função.
+  const simRoundMatch = path.match(/^\/api\/leagues\/([^/]+)\/simulate-round$/);
+  if (simRoundMatch && method === 'POST') {
     const user = await authMiddleware(request, env);
     if (!user) return json({ ok: false, error: 'Não autorizado' }, 401);
-    const code = simMatch[1].toUpperCase();
+    const limit = await rateLimit(env, request, 'write');
+    if (!limit.ok) return limited(limit.retryAfter);
+    const code = simRoundMatch[1].toUpperCase();
     const league = await env.DB.prepare('SELECT * FROM leagues WHERE code = ?').bind(code).first();
     if (!league) return json({ ok: false, error: 'Liga não encontrada' }, 404);
     const mem = await env.DB.prepare('SELECT * FROM league_members WHERE league_id = ? AND user_id = ?').bind(league.id, user.sub).first();
@@ -442,25 +750,45 @@ async function handleApi(request, env, url) {
       if (!fx || typeof fx !== 'object') return json({ ok: false, error: 'Fixture inválido' }, 400);
       if (fx.home === undefined || fx.home === null || String(fx.home).trim() === '') return json({ ok: false, error: 'home obrigatório' }, 400);
       if (fx.away === undefined || fx.away === null || String(fx.away).trim() === '') return json({ ok: false, error: 'away obrigatório' }, 400);
-      if (!Number.isFinite(+fx.homeStrength)) return json({ ok: false, error: 'homeStrength deve ser número' }, 400);
-      if (!Number.isFinite(+fx.awayStrength)) return json({ ok: false, error: 'awayStrength deve ser número' }, 400);
     }
-    const norm = fixtures.map(fx => ({
-      home: String(fx.home), away: String(fx.away),
-      homeStrength: +fx.homeStrength, awayStrength: +fx.awayStrength,
-      cup: !!fx.cup,
-    }));
+    // Rodada já simulada: devolve o resultado guardado, sem simular de novo.
+    const done = await env.DB.prepare('SELECT * FROM matches WHERE league_id = ? AND round = ? ORDER BY id ASC').bind(league.id, round).all();
+    const doneRows = done.results || [];
+    if (doneRows.length) {
+      return json({
+        ok: true, round, alreadySimulated: true,
+        results: doneRows.map((r) => ({ home: r.home, away: r.away, hg: r.home_goals, ag: r.away_goals, pen: (r.pen_home == null ? null : [r.pen_home, r.pen_away]), winner: r.home_goals > r.away_goals ? 0 : (r.home_goals < r.away_goals ? 1 : (r.pen_home == null ? null : (r.pen_home > r.pen_away ? 0 : 1))) })),
+      });
+    }
+    // Ordem estrita: só a rodada atual pode ser simulada.
+    const currentRound = league.current_round || 0;
+    if (round !== currentRound) {
+      return json({ ok: false, error: `Rodada fora de ordem. A rodada atual é ${currentRound}.`, currentRound }, 409);
+    }
+    // A força do time vem do estado guardado no banco, não do cliente.
+    let storedState = null;
+    try { if (league.state_json) storedState = JSON.parse(league.state_json); } catch (e) {}
+    const strengthByName = new Map(((storedState && storedState.teams) || [])
+      .filter((t) => t && t.name)
+      .map((t) => [t.name, Number(t.strength)]));
+    const norm = [];
+    for (const fx of fixtures) {
+      const home = String(fx.home);
+      const away = String(fx.away);
+      const sh = strengthByName.has(home) ? strengthByName.get(home) : +fx.homeStrength;
+      const sa = strengthByName.has(away) ? strengthByName.get(away) : +fx.awayStrength;
+      if (!Number.isFinite(sh) || !Number.isFinite(sa) || sh <= 0 || sa <= 0) {
+        return json({ ok: false, error: `Sem força conhecida para ${home} ou ${away}.` }, 400);
+      }
+      norm.push({ home, away, homeStrength: sh, awayStrength: sa, cup: !!fx.cup });
+    }
     const results = simulateRound(norm);
-    // delete existing round matches
-    await env.DB.prepare('DELETE FROM matches WHERE league_id = ? AND round = ?').bind(league.id, round).run();
-    for (const fx of results) {
-      await env.DB.prepare('INSERT INTO matches (league_id, round, home, away, home_goals, away_goals, pen_home, pen_away, result_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(
-        league.id, round, String(fx.home), String(fx.away), fx.hg, fx.ag, fx.pen ? fx.pen[0] : null, fx.pen ? fx.pen[1] : null, JSON.stringify(fx)
-      ).run();
-    }
-    // advance current round
-    const newRound = Math.max(league.current_round || 0, round + 1);
-    await env.DB.prepare('UPDATE leagues SET current_round = ? WHERE id = ?').bind(newRound, league.id).run();
+    // Gravação em um lote: ou entra a rodada inteira, ou nada.
+    const stmts = results.map((fx) => env.DB.prepare('INSERT INTO matches (league_id, round, home, away, home_goals, away_goals, pen_home, pen_away, result_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(
+      league.id, round, String(fx.home), String(fx.away), fx.hg, fx.ag, fx.pen ? fx.pen[0] : null, fx.pen ? fx.pen[1] : null, JSON.stringify(fx)
+    ));
+    stmts.push(env.DB.prepare('UPDATE leagues SET current_round = ? WHERE id = ? AND current_round = ?').bind(round + 1, league.id, currentRound));
+    await env.DB.batch(stmts);
     return json({ ok: true, round, results });
   }
 
@@ -469,6 +797,8 @@ async function handleApi(request, env, url) {
   if (claimMatch && method === 'POST') {
     const user = await authMiddleware(request, env);
     if (!user) return json({ ok: false, error: 'Não autorizado' }, 401);
+    const limit = await rateLimit(env, request, 'write');
+    if (!limit.ok) return limited(limit.retryAfter);
     const code = claimMatch[1].toUpperCase();
     const league = await env.DB.prepare('SELECT * FROM leagues WHERE code = ?').bind(code).first();
     if (!league) return json({ ok: false, error: 'Liga não encontrada' }, 404);
@@ -542,6 +872,8 @@ async function handleApi(request, env, url) {
   if (stateGetMatch && method === 'PUT') {
     const user = await authMiddleware(request, env);
     if (!user) return json({ ok: false, error: 'Não autorizado' }, 401);
+    const limit = await rateLimit(env, request, 'write');
+    if (!limit.ok) return limited(limit.retryAfter);
     const code = stateGetMatch[1].toUpperCase();
     const league = await env.DB.prepare('SELECT * FROM leagues WHERE code = ?').bind(code).first();
     if (!league) return json({ ok: false, error: 'Liga não encontrada' }, 404);
@@ -552,6 +884,8 @@ async function handleApi(request, env, url) {
     const body = read.body || {};
     const state = body.state;
     if (!state || typeof state !== 'object' || Array.isArray(state)) return json({ ok: false, error: 'state deve ser um objeto' }, 400);
+    const problem = validateLeagueState(state);
+    if (problem) return json({ ok: false, error: `Estado inválido: ${problem}` }, 422);
     const stateJson = JSON.stringify(state);
     if (utf8Size(stateJson) > STATE_MAX_BYTES) return json({ ok: false, error: 'Estado grande demais. O limite da sala é 4 MB.' }, 413);
     // Só o dono do time (ou o criador da liga) grava o estado da sala.
@@ -564,16 +898,15 @@ async function handleApi(request, env, url) {
     }
     const version = body.version;
     const currentRound = body.currentRound;
-    // optimistic concurrency: if version provided and mismatch, return 409
-    if (version !== undefined && version !== null) {
-      if ((league.state_version || 0) !== 0 && version !== league.state_version) {
-        // allow if version is next
-        if (version !== (league.state_version || 0) + 1 && version !== league.state_version) {
-          return json({ ok: false, error: 'Conflito de versão', currentVersion: league.state_version || 0 }, 409);
-        }
-      }
+    if (currentRound != null && (!Number.isInteger(+currentRound) || +currentRound < 0)) {
+      return json({ ok: false, error: 'currentRound inválido' }, 400);
     }
-    const newVersion = (league.state_version || 0) + 1;
+    // Versão estrita: só a próxima versão grava. Qualquer outra recebe 409 e relê o estado.
+    const baseVersion = league.state_version || 0;
+    const newVersion = baseVersion + 1;
+    if (!Number.isInteger(version) || version !== newVersion) {
+      return json({ ok: false, error: 'Conflito de versão', currentVersion: baseVersion }, 409);
+    }
     // O estado anterior fica no banco: os clubes dos outros técnicos humanos
     // não podem ser trocados por quem está gravando agora.
     let stored = null;
@@ -584,7 +917,11 @@ async function handleApi(request, env, url) {
       .map((m) => String(m.team_name || '').trim())
       .filter(Boolean));
     const merged = keepOtherTeams(stored, state, locked);
-    await env.DB.prepare('UPDATE leagues SET state_json = ?, state_version = ?, state_updated_at = datetime(\'now\'), current_round = COALESCE(?, current_round) WHERE id = ?').bind(JSON.stringify(merged), newVersion, (currentRound == null ? null : +currentRound), league.id).run();
+    // A gravação só vale se a versão ainda for a mesma que foi lida.
+    const saved = await env.DB.prepare('UPDATE leagues SET state_json = ?, state_version = ?, state_updated_at = datetime(\'now\'), current_round = COALESCE(?, current_round) WHERE id = ? AND state_version = ?').bind(JSON.stringify(merged), newVersion, (currentRound == null ? null : +currentRound), league.id, baseVersion).run();
+    if (!saved.meta || !saved.meta.changes) {
+      return json({ ok: false, error: 'Conflito de versão', currentVersion: baseVersion }, 409);
+    }
     // broadcast to realtime room (best effort)
     try {
       if (env.REALTIME) {
@@ -595,14 +932,33 @@ async function handleApi(request, env, url) {
     return json({ ok: true, version: newVersion, state: merged });
   }
 
-  // sim match
+  // sim match: na liga a força dos dois times vem do estado guardado no banco.
   if (path === '/api/sim/match' && method === 'POST') {
     const user = await authMiddleware(request, env);
     if (!user) return json({ ok: false, error: 'Não autorizado' }, 401);
+    const limit = await rateLimit(env, request, 'write');
+    if (!limit.ok) return limited(limit.retryAfter);
     let body = {};
     try { body = await request.json(); } catch (e) {}
-    const hs = Number(body.homeStrength) || 70;
-    const as = Number(body.awayStrength) || 70;
+    let hs = Number(body.homeStrength) || 70;
+    let as = Number(body.awayStrength) || 70;
+    const leagueCode = String(body.leagueCode || '').trim().toUpperCase();
+    const homeName = String(body.home || '').trim();
+    const awayName = String(body.away || '').trim();
+    if (leagueCode && homeName && awayName) {
+      const league = await env.DB.prepare('SELECT id, state_json FROM leagues WHERE code = ?').bind(leagueCode).first();
+      if (!league) return json({ ok: false, error: 'Liga não encontrada' }, 404);
+      const mem = await env.DB.prepare('SELECT user_id FROM league_members WHERE league_id = ? AND user_id = ?').bind(league.id, user.sub).first();
+      if (!mem) return json({ ok: false, error: 'Você não está nesta liga' }, 403);
+      let storedState = null;
+      try { if (league.state_json) storedState = JSON.parse(league.state_json); } catch (e) {}
+      const byName = new Map(((storedState && storedState.teams) || []).filter((t) => t && t.name).map((t) => [t.name, Number(t.strength)]));
+      if (byName.has(homeName)) hs = byName.get(homeName);
+      if (byName.has(awayName)) as = byName.get(awayName);
+      if (!Number.isFinite(hs) || hs <= 0 || !Number.isFinite(as) || as <= 0) {
+        return json({ ok: false, error: 'Sem força conhecida para os times do jogo.' }, 400);
+      }
+    }
     if (body.cup) {
       const r = simCupTie(hs, as);
       return json({ ok: true, homeGoals: r.hg, awayGoals: r.ag, pen: r.pen, winner: r.winner });

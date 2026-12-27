@@ -122,7 +122,7 @@ const TRAINING = {
   entrosamento: { label: 'Entrosamento', desc: 'Trabalho de conjunto: sobe o ajuste do plano de jogo.', gain: { pas: 0.08 }, cond: -5, fit: 6 },
   tatico: { label: 'Preparação tática', desc: 'Treino de jogadas: sobe o ajuste do plano de jogo.', gain: {}, cond: -4, fit: 8 },
   bolaParada: { label: 'Bola parada', desc: 'Faltas e escanteios: melhora a execução ofensiva e defensiva em lances parados.', gain: { fin: 0.12, def: 0.10, pas: 0.06 }, cond: -4, fit: 4 },
-  goleiros: { label: 'Treino de goleiros', desc: 'Reflexo, saída de gol e reposição: evolução focada nos goleiros.', gain: { def: 0.20, fis: 0.08 }, cond: -5, pos: ['GOL'] },
+  goleiros: { label: 'Treino de goleiros', desc: 'Reflexo, saída de gol e reposição: evolução focada nos goleiros.', gain: { ref: 0.20, mao: 0.15, posg: 0.15, fis: 0.05 }, cond: -5, pos: ['GOL'] },
   jovens: { label: 'Promoção de base', desc: 'Desenvolvimento de jovens: acelera a evolução de atletas com menos de 23 anos.', gain: { pas: 0.10, fin: 0.10, def: 0.10, vel: 0.10, fis: 0.10 }, cond: -5, ageMax: 23 },
   resistencia: { label: 'Resistência e carga', desc: 'Trabalho de carga: melhora a condição física e reduz o desgaste no jogo.', gain: { fis: 0.18, vel: 0.10 }, cond: -8, rest: 6 },
 };
@@ -1183,7 +1183,7 @@ function clubPlayerHTML(club, p, xiSet, line) {
     <div class="row wrap" style="gap:.3rem">${status}<span class="tag">Condição ${p.cond}%</span><span class="tag">Moral ${p.morale}%</span><span class="tag">Forma ${formLabel(p.form)}</span>${clubPlayerTags(p, xiSet || new Set(), mine)}</div>
     ${!mine && !verdict.ok ? `<div class="alert warn" style="margin:0"><span class="ai">🔒</span><span class="grow">O ${esc(club.name)} não quer vender <b>${esc(p.name)}</b> agora: é jogador importante e tem contrato de ${p.contract || 1} ano(s). No meio da temporada a venda costuma ser recusada. Você pode tentar mesmo assim ou pedir empréstimo; no fim da temporada ou com o contrato perto do fim a conversa muda.</span></div>` : ''}
     ${!mine && isWindowOpen() && S.squad.length >= 80 ? `<div class="alert red" style="margin:0"><span class="ai">👥</span><span class="grow">Seu elenco está cheio (80 jogadores). Venda ou empreste alguém antes de contratar.</span></div>` : ''}
-    ${!mine && !isWindowOpen() ? `<div class="alert red" style="margin:0"><span class="ai">🔄</span><span class="grow">A janela está fechada. Você pode ver o elenco e a ficha, mas compras e empréstimos só abrem nas semanas 1–2 e 9–11.</span></div>` : ''}
+    ${!mine && !isWindowOpen() ? `<div class="alert red" style="margin:0"><span class="ai">🔄</span><span class="grow">A janela está fechada. Você pode ver o elenco e a ficha, mas compras e empréstimos só abrem no início e no meio da temporada.</span></div>` : ''}
     <div class="cp-player-grid">
       <div class="stack" style="gap:.28rem">${rows}</div>
       <div class="stack" style="gap:.35rem">
@@ -1276,7 +1276,7 @@ function clubProfileHTML() {
       <input class="inp" id="cp-q" type="search" placeholder="Filtrar por nome ou posição (opcional)..." value="${esc(cv.q || '')}" data-inp="club-q" autocomplete="off">
       <span class="small muted">${tab === 'elenco' ? `${sq.filter((p) => matchQ(p) && matchSector(p)).length} de ${sq.length}` : ''}</span>
     </div>
-    ${!isWindowOpen() ? `<div class="alert red" style="margin:0"><span class="ai">🔄</span><span class="grow">A janela está fechada. Você pode ver o elenco, mas compras e empréstimos só abrem nas semanas 1–2 e 9–11.</span></div>` : ''}
+    ${!isWindowOpen() ? `<div class="alert red" style="margin:0"><span class="ai">🔄</span><span class="grow">A janela está fechada. Você pode ver o elenco, mas compras e empréstimos só abrem no início e no meio da temporada.</span></div>` : ''}
     <div class="cp-body">${body}</div>
     <div class="small muted cp-foot">O clube cuida do próprio elenco: contrata, vende, lista jogadores e muda a escalação ao longo da temporada. Jogador importante com contrato longo pode recusar venda no meio da temporada; você pode tentar de novo no fim da temporada ou quando o contrato estiver acabando.</div>`;
 }
@@ -2175,27 +2175,26 @@ function buildSchedule() {
   const rounds = S && Array.isArray(S.fixtures) && S.fixtures.length ? S.fixtures.length : LEAGUE_ROUNDS;
   for (let r = 0; r < rounds; r++) {
     out.push({ c: 'liga', r });
-    if (r === 2) out.push({ c: 'copa', r: 0 });
-    if (r === 6) out.push({ c: 'copa', r: 1 });
-    if (r === 9) out.push({ c: 'copa', r: 2 });
-    if (r === 4) out.push({ c: 'continental', r: 0 });
-    if (r === 8) out.push({ c: 'continental', r: 1 });
-    if (r === 11) out.push({ c: 'continental', r: 2 });
+    const at = (f) => Math.min(rounds - 1, Math.max(0, Math.floor(rounds * f)));
+    if (r === at(0.14)) out.push({ c: 'copa', r: 0 });
+    if (r === at(0.43)) out.push({ c: 'copa', r: 1 });
+    if (r === at(0.64)) out.push({ c: 'copa', r: 2 });
+    if (r === at(0.28)) out.push({ c: 'continental', r: 0 });
+    if (r === at(0.57)) out.push({ c: 'continental', r: 1 });
+    if (r === at(0.78)) out.push({ c: 'continental', r: 2 });
   }
   return out;
 }
-function makeCup() {
-  const idx = shuffle([0, 1, 2, 3, 4, 5, 6, 7]);
+function makeKnockout() {
+  const n = (S && Array.isArray(S.teams) && S.teams.length) ? S.teams.length : 8;
+  const others = shuffle(Array.from({ length: Math.max(0, n - 1) }, (_, i) => i + 1)).slice(0, 7);
+  const idx = shuffle([0, ...others]);
   const qf = [];
-  for (let i = 0; i < 8; i += 2) { const a = idx[i], b = idx[i + 1]; qf.push(Math.random() < 0.5 ? { home: a, away: b } : { home: b, away: a }); }
+  for (let i = 0; i + 1 < idx.length; i += 2) { const a = idx[i], b = idx[i + 1]; qf.push(Math.random() < 0.5 ? { home: a, away: b } : { home: b, away: a }); }
   return { ties: [qf, [], []], results: [[], [], []], champ: null, userOut: false, elimPhase: null };
 }
-function makeContinental() {
-  const idx = shuffle([0, 1, 2, 3, 4, 5, 6, 7]);
-  const qf = [];
-  for (let i = 0; i < 8; i += 2) { const a = idx[i], b = idx[i + 1]; qf.push(Math.random() < 0.5 ? { home: a, away: b } : { home: b, away: a }); }
-  return { ties: [qf, [], []], results: [[], [], []], champ: null, userOut: false, elimPhase: null };
-}
+function makeCup() { return makeKnockout(); }
+function makeContinental() { return makeKnockout(); }
 function emptyScorers() { return { liga: {}, copa: {} }; }
 function weekEvent(w) { return S && Array.isArray(S.schedule) ? S.schedule[w] || null : null; }
 function matchFixture(w) {
@@ -2287,8 +2286,19 @@ function objectiveFor() {
 }
 function objectiveText() { return OBJECTIVES[S.objective].text; }
 function objectiveMet(pos) { return pos <= OBJECTIVES[S.objective].need; }
-function isWindowOpen() { return S.round <= 1 || (S.round >= 8 && S.round <= 10); }
-function windowText() { return isWindowOpen() ? 'Janela de transferências aberta.' : 'Janela de transferências fechada. Abre nas semanas 1–2 e 9–11 de cada temporada.'; }
+function bankLimit() {
+  const weekly = Math.max(0, sponsorWeeklyTotal()) + Math.max(0, stadiumIncome(S.stadium || 1)) + 250000;
+  return Math.max(10000000, Math.round(weekly * 20 / 100000) * 100000);
+}
+function bankInterest() { return (S.bankLoan || 0) > 0 ? Math.round(S.bankLoan * 0.02) : 0; }
+function isWindowOpen() {
+  const total = (S.schedule && S.schedule.length) || 14;
+  const first = Math.max(2, Math.ceil(total * 0.14));
+  const midStart = Math.floor(total * 0.55);
+  const midLen = Math.max(3, Math.ceil(total * 0.18));
+  return S.round < first || (S.round >= midStart && S.round < midStart + midLen);
+}
+function windowText() { return isWindowOpen() ? 'Janela de transferências aberta.' : 'Janela de transferências fechada. Abre no início e no meio da temporada, proporcional ao tamanho da liga.'; }
 // ===== Salvar / carregar / migrar =====
 function slotKey(n) { return SAVE_PREFIX + n; }
 function migrateV3(o) {
@@ -2493,7 +2503,6 @@ function hydrate(o) {
   if (o.division === undefined) o.division = 1;
   if (o.prevCupChamp === undefined) o.prevCupChamp = null;
   if (o.superCupPending === undefined) o.superCupPending = false;
-  if (o.continental === undefined) o.continental = null;
   if (o.lastUndo === undefined) o.lastUndo = null;
   if (o.challenges === undefined) o.challenges = [];
   if (o.notifLast === undefined) o.notifLast = 0;
@@ -2619,6 +2628,9 @@ function setRaw(k, v) { try { localStorage.setItem(k, v); return true; } catch (
 function delRaw(k) { try { localStorage.removeItem(k); } catch (e) {} }
 function saveCareer(showMsg) {
   if (!S) return false;
+  // Durante a partida ao vivo o estado já sofreu efeitos parciais (lesão, cartão);
+  // salvar agora gravaria meia partida. O save volta no finishMatch (M.ended).
+  if (typeof M !== 'undefined' && M && !M.ended) return false;
   S.savedAt = Date.now();
   S.slot = S.slot || 1;
   let raw = '';
@@ -2842,7 +2854,7 @@ function ensureMetaState(o) {
   ['posWeeks', 'bestPosWeeks', 'deals', 'bestUnbeaten'].forEach((k) => { if (typeof o.track[k] !== 'number' || !isFinite(o.track[k])) o.track[k] = 0; });
 }
 const WEEKLY_CHALLENGES = [
-  { id: 'wc_wins2', name: 'Duas vitórias', desc: 'Vença 2 partidas nesta semana.', target: 2, reward: { cash: 400000, rep: 1 }, check: (ctx) => ctx.winsWeek },
+  { id: 'wc_wins2', name: 'Vitória da semana', desc: 'Vença a partida desta semana.', target: 1, reward: { cash: 400000, rep: 1 }, check: (ctx) => ctx.winsWeek },
   { id: 'wc_clean', name: 'Muralha', desc: 'Não sofra gol na próxima partida.', target: 1, reward: { cash: 300000, rep: 1 }, check: (ctx) => ctx.cleanWeek ? 1 : 0 },
   { id: 'wc_goals3', name: 'Artilheiro', desc: 'Marque 3 gols na próxima partida.', target: 3, reward: { cash: 350000, rep: 1 }, check: (ctx) => ctx.goalsWeek },
   { id: 'wc_pos4', name: 'Top 4', desc: 'Fique entre os 4 primeiros ao fim da rodada.', target: 1, reward: { cash: 500000, rep: 2 }, check: (ctx) => ctx.top4 ? 1 : 0 },
@@ -2856,6 +2868,7 @@ const CAREER_CHALLENGES = [
 ];
 function ensureWeeklyChallenge() {
   if (!S) return;
+  if (S.weeklyChallenge && S.weeklyChallenge.id === 'wc_wins2' && S.weeklyChallenge.target > 1) { S.weeklyChallenge.target = 1; S.weeklyChallenge.name = 'Vitória da semana'; S.weeklyChallenge.desc = 'Vença a partida desta semana.'; }
   if (!S.weeklyChallenge || S.weeklyChallenge.round !== S.round) {
     const c = WEEKLY_CHALLENGES[randi(0, WEEKLY_CHALLENGES.length - 1)];
     S.weeklyChallenge = { id: c.id, name: c.name, desc: c.desc, target: c.target, progress: 0, reward: c.reward, round: S.round, done: false, claimed: false };
@@ -3081,7 +3094,7 @@ function startCareer() {
     fanHappiness: 60, ticketPrice: 100, sponsorDeal: null, bankLoan: 0, favorites: [], gamePlans: {}, theme: readTheme(), tutorialDone: false, merchRevenue: 0,
     dressing: { cohesion: 60, leaders: [], conflicts: [], talks: 0, lastTalkRound: -1, classicWins: 0 }, rivalries: {}, oppStudy: null, classicWins: 0, oppStudies: 0,
     contracts: { renewals: 0, releases: 0, lastRenewRound: -1 }, academy: { level: 1, trained: 0, promoted: 0, lastPromoRound: -1, budget: 0, gems: 0 }, medical: { injuryRisk: 30, rehabProgress: 0, medicalBudget: 0, injuryHistory: 0 },
-    weeklyChallenge: null, challenges: [], division: 1, prevCupChamp: null, superCupPending: false, continental: null, lastUndo: null,
+    weeklyChallenge: null, challenges: [], division: 1, prevCupChamp: null, superCupPending: false, lastUndo: null,
     coachRecord: { seasons: 0, matches: 0, w: 0, d: 0, l: 0, leagueTitles: 0, cupTitles: 0, clubs: [{ name: realName, from: 1, to: null }] },
     history: [], ach: [], jobOffers: [], sacked: false, promises: [], retired: [], seasonSummary: null,
     metas: { claimed: {} }, track: { posWeeks: 0, bestPosWeeks: 0, deals: 0, bestUnbeaten: 0 },
@@ -3392,11 +3405,14 @@ function finishSeason() {
 }
 function acceptJob(idx) {
   const o = S.jobOffers && S.jobOffers[idx]; if (!o) return;
-  const t = S.teams[o.teamIdx]; if (!t || o.teamIdx === 0) return;
+  const t = S.teams[o.teamIdx]; if (!t || o.teamIdx === (S.myClubIdx || 0)) return;
   const old = myClub();
   const newClub = { ...t, isUser: true };
+  // Invariante do jogo: clube do usuário no índice 0 (fixtures, copa e artilharia
+  // referenciam 0). Troca as posições por completo em vez de sobrescrever o clube novo.
   S.teams[o.teamIdx] = { ...old, isUser: false, formation: pick(FORM_KEYS), names: genNames(), plan: makeAiPlan() };
-  S.myClubIdx = o.teamIdx;
+  S.teams[0] = newClub;
+  S.myClubIdx = 0;
   S.clubName = newClub.name; S.strength = newClub.strength;
   S.squad = genSquad(newClub.strength); S.market = genMarket(); S.marketWorldVersion = 2; S.loanOut = [];
   S.formation = '4-4-2'; S.lineup = autoLineup(S.squad, S.formation); S.roles = {}; S.captain = null; S.takers = { pen: null, fk: null, corner: null }; S.fit = 50;
@@ -7418,7 +7434,7 @@ function renderClub() {
   const wage = wageBill();
   const homeInc = roundIncome(true), awayInc = roundIncome(false);
   const upk = upkeepCost();
-  const homeBal = homeInc - wage - upk, awayBal = awayInc - wage - upk;
+  const homeBal = homeInc - wage - upk - bankInterest(), awayBal = awayInc - wage - upk - bankInterest();
   const led = (S.finance && S.finance.ledger) || [];
   const shown = ui.ledgerAll ? led : led.slice(0, 14);
   const sumIn = led.filter((x) => x.amount > 0).reduce((a, x) => a + x.amount, 0);
@@ -7467,7 +7483,7 @@ function renderClub() {
             <button class="btn small primary" data-action="bank-borrow" data-id="10000000">Pegar R$ 10M</button>
             <button class="btn small ghost" data-action="bank-repay" ${S.bankLoan > 0 ? '' : 'disabled'}>Pagar dívida</button>
           </div>
-          <div class="small muted" style="margin-top:.25rem">Empréstimos do banco: 2% de juros por semana. O pagamento é descontado automaticamente da receita semanal.</div>
+          <div class="small muted" style="margin-top:.25rem">Empréstimos do banco: 2% de juros por semana, cobrados uma única vez do caixa e já incluídos no saldo semanal. Limite de crédito pela receita do clube: ${money(bankLimit())}.</div>
           <div class="section-title" style="margin-top:.5rem">Patrocínio e torcida</div>
           <div class="small muted" style="margin-bottom:.35rem">${SPONSOR_SLOT_KEYS.some((k) => S.sponsors[k]) ? 'Contratos ativos: ' + SPONSOR_SLOT_KEYS.filter((k) => S.sponsors[k]).map((k) => esc(S.sponsors[k].name) + ' (' + SPONSOR_SLOTS[k].label.toLowerCase() + ', ' + Math.max(0, S.sponsors[k].weeksLeft) + ' sem)').join(' · ') : 'Nenhum contrato de patrocínio ativo.'}</div>
           <div class="row wrap" style="gap:.3rem">
@@ -8177,7 +8193,7 @@ async function startMatch() {
   M = {
     fx, oppIdx, userIsHome, comp: ev.c, cupRound: ev.c === 'copa' ? ev.r : null,
     minute: 0, userScore: 0, oppScore: 0, posture: 'eq', planKey: S.plan,
-    onField: ids, bench, startIds: ids.slice(), subsLeft: 3, subbedOff: [],
+    onField: ids, bench, startIds: ids.slice(), subsLeft: 5, subbedOff: [],
     trainedWeek: S.trainedRound === S.round,
     callUsed: false, callMinutes: 0, prepKey: (ensurePrep() || {}).key || null,
     stamina: S.trainedRound === S.round ? 100 : 70, oppStamina: 100,
@@ -8220,7 +8236,7 @@ function renderMatchShell() {
         <div class="m-posture" id="m-posture"></div>
         <div class="m-actions">
           <button class="btn" type="button" data-action="match-call" id="m-call">🔥 Pedir raça</button>
-          <button class="btn" type="button" data-action="match-sub-tab" id="m-subbtn">🔄 Substituir (3)</button>
+          <button class="btn" type="button" data-action="match-sub-tab" id="m-subbtn">🔄 Substituir (5)</button>
         </div>
         <div class="m-tabs">
           <button class="m-tab" type="button" data-action="match-tab" data-v="feed" id="mt-feed">Lances</button>
@@ -8292,14 +8308,16 @@ function renderMatchPanel() {
       <div class="p-hint">As mudanças valem na hora: estilo, pressão e ritmo alteram o jogo e o desgaste do time. A postura também pode ser trocada nos botões acima do painel.</div>`;
   }
   if (M.tab === 'subs') {
-    if (M.subsLeft <= 0) return '<div class="p-hint">Você já usou as 3 substituições.</div>';
+    if (M.subsLeft <= 0) return '<div class="p-hint">Você já usou as 5 substituições.</div>';
     const slots = FORMATIONS[S.formation];
     if (M.subOut == null) {
+      const emptySlots = M.onField.map((id, i) => ({ id, i })).filter((x) => !x.id);
       const order = M.onField.map((id, i) => ({ id, i })).filter((x) => x.id).sort((a, b) => {
         const pa = findSquadPlayer(a.id), pb = findSquadPlayer(b.id);
         return (pa ? pa.cond : 100) - (pb ? pb.cond : 100);
       });
       return `<div class="p-title">Quem sai? (${M.subsLeft} restantes)</div>
+        ${emptySlots.map(({ i }) => `<button type="button" class="sub-row" data-action="sub-out" data-v="${i}"><span class="pos ${slots[i] ? slots[i].pos : ''}">${slots[i] ? slots[i].pos : ''}</span><span style="flex:1;min-width:0">🟥 Vaga aberta (expulsão) — colocar reserva</span></button>`).join('')}
         <div class="p-hint" style="margin-bottom:.35rem">Ordenado do mais cansado para o mais inteiro. Toque em um jogador para escolher o reserva.</div>
         ${order.map(({ id, i }) => {
           const p = findSquadPlayer(id);
@@ -8371,7 +8389,7 @@ function matchTab(tab) {
     if (M._wasPaused !== true) { M.paused = false; }
   }
   if (enteringSubs) {
-    if (M.subsLeft <= 0) { toast('Você já usou as 3 substituições.'); updateMatchHud(); return; }
+    if (M.subsLeft <= 0) { toast('Você já usou as 5 substituições.'); updateMatchHud(); return; }
     if (!M.paused) { M._wasPaused = false; M.paused = true; try { clearTimeout(M.timer); } catch (e) {} }
     else { M._wasPaused = true; }
     M.subOut = null;
@@ -8383,7 +8401,7 @@ function matchTab(tab) {
 }
 function matchSubTab() {
   if (!M) return;
-  if (M.subsLeft <= 0) { toast('Você já usou as 3 substituições.'); }
+  if (M.subsLeft <= 0) { toast('Você já usou as 5 substituições.'); }
   if (!M.paused) { M._wasPaused = false; M.paused = true; try { clearTimeout(M.timer); } catch (e) {} } else { M._wasPaused = true; }
   M.tab = 'subs'; M.subOut = null; updateMatchHud();
 }
@@ -8892,6 +8910,8 @@ function halfContinue() {
   const m = M;
   if (!m || m.ended) return;
   $('#m-overlay').classList.remove('show');
+  m.stamina = Math.min(100, (m.stamina || 0) + 12);
+  m.oppStamina = Math.min(100, (m.oppStamina || 0) + 12);
   m.paused = false;
   m.running = true;
   addEvent(m.minute, '▶️ Bola rolando para o segundo tempo!', 'info');
@@ -9199,8 +9219,9 @@ async function applyAfterMatch(m) {
   fin('Folha salarial (jogadores + comissão) · semana ' + (playedWeek + 1), -wage, 'salario');
   fin('Manutenção (estádio, CT, DM, base) · semana ' + (playedWeek + 1), -upk, 'manutencao');
   // Juros do empréstimo bancário
-  if (S.bankLoan > 0) { const interest = Math.round(S.bankLoan * 0.02); S.bankLoan += interest; fin('Juros do empréstimo bancário', -interest, 'outros'); }
-  const net = income + prize - wage - upk;
+  const interest = bankInterest();
+  if (interest > 0) { fin('Juros do empréstimo bancário', -interest, 'outros'); }
+  const net = income + prize - wage - upk - interest;
   try { updateFinanceWeekly(income, prize, wage, upk); } catch (e) {}
   ensureMetaState();
   if (net > 0) { S.track.posWeeks = (S.track.posWeeks || 0) + 1; if (S.track.posWeeks > S.track.bestPosWeeks) S.track.bestPosWeeks = S.track.posWeeks; } else S.track.posWeeks = 0;
@@ -9644,7 +9665,7 @@ const handlers = {
   'staff-praise': () => staffPraise(),
   'staff-bonus': () => staffBonus(),
   'event-answer': (el) => resolveEvent(el.dataset.v),
-  'bank-borrow': (el) => { const amt = +el.dataset.id || 5000000; S.bankLoan = (S.bankLoan || 0) + amt; fin('Empréstimo bancário', amt, 'outros'); saveCareer(false); toast('Empréstimo de ' + money(amt) + ' contratado.'); render(); },
+  'bank-borrow': (el) => { const want = +el.dataset.id || 5000000; const room = Math.max(0, bankLimit() - (S.bankLoan || 0)); const amt = Math.min(want, room); if (amt <= 0) { toast('Limite de crédito atingido (' + money(bankLimit()) + '). Pague parte da dívida para liberar novo empréstimo.'); return; } S.bankLoan = (S.bankLoan || 0) + amt; fin('Empréstimo bancário', amt, 'outros'); saveCareer(false); toast('Empréstimo de ' + money(amt) + ' contratado.' + (amt < want ? ' (limite de crédito: ' + money(bankLimit()) + ')' : '')); render(); },
   'bank-repay': () => { if (!S.bankLoan) return; const amt = Math.min(S.bankLoan, S.cash); S.bankLoan -= amt; fin('Pagamento de empréstimo', -amt, 'outros'); saveCareer(false); toast('Pagamento de ' + money(amt) + ' realizado.'); render(); },
   'ticket-price': (el) => { S.ticketPrice = +el.dataset.id || 100; saveCareer(false); toast('Preço do ingresso: ' + S.ticketPrice + '%.'); render(); },
   'tutorial-done': () => { S.tutorialDone = true; saveCareer(false); toast('Tutorial concluído!'); render(); },

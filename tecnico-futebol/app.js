@@ -6227,6 +6227,7 @@ function render() {
   try { ensureYouth(); ensureScout(); ensureFansState(); ensureSponsorsState(); ensureDressing(); ensureRivalries(); ensureOppStudy(); ensureContracts(); ensureFinanceState(); ensureAcademyState(); ensureMedicalState(); } catch (e) {}
   landing.style.display = 'none';
   shell.hidden = false;
+  try { const mc = myClub(); if (mc && mc.c1) { document.documentElement.style.setProperty('--club', mc.c1); document.documentElement.style.setProperty('--club-2', mc.c2 || mc.c1); } } catch (e) {}
   shell.classList.toggle('in-match', ui.screen === 'match');
   renderTop();
   renderNav();
@@ -6643,7 +6644,7 @@ function renderHome() {
             const h = S.teams[r.homeId], a = S.teams[r.awayId];
             const mineIsHome = r.homeId === 0;
             const ug = mineIsHome ? r.hg : r.ag, og = mineIsHome ? r.ag : r.hg;
-            return `<div class="lrow"><span class="grow"><span class="nm">R${r.round + 1} · ${esc(a.name)} ${r.hg} × ${r.ag} ${esc(h.name)}</span></span>${resTag(ug, og)}</div>`;
+            return `<div class="lrow"><span class="grow"><span class="nm">R${r.round + 1} · ${esc(h.name)} ${r.hg} × ${r.ag} ${esc(a.name)}</span></span>${resTag(ug, og)}</div>`;
           }).join('')}</div>` : '<div class="small muted">Você ainda não jogou nenhuma partida.</div>'}
         </div>
         <div class="card">
@@ -8196,7 +8197,7 @@ async function startMatch() {
     onField: ids, bench, startIds: ids.slice(), subsLeft: 5, subbedOff: [],
     trainedWeek: S.trainedRound === S.round,
     callUsed: false, callMinutes: 0, prepKey: (ensurePrep() || {}).key || null,
-    stamina: S.trainedRound === S.round ? 100 : 70, oppStamina: 100,
+    stamina: S.trainedRound === S.round ? 100 : 92, oppStamina: 100,
     ballX: .5, ballY: .5, adv: 0, possTeam: null, poss: 50,
     vis: { pts: [{ x: .5, y: .5 }], t0: 0, dur: 1, kind: 'idle', team: 'user', push: 0.4, slot: null },
     events: [], goalList: [],
@@ -8220,14 +8221,15 @@ async function startMatch() {
 }
 function renderMatchShell() {
   const u = myClub(), opp = S.teams[M.oppIdx];
+  const homeT = M.userIsHome ? u : opp, awayT = M.userIsHome ? opp : u;
   $('#view').className = 'view match-view';
   $('#view').innerHTML = `
   <div class="mv">
     <header class="mh">
-      <div class="mh-team"><span class="crest" style="${crestStyle(u.name,u.c1,u.c2)}">${esc(u.abbr)}</span><span class="nm">${esc(u.name)}</span></div>
+      <div class="mh-team"><span class="crest" style="${crestStyle(homeT.name,homeT.c1,homeT.c2)}">${esc(homeT.abbr)}</span><span class="nm">${esc(homeT.name)}</span><span class="mh-tag">CASA</span></div>
       <div class="mh-score"><span id="m-us">0</span><span>×</span><span id="m-os">0</span><span class="mh-clock" id="m-clock">0'</span></div>
-      <div class="mh-team right"><span class="nm">${esc(opp.name)}</span><span class="crest" style="${crestStyle(opp.name,opp.c1,opp.c2)}">${esc(opp.abbr)}</span></div>
-      <button class="icon-btn" type="button" data-action="match-pause" id="m-pause" aria-label="Pausar">⏸</button>
+      <div class="mh-team right"><span class="mh-tag">FORA</span><span class="nm">${esc(awayT.name)}</span><span class="crest" style="${crestStyle(awayT.name,awayT.c1,awayT.c2)}">${esc(awayT.abbr)}</span></div>
+      <button class="btn small m-pause-btn" type="button" data-action="match-pause" id="m-pause" aria-label="Pausar">⏸ Pausar</button>
       <button class="icon-btn" type="button" data-action="match-speed" id="m-speed" style="width:auto;padding:0 .45rem;font-size:.68rem;font-weight:900" aria-label="Velocidade">⏩ 2x</button>
     </header>
     <div class="mb">
@@ -8255,8 +8257,8 @@ function updateMatchHud() {
   if (!M || ui.screen !== 'match') return;
   const us = $('#m-us');
   if (!us) return;
-  us.textContent = M.userScore; $('#m-os').textContent = M.oppScore; $('#m-clock').textContent = M.minute + "'";
-  $('#m-pause').textContent = M.paused ? '▶' : '⏸';
+  us.textContent = M.userIsHome ? M.userScore : M.oppScore; $('#m-os').textContent = M.userIsHome ? M.oppScore : M.userScore; $('#m-clock').textContent = M.minute + "'";
+  const pb=$('#m-pause'); pb.textContent = M.paused ? '▶ Continuar' : '⏸ Pausar'; pb.setAttribute('aria-label', M.paused ? 'Continuar' : 'Pausar'); pb.classList.toggle('paused', !!M.paused);
   $('#m-speed').textContent = `⏩ ${M.speed}x`;
   $('#m-posture').innerHTML = POSTURE_KEYS.map((k) => `<button type="button" class="chip ${M.posture === k ? 'on' : ''}" data-action="match-posture" data-v="${k}">${POSTURE_M[k].label}</button>`).join('');
   const cb = $('#m-call');
@@ -8349,6 +8351,8 @@ function showFlash(title, sub) {
   if (!el) return;
   $('#gf-title').textContent = title;
   $('#gf-sub').textContent = sub;
+  el.querySelectorAll('.confetti').forEach((n) => n.remove());
+  if (/GOL/.test(title)) { const cols = ['#fbbf24','#22c55e','#38bdf8','#f472b6','#fff']; for (let i = 0; i < 42; i++) { const c = document.createElement('i'); c.className = 'confetti'; c.style.left = (Math.random()*100)+'%'; c.style.background = cols[i%5]; c.style.animationDelay = (Math.random()*.35)+'s'; c.style.transform = 'rotate('+(Math.random()*360)+'deg)'; el.appendChild(c); } }
   el.classList.add('show');
   const t = $('#gf-title');
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
@@ -8816,8 +8820,8 @@ function tick() {
   const nCer = Math.min(2, cntTrait('cerebro'));
   const nMar = Math.min(3, cntTrait('maratonista'));
   // fôlego: a tática (pressão, ritmo, mentalidade, marcação, transições) muda o desgaste
-  m.stamina = clamp(m.stamina - Math.max(0.22, (0.50 + 0.24 * (eff.drain * po.drain - 1)) * (1 - (fitQ - 55) * 0.003)) * (1 - 0.06 * nMar) * (derby ? 1.05 : 1) * (trained ? 0.94 : 1.35), 15, 100);
-  m.oppStamina = clamp(m.oppStamina - Math.max(0.22, 0.48 * oEff.drain * (0.95 + Math.random() * 0.1)), 15, 100);
+  m.stamina = clamp(m.stamina - Math.max(0.14, (0.32 + 0.16 * (eff.drain * po.drain - 1)) * (1 - (fitQ - 55) * 0.003)) * (1 - 0.06 * nMar) * (derby ? 1.03 : 1) * (trained ? 0.92 : 1.12), 20, 100);
+  m.oppStamina = clamp(m.oppStamina - Math.max(0.14, 0.32 * oEff.drain * (0.95 + Math.random() * 0.1)), 20, 100);
   if (m.callMinutes > 0) m.callMinutes--;
   const fatU = 0.72 + 0.28 * (m.stamina / 100);
   const fatO = 0.72 + 0.28 * (m.oppStamina / 100);
@@ -8828,7 +8832,7 @@ function tick() {
   const nulls = m.onField.filter((x) => !x).length;
   const menF = Math.pow(0.80, nulls + hurtN * 0.5);
   const oppMenF = Math.pow(0.80, m.oppSent || 0);
-  const readyF = trained ? 1.02 : 0.75;
+  const readyF = trained ? 1.02 : 0.93;
   m.uRating = teamRatingFor(m.onField, S.formation);
   const uAtk = m.uRating * menF * fatU * fitF * readyF * po.atk * eff.atk * rm.atk * call * homeF * dressF * (osFx.atk || 1) * derbyF;
   const uDef = m.uRating * menF * fatU * fitF * readyF * po.def * eff.def * rm.def * call * homeF * (1 + 0.03 * nXer) * dressF * (osFx.def || 1) * derbyF;
@@ -8837,7 +8841,7 @@ function tick() {
   const oDef = opp.strength * oppMenF * fatO * oEff.def;
   const oMid = opp.strength * oppMenF * fatO * oEff.mid;
   // quem fica com a bola neste minuto (meio-campo, recuperação e pressão contam)
-  const pUserBall = clamp(0.5 + (uMid - oMid) * 0.010 + (eff.recover - oEff.recover) * 0.04 + (m.possTeam === 'user' ? 0.06 : -0.06) + 0.02 * nCer, 0.25, 0.75);
+  const pUserBall = clamp(0.5 + (uMid - oMid) * 0.016 + (eff.recover - oEff.recover) * 0.04 + (m.possTeam === 'user' ? 0.06 : -0.06) + 0.02 * nCer, 0.25, 0.75);
   const atkIsUser = Math.random() < pUserBall;
   m.possTeam = atkIsUser ? 'user' : 'opp';
   if (atkIsUser) m.stats.uPoss++; else m.stats.oPoss++;
@@ -8845,7 +8849,7 @@ function tick() {
   const tempo = atkIsUser ? TEMPO[pl.tempo].chances : TEMPO[oppPl.tempo].chances;
   const atk = atkIsUser ? uAtk : oAtk * (m.userIsHome ? 0.97 : 1.03);
   const def = atkIsUser ? oDef : uDef;
-  const ratio = clamp(atk / Math.max(20, def), 0.55, 1.8);
+  const ratio = clamp(Math.pow(atk / Math.max(20, def), 1.35), 0.45, 2.1);
   const atkEff = atkIsUser ? eff : oEff;
   const foulsDef = atkIsUser ? oEff.fouls : eff.fouls;
   const pShot = clamp(0.22 * tempo * Math.pow(ratio, 0.9), 0.06, 0.5);
@@ -9244,7 +9248,7 @@ async function applyAfterMatch(m) {
   ensureMetaState();
   if ((S.unbeaten || 0) > (S.track.bestUnbeaten || 0)) S.track.bestUnbeaten = S.unbeaten;
   // Desafio da semana: progresso
-  if (S.weeklyChallenge && !S.weeklyChallenge.claimed) {
+  if (S.weeklyChallenge && !S.weeklyChallenge.claimed && S.weeklyChallenge.round === playedWeek) {
     const wc = S.weeklyChallenge;
     if (wc.id === 'wc_wins2' && userWon) wc.progress = (wc.progress || 0) + 1;
     if (wc.id === 'wc_clean' && og === 0) wc.progress = (wc.progress || 0) + 1;

@@ -167,11 +167,24 @@ const COLORS = [
   { id: 'roxo', c1: '#b07cff', c2: '#4a1e9a' }, { id: 'rosa', c1: '#ff7fb0', c2: '#8a1e52' },
 ];
 const DIFFS = {
-  facil: { label: 'Fácil', strength: 84, cash: 30000000, desc: 'Time forte e caixa cheio.' },
-  normal: { label: 'Normal', strength: 79, cash: 18000000, desc: 'Desafio equilibrado.' },
-  dificil: { label: 'Difícil', strength: 73, cash: 8000000, desc: 'Time modesto e caixa curto.' },
+  facil: { label: 'Fácil', strength: 84, cash: 120000000, desc: 'Time forte e orçamento cheio.' },
+  normal: { label: 'Normal', strength: 79, cash: 75000000, desc: 'Desafio equilibrado.' },
+  dificil: { label: 'Difícil', strength: 73, cash: 45000000, desc: 'Time modesto e orçamento curto.' },
 };
 const DIFF_KEYS = ['facil', 'normal', 'dificil'];
+// Orcamento dos clubes (regra do Nelson): minimo R$ 30 mi, maximo R$ 120 mi,
+// distribuido pela forca/tamanho do clube em degraus de R$ 5 mi (30, 35, 40... 120).
+function clubBudget(strength, name) {
+  const t = clamp(((strength == null ? 75 : strength) - 62) / 30, 0, 1);
+  const jitter = name ? ((hashStr(name + '|budget') % 5) - 2) : 0;
+  const raw = 30 + 90 * Math.pow(t, 1.15) + jitter;
+  return clamp(Math.round(raw / 5) * 5, 30, 120) * 1000000;
+}
+const CLUB_BUDGET_BONUS = { 'Flamengo': 6, 'Palmeiras': 5, 'Corinthians': 4, 'São Paulo': 3, 'Atlético-MG': 3, 'Grêmio': 2, 'Internacional': 2, 'Botafogo': 3, 'Fluminense': 2, 'Santos': 2, 'Cruzeiro': 2, 'Vasco': 1, 'Bahia': 1, 'Real Madrid': 9, 'Barcelona': 8, 'Atlético Madrid': 4, 'Manchester City': 4, 'Liverpool': 5, 'Arsenal': 5, 'Chelsea': 4, 'Manchester United': 4, 'Tottenham Hotspur': 3, 'Newcastle United': 3, 'Paris Saint-Germain': 7, 'Bayern Munich': 7, 'Borussia Dortmund': 4, 'Inter': 5, 'Milan': 4, 'Juventus': 4, 'Napoli': 3, 'Benfica': 4, 'FC Porto': 3, 'Sporting CP': 3, 'Ajax': 3, 'PSV Eindhoven': 3, 'Boca Juniors': 4, 'River Plate': 4, 'Al Hilal': 5, 'Al Nassr': 5, 'Celtic FC': 3, 'Rangers FC': 2 };
+function clubBudgetFor(name, strength, leagueId) {
+  const st = ((name && leagueId) ? worldClubStrength(name, leagueId) : strength) + (CLUB_BUDGET_BONUS[name] || 0);
+  return clubBudget(st, name);
+}
 const OPP_CLUBS = [
   { id: 'aguia', name: 'Águia Real', abbr: 'AGU', c1: '#ffc94d', c2: '#a86a00', strength: 72 },
   { id: 'leoes', name: 'Leões do Norte', abbr: 'LEO', c1: '#ff7b6b', c2: '#7a1f17', strength: 75 },
@@ -480,6 +493,7 @@ function overallOf(p) {
   return clamp(Math.round(p.vel * w.vel + p.fin * w.fin + p.pas * w.pas + p.def * w.def + p.fis * w.fis), 30, 99);
 }
 function valueOf(p) {
+  if (p.legend && p.legendValue) return p.legendValue;
   let v = Math.pow(Math.max(0, p.ovr - 40), 2.15) * 2600;
   if (p.age <= 22) v *= 1.18; else if (p.age >= 31) v *= Math.max(0.35, 1 - (p.age - 30) * 0.12);
   if (p.age <= 23 && p.pot > p.ovr) v *= 1 + (p.pot - p.ovr) * 0.012;
@@ -488,7 +502,7 @@ function valueOf(p) {
 }
 function wageOf(p) { return Math.round(p.ovr * p.ovr * 12 / 100) * 100; }
 function wageDemand(p, mode) {
-  const ask = wageOf(p) * (1 + 0.05 + (p.ovr >= 78 ? 0.12 : 0) + (p.age <= 23 && p.pot > p.ovr + 6 ? 0.08 : 0) + (mode === 'renew' && (p.contract || 0) <= 1 ? 0.08 : 0)) * (0.95 + Math.random() * 0.15);
+  const ask = (p.legend ? (p.wage || wageOf(p)) : wageOf(p)) * (1 + 0.05 + (p.ovr >= 78 ? 0.12 : 0) + (p.age <= 23 && p.pot > p.ovr + 6 ? 0.08 : 0) + (mode === 'renew' && (p.contract || 0) <= 1 ? 0.08 : 0)) * (0.95 + Math.random() * 0.15);
   return Math.round(ask / 100) * 100;
 }
 function refreshPlayer(p) { p.ovr = overallOf(p); p.value = valueOf(p); p.wage = p.wage || wageOf(p); }
@@ -712,6 +726,51 @@ function genWorldMarketPlayers(opts) {
   }
   return out;
 }
+
+// ===== Jogadores lendas: aposentados contrataveis (agentes livres) =====
+const LEGENDS = [
+  ['Pelé','ATA',97,40],['Maradona','MEI',96,40],['Ronaldo Fenômeno','ATA',96,39],['Ronaldinho Gaúcho','MEI',95,38],
+  ['Zidane','MEI',95,40],['Cruyff','ATA',95,39],['Puskás','ATA',95,40],['Di Stéfano','MEI',95,40],
+  ['Beckenbauer','ZAG',95,40],['Zico','MEI',94,40],['Romário','ATA',94,40],['Garrincha','ATA',94,38],
+  ['Eusébio','ATA',94,40],['Van Basten','ATA',94,39],['Platini','MEI',94,40],['Maldini','ZAG',94,40],
+  ['George Best','ATA',94,38],['Yashin','GOL',94,40],['Gerd Müller','ATA',93,39],['Henry','ATA',93,39],
+  ['Buffon','GOL',93,42],['Matthäus','MEI',93,40],['Kaká','MEI',92,38],['Rivaldo','MEI',92,40],
+  ['Rivelino','MEI',92,40],['Shevchenko','ATA',92,40],['Ibrahimović','ATA',92,42],['Iniesta','MEI',92,40],
+  ['Laudrup','MEI',92,40],['Baresi','ZAG',92,40],['Casillas','GOL',92,40],['Kahn','GOL',92,41],
+  ['Jairzinho','ATA',91,39],['Sócrates','MEI',91,39],['Batistuta','ATA',91,40],['Bergkamp','ATA',91,40],
+  ['Del Piero','ATA',91,40],['Totti','MEI',91,40],['Xavi','MEI',91,40],['Pirlo','MEI',91,41],
+  ['Gerrard','MEI',91,40],['Figo','MEI',91,40],['Roberto Carlos','LAT',91,40],['Cannavaro','ZAG',91,40],
+  ['Nesta','ZAG',91,40],['Schmeichel','GOL',91,40],['Rijkaard','ZAG',91,40],['Adriano Imperador','ATA',90,39],
+  ['Falcão','MEI',90,40],['Tostão','ATA',90,39],['Didi','MEI',90,40],['Raúl','ATA',90,40],
+  ['Eto\'o','ATA',90,40],['Drogba','ATA',90,41],['Rooney','ATA',90,39],['Lampard','MEI',90,41],
+  ['Scholes','MEI',90,41],['Nedved','MEI',90,40],['Hagi','MEI',90,40],['Cafu','LAT',90,41],
+  ['Carlos Alberto','LAT',90,40],['Nilton Santos','LAT',90,40],['Puyol','ZAG',90,40],['Vieira','MEI',90,40],
+  ['Stanley Matthews','ATA',90,42],['Bebeto','ATA',89,40],['Careca','ATA',89,40],['Villa','ATA',89,40],
+  ['Lineker','ATA',89,40],['Riquelme','MEI',90,41],['Gérson','MEI',89,40],['Beckham','MEI',89,41],
+  ['Rui Costa','MEI',89,40],['Francescoli','MEI',89,40],['Redondo','MEI',89,40],['Breitner','LAT',89,40],
+  ['Thuram','LAT',89,40],['Djalma Santos','LAT',89,40],['Klose','ATA',88,41],['Owen','ATA',88,40],
+  ['Forlán','ATA',88,41],['Šuker','ATA',88,41],['Valderrama','MEI',88,41],['Júnior','LAT',88,40],
+  ['Aldair','ZAG',88,40],['Lúcio','ZAG',88,41],['Makelele','MEI',88,41],['Taffarel','GOL',88,42],
+  ['Rogério Ceni','GOL',88,42],['Chilavert','GOL',88,42],['Dunga','MEI',87,40],['Mauro Silva','MEI',87,40],
+  ['Dida','GOL',87,41],['Marcos','GOL',87,41],['Higuita','GOL',87,42],
+];
+function legendId(name) { return 'legend-' + hashStr(name).toString(36); }
+function makeLegend(entry) {
+  const [name, pos, ovr, age] = entry;
+  const p = makeSeededPlayer(pos, ovr, hashStr('legend|' + name), { name, age, id: legendId(name), spread: 1, contract: 0 });
+  p.legend = true; p.freeAgent = true; p.listed = true; p.clubIdx = null; delete p.wClub;
+  p.pot = p.ovr; p.cond = 84 + (hashStr(name) % 10); p.morale = 88;
+  p.legendValue = Math.round(Math.max(12000000, Math.pow(Math.max(0, ovr - 76), 2) * 130000) / 100000) * 100000;
+  p.value = p.legendValue;
+  p.wage = Math.round(p.ovr * p.ovr * 28 / 100) * 100;
+  p.trait = 'Lenda';
+  return p;
+}
+function ensureLegendsInMarket() {
+  if (!S || !Array.isArray(S.market)) return;
+  const have = new Set([].concat(S.market, S.squad || [], S.loanOut || []).map((p) => p && p.id));
+  LEGENDS.forEach((e) => { const id = legendId(e[0]); if (!have.has(id)) { S.market.push(makeLegend(e)); have.add(id); } });
+}
 function genMarket(opts) {
   const ctx = marketCtx(opts);
   const out = []; const seen = new Set();
@@ -736,6 +795,12 @@ function genMarket(opts) {
     if (!p || seen.has(p.id)) return;
     if (S && ((S.squad || []).some((x) => x.id === p.id) || (S.loanOut || []).some((x) => x.id === p.id))) return;
     seen.add(p.id); out.push(p);
+  });
+  LEGENDS.forEach((e) => {
+    const id = legendId(e[0]);
+    if (seen.has(id)) return;
+    if (S && ((S.squad || []).some((x) => x.id === id) || (S.loanOut || []).some((x) => x.id === id))) return;
+    seen.add(id); out.push(makeLegend(e));
   });
   return out;
 }
@@ -858,7 +923,7 @@ function genClubSquad(teamName, strength, opts) {
   squad.forEach((p, idx) => { p.listed = (hashStr(teamName + '|listed|' + p.name + '|' + idx) % 100) < 24; });
   if (squad.length > 18 && squad.filter((p) => p.listed).length < 2) squad.slice().sort((a, b) => a.ovr - b.ovr).slice(0, 2).forEach((p) => { p.listed = true; });
   if (squad.length <= 18) squad.forEach((p) => { p.listed = false; });
-  const cash = Math.round((clamp(meta.strength || 75, 60, 92) * 1.9 + 4 + (hashStr(teamName + '|cash') % 18)) * 1000000 / 100000) * 100000;
+  const cash = clubBudgetFor(teamName, meta.strength || 75, meta.leagueId);
   return { name: teamName, country: meta.country, league: meta.league, leagueId: meta.leagueId, strength: Math.round(clamp(strength || meta.strength || 75, 60, 95)), cash, c1: opts.c1 || clubColors(teamName).c1, c2: opts.c2 || clubColors(teamName).c2, squad };
 }
 function aiPickLineup(club) {
@@ -904,7 +969,7 @@ function ensureAiTeamSquad(team, idx) {
   } else {
     team.squad.forEach((p) => { if (!p) return; normalizePlayer(p); p.clubIdx = idx; delete p.wClub; });
   }
-  if (team.cash == null) team.cash = Math.round((clamp(team.strength || 75, 60, 92) * 1.9 + 4) * 1000000);
+  if (team.cash == null) team.cash = clubBudgetFor(team.name, team.strength || 75, S ? S.leagueId : null);
   if (!FORMATIONS[team.formation]) team.formation = '4-4-2';
   return syncAiNames(team);
 }
@@ -962,7 +1027,7 @@ function ensureWorldClub(name, meta) {
   const fresh = new Set(squad.filter((p) => !mkt.has(p.id)).map((p) => p.id));
   squad.forEach((p, idx) => { if (fresh.has(p.id) || p.listed == null) p.listed = (hashStr(name + '|listed|' + p.name + '|' + idx) % 100) < 24; });
   if (squad.length > 18 && squad.filter((p) => p.listed).length < 2) squad.slice().sort((a, b) => a.ovr - b.ovr).slice(0, 2).forEach((p) => { p.listed = true; });
-  const cash = Math.round((clamp(strength, 60, 92) * 1.9 + 4 + (hashStr(name + '|cash') % 18)) * 1000000 / 100000) * 100000;
+  const cash = clubBudgetFor(name, strength, leagueId);
   const club = { name, country, league, leagueId, strength, cash, c1: cc.c1, c2: cc.c2, squad, isWorld: true, formation: ['4-4-2', '4-3-3', '4-2-3-1', '3-5-2'][hashStr(name + '|form') % 4] };
   S.world[name] = club;
   club.lineup = aiPickLineup(club).ids;
@@ -1093,6 +1158,7 @@ function ensureCareerWorld() {
       if (Array.isArray(t.squad) && !t.squad.some((x) => x.id === p.id)) t.squad.push(p);
     }
   });
+  ensureLegendsInMarket();
   relinkPlayers(S);
 }
 function removePlayerFromClubSquad(p) {
@@ -1372,7 +1438,7 @@ function aiWeeklyActivity() {
         }
         movers.push(`${t.name} completou o elenco com jovens da base`);
       }
-      const needBuy = sq.length < 24 || (t.cash > 18000000 && Math.random() < 0.6);
+      const needBuy = sq.length < 24 || (t.cash > 25000000 && Math.random() < 0.6);
       if (needBuy) {
         const targets = [];
         for (let j = 1; j < S.teams.length; j++) {
@@ -1468,7 +1534,7 @@ function aiSeasonTransition() {
       np.listed = false; t.squad.push(np);
     }
     t.squad.forEach((p, idx) => { if (p.loan) return; p.listed = (idx % 4 === 3) || (p.contract != null && p.contract <= 1); if (p.contract == null) p.contract = 2; });
-    t.cash = Math.round(((t.cash || 20000000) + 6000000 + (hashStr(t.name + '|cash|' + S.season) % 6) * 1500000) / 100000) * 100000;
+    t.cash = clamp(clubBudgetFor(t.name, t.strength || 75, S.leagueId) + Math.max(0, Math.min(20000000, (t.cash || 0) * 0.25)), 30000000, 120000000);
     t.formation = pick(FORM_KEYS);
     t.strength = clubStrengthFromSquad(t);
     t.lineup = aiPickLineup(t).ids;
@@ -2578,7 +2644,7 @@ function hydrate(o) {
       t.squad = t.squad.map(normalizePlayer);
       t.squad.forEach((p) => { p.clubIdx = i; delete p.wClub; });
     }
-    if (t.cash == null) t.cash = Math.round((clamp(t.strength || 75, 60, 92) * 1.9 + 4) * 1000000);
+    if (t.cash == null) t.cash = clubBudgetFor(t.name, t.strength || 75, o.leagueId);
     if (!FORMATIONS[t.formation]) t.formation = '4-4-2';
   }
   if (o.marketWorldVersion === undefined) o.marketWorldVersion = 2;
@@ -3135,7 +3201,7 @@ function startCareer() {
   S = {
     version: 4, slot: ui.slot || 1, coach, coachAge: age, clubName: realName, color: color.id, difficulty: diffKey, strength: d.strength,
     country: country || null, leagueId: ui.nc.leagueId || null, leagueName: league ? league.name : null, leagueRounds: fullLeague ? league.rounds : 14, leagueFull: fullLeague, compVersion: 2,
-    cash: d.cash, stadium: 1, board: 62, objective: 'top4',
+    cash: teamObj ? clubBudgetFor(realName, d.strength, ui.nc.leagueId) : clubBudget(d.strength, realName), stadium: 1, board: 62, objective: 'top4',
     round: 0, season: 1, seasonOver: false, champ: null,
     myClubIdx: 0, teams: [user, ...opps], table: [user, ...opps].map(() => ({ p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 })),
     fixtures: makeLeagueFixtures(), resultsByRound: [],
@@ -3341,7 +3407,7 @@ function newSeason() {
   ensureDressing(); S.dressing.conflicts = []; S.dressing.cohesion = clamp(S.dressing.cohesion, 50, 75); S.dressing.lastTalkRound = -1;
   ensureRivalries(); S.oppStudy = null;
   // Aposentadoria de jogadores (35+ anos)
-  const retiring = S.squad.filter((p) => p.age >= 35 && Math.random() < 0.35);
+  const retiring = S.squad.filter((p) => !p.legend && p.age >= 35 && Math.random() < 0.35);
   retiring.forEach((p) => { mail('Aposentadoria', `${p.name} se aposenta`, `${p.name} (${p.pos}, ${p.age} anos) anunciou sua aposentadoria do futebol. Agradecemos pelos serviços prestados!`, false, { link: 'squad' }); });
   S.squad = S.squad.filter((p) => !retiring.includes(p));
   if (S.squad.length < 14) { // reforçar elenco se necessário
@@ -3478,7 +3544,7 @@ function acceptJob(idx) {
   S.weekPrep = null; S.sponsorOffers = []; S.sponsorOffersSeason = 0;
   ensureDressing(); S.dressing.conflicts = []; S.dressing.cohesion = clamp(S.dressing.cohesion, 50, 75); S.dressing.lastTalkRound = -1;
   ensureRivalries(); S.oppStudy = null;
-  S.cash = Math.round((8000000 + Math.max(0, newClub.strength - 70) * 1000000) / 100000) * 100000;
+  S.cash = clubBudgetFor(newClub.name, newClub.strength, S.leagueId);
   S.stadium = clamp(1 + Math.floor((newClub.strength - 70) / 8), 1, 3); S.fac = { training: 2, medical: 2, youth: 2, analysis: 2, goleiros: 2 }; S.works = null;
   S.staff = {}; STAFF_KEYS.forEach((k) => { S.staff[k] = makeStaff(k, randi(52, 68)); });
   S.staffMarket = genStaffMarket();
@@ -7371,6 +7437,8 @@ function renderContinental() {
 }
 function marketPass(p) {
   if (p.clubIdx === 0) return false;
+  if (ui.marketTab === 'legends') { if (!p.legend) return false; }
+  else if (p.legend) return false;
   const club = playerClub(p);
   const cf = ui.marketCountry || 'todos';
   if (cf === 'livre') { if (club) return false; }
@@ -7399,11 +7467,11 @@ function marketSortFn(a, b) {
   }
 }
 function renderMarket() {
-  const tabs = `<div class="tabs" style="margin-bottom:.45rem"><button class="tab ${ui.marketTab === 'buy' ? 'on' : ''}" data-action="market-tab" data-v="buy">Contratar</button><button class="tab ${ui.marketTab === 'sell' ? 'on' : ''}" data-action="market-tab" data-v="sell">Vender e renovar</button><button class="tab ${ui.marketTab === 'loan' ? 'on' : ''}" data-action="market-tab" data-v="loan">Empréstimos</button></div>`;
+  const tabs = `<div class="tabs" style="margin-bottom:.45rem"><button class="tab ${ui.marketTab === 'buy' ? 'on' : ''}" data-action="market-tab" data-v="buy">Contratar</button><button class="tab ${ui.marketTab === 'sell' ? 'on' : ''}" data-action="market-tab" data-v="sell">Vender e renovar</button><button class="tab ${ui.marketTab === 'loan' ? 'on' : ''}" data-action="market-tab" data-v="loan">Empréstimos</button><button class="tab ${ui.marketTab === 'legends' ? 'on' : ''}" data-action="market-tab" data-v="legends">👑 Lendas</button></div>`;
   const win = `<div class="alert ${isWindowOpen() ? 'blue' : 'red'}" style="margin-bottom:.45rem"><span class="ai">🔄</span><span class="grow">${windowText()}${isWindowOpen() ? ' O mercado é mundial: contrate jogadores de qualquer liga e país. Agentes livres negociam direto; jogadores com clube exigem taxa e, se houver disputa, 4 chances de lance. O jogador chega depois do tempo de viagem e é apresentado em coletiva de imprensa.' : ' Renovações, empréstimos, devoluções e vendas também só podem ser assinados com a janela aberta.'}</span></div>`;
   let body = '';
   const marketTip = `<div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">💡</span><div><div class="strong" style="font-size:.85rem">Dica de mercado</div><div class="small muted">Contrate jogadores com potencial alto e idade jovem. Agentes livres não exigem taxa de transferência. Verifique a moral e o condicionamento do jogador antes de contratar.</div></div></div></div>`;
-  if (ui.marketTab === 'buy') {
+  if (ui.marketTab === 'buy' || ui.marketTab === 'legends') {
     const positions = ['TODOS', 'GOL', 'ZAG', 'LAT', 'MEI', 'ATA'];
     ensureMarketSearch(ui.marketQ);
     const list = S.market.filter(marketPass).sort(marketSortFn);
@@ -7411,7 +7479,7 @@ function renderMarket() {
     const sorts = [['ovr', 'Geral'], ['pot', 'Potencial'], ['age', 'Idade'], ['value', 'Valor'], ['wage', 'Salário'], ['contract', 'Contrato'], ['club', 'Clube']];
     const countries = Array.from(new Set(S.market.map((p) => { const c = playerClub(p); return c && c.country ? c.country : null; }).filter(Boolean))).sort((a, b) => a.localeCompare(b));
     const cf = ui.marketCountry || 'todos';
-    body = `<div class="sq-tools">
+    body = `${ui.marketTab === 'legends' ? '<div class="card" style="margin-bottom:.5rem;border-color:rgba(245,197,66,.5)"><div class="strong" style="font-size:.9rem">👑 Jogadores lendas</div><div class="small muted">Lendas aposentadas dispostas a voltar a jogar pelo teu clube. Sem taxa de transferência: paga luvas e um salário de estrela. Overall de lenda, idade de lenda — e não se aposentam de novo.</div></div>' : ''}<div class="sq-tools">
         <input class="inp" id="mk-q" type="search" placeholder="Buscar jogador no mundo inteiro pelo nome..." value="${esc(ui.marketQ || '')}" data-inp="market-q" autocomplete="off">
         <select class="sel" data-inp="market-age">${ages.map(([k, l]) => `<option value="${k}" ${ui.marketAge === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select class="sel" data-inp="market-country"><option value="todos" ${cf === 'todos' ? 'selected' : ''}>Todos os países</option><option value="livre" ${cf === 'livre' ? 'selected' : ''}>Agentes livres</option>${countries.map((c) => `<option value="${esc(c)}" ${cf === c ? 'selected' : ''}>${flagOf(c)} ${esc(c)}</option>`).join('')}</select>
@@ -7426,8 +7494,8 @@ function renderMarket() {
         const disputed = club ? isDisputed(p) : false;
         return `<div class="pcard mk-card" style="cursor:default;flex-wrap:wrap">
           <button type="button" class="ov ${ovClass(p.ovr)}" style="border:none" data-action="player-info" data-id="${p.id}">${p.ovr}</button>
-          <div class="grow"><span class="mk-top"><span class="nm">${esc(p.name)}</span><span class="val">${club ? money(ask || p.value) : 'Livre'}</span></span><span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span>${p.pos2 ? `<span>${p.pos2}</span>` : ''}<span class="tag club">${club ? flagOf(club.country) + ' ' + esc(club.name) : 'Agente livre'}</span>${club && club.league ? `<span class="tag">${esc(club.league)}</span>` : ''}${disputed ? '<span class="tag warn">🔥 Disputado</span>' : ''}${p.scoutDeal ? `<span class="tag trait-tag">🔭 Observado -${p.scoutDeal}%</span>` : ''}${club ? ((p.contract || 1) <= 1 ? '<span class="tag warn">Contrato acaba</span>' : `<span class="tag">Contrato ${p.contract} temp.</span>`) : '<span class="tag">Sem contrato</span>'}</span><span class="mk-stats"><span><i>Potencial</i><b>${p.pot}</b></span><span><i>Salário/sem</i><b>${money(p.wage)}</b></span><span><i>${club ? 'Valor' : 'Vínculo'}</i><b>${club ? money(p.value) : 'Livre'}</b></span></span></div>
-          <div class="mk-acts"><button class="btn ${busy ? '' : 'primary'} small" data-action="buy" data-id="${p.id}" ${busy ? 'disabled' : ''}>${!isWindowOpen() ? 'Janela fechada' : S.squad.length >= 80 ? 'Elenco cheio' : club ? 'Negociar' : 'Negociar contrato'}</button>${club && club.teamIdx != null ? `<button class="btn ghost small" data-action="loan" data-id="${p.id}" ${busy ? 'disabled' : ''}>Empréstimo</button>` : ''}</div>
+          <div class="grow"><span class="mk-top"><span class="nm">${esc(p.name)}</span><span class="val">${club ? money(ask || p.value) : p.legend ? money(p.value) : 'Livre'}</span></span><span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span>${p.pos2 ? `<span>${p.pos2}</span>` : ''}${p.legend ? '<span class="tag trait-tag">👑 Lenda aposentada</span>' : ''}<span class="tag club">${club ? flagOf(club.country) + ' ' + esc(club.name) : p.legend ? 'Sem clube · volta pra jogar' : 'Agente livre'}</span>${club && club.league ? `<span class="tag">${esc(club.league)}</span>` : ''}${disputed ? '<span class="tag warn">🔥 Disputado</span>' : ''}${p.scoutDeal ? `<span class="tag trait-tag">🔭 Observado -${p.scoutDeal}%</span>` : ''}${club ? ((p.contract || 1) <= 1 ? '<span class="tag warn">Contrato acaba</span>' : `<span class="tag">Contrato ${p.contract} temp.</span>`) : '<span class="tag">Sem contrato</span>'}</span><span class="mk-stats"><span><i>Potencial</i><b>${p.pot}</b></span><span><i>Salário/sem</i><b>${money(p.wage)}</b></span><span><i>${club || p.legend ? 'Valor' : 'Vínculo'}</i><b>${club || p.legend ? money(p.value) : 'Livre'}</b></span></span></div>
+          <div class="mk-acts"><button class="btn ${busy ? '' : 'primary'} small" data-action="buy" data-id="${p.id}" ${busy ? 'disabled' : ''}>${!isWindowOpen() ? 'Janela fechada' : S.squad.length >= 80 ? 'Elenco cheio' : club ? 'Negociar' : p.legend ? 'Contratar lenda' : 'Negociar contrato'}</button>${club && club.teamIdx != null ? `<button class="btn ghost small" data-action="loan" data-id="${p.id}" ${busy ? 'disabled' : ''}>Empréstimo</button>` : ''}</div>
         </div>`;
       }).join('') : '<div class="empty-state">🔍<b>Nenhum atleta encontrado</b><span>Limpe a busca ou mude os filtros para ver todos.</span></div>'}</div>`;
   } else if (ui.marketTab === 'loan') {
@@ -10288,7 +10356,7 @@ window.__jogo = {
   METAS, metaContext, metaStatus, metaProgress, claimMeta, metaKey, settleSeasonMetas, userMatchLog, readyMetasCount, trackDeal, cupSemiReached, TALKS, resolveMsgChoice, mail,
   awardCoachXp, coachLevelReq, coachSkillLevel, buySkill,
   sendToDM, returnToSquad, dmSell, openDMDecision, openNextDMDecision, dmProcedures, dmStateOf, markInjury, completeRecovery,
-  genMarket, genWorldMarketPlayers, playerClub, isFreeAgent, isDisputed, rivalInterestFor, auctionBid, negoSatisfaction, negoSeller,
+  genMarket, genWorldMarketPlayers, clubBudget, clubBudgetFor, worldClubStrength, LEGENDS, ensureLegendsInMarket, playerClub, isFreeAgent, isDisputed, rivalInterestFor, auctionBid, negoSatisfaction, negoSeller,
   openArrivalModal, openNextArrival, arrivalAnswer, arrivalPlan, arrivalStatus, progressIntegration, travelWeeksFor, isAbsent, setClubInMarket, clearArrival, renderMarket,
   openClubProfile, clubProfileHTML, ensureWorldClub, ensureCareerWorld, ensureMarketSearch, sellerSaleVerdict, aiWeeklyActivity, aiSeasonTransition, sfx, findAnyPlayer,
   ensureFansState, fansIncomeWeekly, fansTarget, fansSetPlan, fanCampaign, updateFansWeekly, ensureSponsorsState, sponsorWeeklyTotal, genSponsorOffers, ensureSponsorOffers, sponsorSign, sponsorSignDo, sponsorCancelSlot, sponsorCancelDo, tickSponsorsWeekly, makeSponsorOffer, ensurePrep, setWeekPrep, applyWeekPrep,

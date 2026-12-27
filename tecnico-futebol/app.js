@@ -886,6 +886,14 @@ function clubStrengthFromSquad(club) {
   if (arr.length < 11) return club && club.strength != null ? club.strength : 75;
   return Math.round(clamp(arr.slice(0, 11).reduce((a, b) => a + b, 0) / 11, 60, 95));
 }
+function syncAiNames(team) {
+  if (!team || !Array.isArray(team.squad) || !team.squad.length) return team;
+  if (!Array.isArray(team.lineup) || team.lineup.length !== 11 || team.lineup.some((id) => id && !team.squad.some((x) => x.id === id))) team.lineup = aiPickLineup(team).ids;
+  const byId = new Map(team.squad.map((x) => [x.id, x]));
+  const names = team.lineup.map((id) => { const pl = byId.get(id); return pl ? pl.name : null; });
+  if (names.filter(Boolean).length >= 8) team.names = names.map((n, i) => n || (team.names && team.names[i]) || 'Camisa ' + (i + 1));
+  return team;
+}
 function ensureAiTeamSquad(team, idx) {
   if (!team || idx === 0) return team;
   if (!Array.isArray(team.squad) || !team.squad.length) {
@@ -898,7 +906,7 @@ function ensureAiTeamSquad(team, idx) {
   }
   if (team.cash == null) team.cash = Math.round((clamp(team.strength || 75, 60, 92) * 1.9 + 4) * 1000000);
   if (!FORMATIONS[team.formation]) team.formation = '4-4-2';
-  return team;
+  return syncAiNames(team);
 }
 function ensureAllAiSquads() {
   if (!S || !Array.isArray(S.teams)) return;
@@ -2218,11 +2226,17 @@ function addGoal(comp, teamIdx, name, pid) {
   if (teamIdx === 0 && pid) S.goals[pid] = (S.goals[pid] || 0) + 1;
 }
 function pickSimScorer(teamIdx) {
-  const names = (S.teams[teamIdx] && S.teams[teamIdx].names) || [];
-  if (!names.length) return 'Camisa 9';
-  const r = Math.random();
-  const arr = r < 0.58 ? [names[8], names[9], names[10]] : r < 0.88 ? [names[5], names[6], names[7]] : [names[1], names[2], names[3], names[4]];
-  return pick(arr.filter(Boolean));
+  const team = S.teams[teamIdx];
+  let pool = [];
+  if (teamIdx === 0) pool = (S.lineup || []).map(findSquadPlayer).filter(Boolean);
+  else if (team) { ensureAiTeamSquad(team, teamIdx); const byId = new Map((team.squad || []).map((x) => [x.id, x])); pool = (team.lineup || []).map((id) => byId.get(id)).filter(Boolean); }
+  pool = pool.filter((pl) => pl.pos !== 'GOL' && !(pl.inj > 0) && !(pl.susp > 0));
+  if (!pool.length) { const names = (team && team.names) || []; return names.length ? pick(names.slice(1)) : 'Camisa 9'; }
+  const wOf = (pl) => (pl.pos === 'ATA' ? 6 : pl.pos === 'MEI' ? 2.6 : pl.pos === 'LAT' ? 1 : 0.55) * (0.45 + (pl.fin || 60) / 100);
+  let tot = 0; pool.forEach((pl) => { tot += wOf(pl); });
+  let r = Math.random() * tot;
+  for (const pl of pool) { r -= wOf(pl); if (r <= 0) return pl.name; }
+  return pool[pool.length - 1].name;
 }
 function simScorers(comp, teamIdx, goals) { for (let i = 0; i < goals; i++) addGoal(comp, teamIdx, pickSimScorer(teamIdx), null); }
 function artillery(comp, limit, key) {
@@ -8253,7 +8267,7 @@ async function startMatch() {
     paused: false, speed: 2, running: true, ended: false, halfShown: false, justScored: false,
     _wasPaused: false,
     uRating: teamRatingFor(ids, S.formation),
-    oppFormation: opp.formation || '4-4-2', oppNames: opp.names || [], oppPlan: opp.plan || PLAN_DEFS.principal,
+    oppFormation: opp.formation || '4-4-2', oppNames: (ensureAiTeamSquad(opp, oppIdx), opp.names || []), oppPlan: opp.plan || PLAN_DEFS.principal,
     cards: [], cardsCount: { yu: 0, yo: 0, ru: 0, ro: 0 }, yellowInMatch: {}, oppY: {}, expelled: [], newInj: [], injList: [], oppOut: [], oppSent: 0,
     timer: null,
   };
@@ -8618,11 +8632,29 @@ function setVis(m, pts, kind, atkIsUser, push, slot) {
   const last = pts[pts.length - 1];
   m.ballX = last.x; m.ballY = last.y;
 }
-function pickAttacker(m) {
+function takerOf(m, kind) {
+  const conf = S.takers && S.takers[kind] ? findSquadPlayer(S.takers[kind]) : null;
+  if (conf && m.onField.includes(conf.id)) return conf;
+  const attr = kind === 'pen' ? 'fin' : 'pas';
+  const pool = m.onField.map(findSquadPlayer).filter((pl) => pl && pl.pos !== 'GOL');
+  if (!pool.length) return null;
+  return pool.slice().sort((a, b) => ((b[attr] || 0) + (b.fin || 0) * 0.4) - ((a[attr] || 0) + (a.fin || 0) * 0.4))[0];
+}
+function oppTakerOf(m, kind) {
+  const team = S.teams[m.oppIdx];
+  if (!team) return null;
+  ensureAiTeamSquad(team, m.oppIdx);
+  const byId = new Map((team.squad || []).map((x) => [x.id, x]));
+  const pool = (team.lineup || []).map((id, i) => ({ pl: byId.get(id), i })).filter((x) => x.pl && x.pl.pos !== 'GOL' && !(m.oppOut || []).includes(x.i)).map((x) => x.pl);
+  if (!pool.length) return null;
+  const attr = kind === 'pen' ? 'fin' : 'pas';
+  return pool.slice().sort((a, b) => ((b[attr] || 0) + (b.fin || 0) * 0.4) - ((a[attr] || 0) + (a.fin || 0) * 0.4))[0];
+}
+function pickAttacker(m, excludeId) {
   const slots = FORMATIONS[S.formation];
   const cands = [];
   m.onField.forEach((id, i) => {
-    if (!id || !slots[i]) return;
+    if (!id || id === excludeId || !slots[i]) return;
     const p = findSquadPlayer(id); if (!p) return;
     const pos = slots[i].pos;
     if (pos === 'GOL') return;
@@ -8675,14 +8707,15 @@ function matchGoal(m, side, scorer, pid, assist) {
   addEvent(m.minute, `⚽ GOL! ${scorer} (${team.name})${assist ? ' — assistência de ' + assist.name : ''}`, 'goal');
   showFlash('⚽ GOL!', `${team.name} · ${scorer}${assist ? ' (assist. ' + assist.name + ')' : ''} · ${m.minute}'`);
 }
-function doShot(m, atkIsUser) {
+function doShot(m, atkIsUser, opts) {
+  opts = opts || {};
   const dir = atkIsUser ? 1 : -1;
   const pts = buildMovePts(m, atkIsUser, 'shot');
   if (atkIsUser) {
     const pl = curPlan(); const eff = planEffect(pl);
-    const sh = pickAttacker(m);
+    const sh = opts.shooter ? { slot: m.onField.indexOf(opts.shooter.id), p: opts.shooter } : pickAttacker(m, opts.assist ? opts.assist.id : null);
     m.stats.uShots++;
-    const shoot = sh.p ? (sh.p.fin * 0.62 + sh.p.vel * 0.16 + sh.p.pas * 0.22) : 66;
+    const shoot = sh.p ? (sh.p.fin * 0.62 + sh.p.vel * 0.16 + sh.p.pas * 0.22) + (opts.quality || 0) : 66;
     const onT = clamp(0.34 + (shoot - 65) * 0.005 + (eff.chances - 1) * 0.03, 0.2, 0.56);
     const gkOpp = S.teams[m.oppIdx].strength - 4;
     let conv = clamp(0.335 + (shoot - 66) * 0.005 - (gkOpp - 74) * 0.004, 0.16, 0.52);
@@ -8691,7 +8724,7 @@ function doShot(m, atkIsUser) {
       m.stats.uOn++;
       if (Math.random() < conv) {
         pts.push({ x: 0.995, y: 0.5 + (Math.random() - .5) * 0.2 });
-        matchGoal(m, 'user', sh.p ? sh.p.name : 'Camisa 9', sh.p ? sh.p.id : null, pickAssist(m, sh.slot));
+        matchGoal(m, 'user', sh.p ? sh.p.name : 'Camisa 9', sh.p ? sh.p.id : null, opts.assist || pickAssist(m, sh.slot));
         setVis(m, pts, 'goal', true, 0.95, sh.slot); return;
       }
       m.stats.oSaves++;
@@ -8706,12 +8739,12 @@ function doShot(m, atkIsUser) {
   } else {
     const opp = S.teams[m.oppIdx];
     m.stats.oShots++;
-    const shoot = opp.strength * 0.95;
+    const shoot = opp.strength * 0.95 + (opts.quality || 0);
     const onT = clamp(0.33 + (shoot - 74) * 0.005, 0.2, 0.52);
     const gk = gkOf(m);
     let conv = clamp(0.335 + (shoot - 76) * 0.005 - (gk - 72) * 0.004, 0.16, 0.52);
     if ((m.onField || []).map(findSquadPlayer).some((x) => x && x.pos === 'GOL' && traitOf(x) === 'muralha')) conv = Math.max(0.1, conv - 0.06);
-    const shooter = pickOppShooter(m);
+    const shooter = opts.shooterName || pickOppShooter(m);
     if (Math.random() < onT) {
       m.stats.oOn++;
       if (Math.random() < conv) {
@@ -8736,13 +8769,16 @@ function doCorner(m, atkIsUser) {
   const pts = buildMovePts(m, atkIsUser, 'corner');
   pts.push({ x: dir > 0 ? 0.985 : 0.015, y: Math.random() < 0.5 ? 0.04 : 0.96 });
   const teamName = atkIsUser ? myClub().name : S.teams[m.oppIdx].name;
-  if (Math.random() < 0.16) {
+  const taker = atkIsUser ? takerOf(m, 'corner') : oppTakerOf(m, 'corner');
+  const pas = taker ? taker.pas : 68;
+  const chance = clamp(0.10 + (pas - 65) * 0.003, 0.06, 0.30);
+  if (Math.random() < chance) {
     setVis(m, pts, 'corner', atkIsUser, 0.9, null);
-    addEvent(m.minute, `🚩 Escanteio para o ${teamName}... e a bola é cabeceada na área!`, 'shot');
-    doShot(m, atkIsUser);
+    addEvent(m.minute, `🚩 ${taker ? taker.name + ' cobra o escanteio' : 'Escanteio'} para o ${teamName}... e a bola é cabeceada na área!`, 'shot');
+    doShot(m, atkIsUser, atkIsUser ? { assist: taker, quality: (pas - 70) * 0.12 } : { quality: (pas - 70) * 0.12 });
     return;
   }
-  addEvent(m.minute, `🚩 Escanteio para o ${teamName}.`, 'info');
+  addEvent(m.minute, `🚩 Escanteio para o ${teamName}${taker ? ', cobrado por ' + taker.name : ''}.`, 'info');
   setVis(m, pts, 'corner', atkIsUser, 0.85, null);
 }
 function doOffside(m, atkIsUser) {
@@ -8755,9 +8791,8 @@ function doOffside(m, atkIsUser) {
 function doPenalty(m, atkIsUser) {
   if (atkIsUser) {
     m.stats.uShots++;
-    const tp = S.takers && S.takers.pen ? findSquadPlayer(S.takers.pen) : null;
-    const taker = tp && m.onField.includes(tp.id) ? tp : pickAttacker(m).p;
-    const takerFin = taker ? taker.fin : 68;
+    const taker = takerOf(m, 'pen');
+    const takerFin = taker ? taker.fin * 0.7 + taker.pas * 0.3 : 68;
     const gk = S.teams[m.oppIdx].strength - 4;
     const conv = clamp(0.76 + (takerFin - 70) * 0.004 - (gk - 72) * 0.003, 0.58, 0.9);
     addEvent(m.minute, `⚠️ PÊNALTI para o ${myClub().name}!`, 'goal');
@@ -8774,9 +8809,11 @@ function doPenalty(m, atkIsUser) {
     }
   } else {
     m.stats.oShots++;
-    const shooter = (m.oppNames || [])[9] || 'Camisa 9';
+    const oppTaker = oppTakerOf(m, 'pen');
+    const shooter = oppTaker ? oppTaker.name : ((m.oppNames || [])[9] || 'Camisa 9');
     const gk = gkOf(m);
-    const conv = clamp(0.76 + (S.teams[m.oppIdx].strength - 76) * 0.004 - (gk - 72) * 0.003, 0.58, 0.9);
+    const penQ = oppTaker ? oppTaker.fin * 0.7 + oppTaker.pas * 0.3 : S.teams[m.oppIdx].strength;
+    const conv = clamp(0.76 + (penQ - 72) * 0.004 - (gk - 72) * 0.003, 0.58, 0.9);
     addEvent(m.minute, `⚠️ PÊNALTI para o ${S.teams[m.oppIdx].name}!`, 'card');
     const pts = [{ x: m.ballX, y: m.ballY }, { x: 0.5, y: 0.5 }, { x: 0.16, y: 0.5 + (Math.random() - .5) * 0.3 }];
     if (Math.random() < conv) {
@@ -8815,7 +8852,12 @@ function doFoul(m, atkIsUser) {
   addEvent(m.minute, `Falta do ${defTeam} sobre o ${atkTeam}.`, 'info');
   setVis(m, pts, 'foul', atkIsUser, 0.45, null);
   foulCardFor(m, !atkIsUser);
-  if (Math.random() < 0.085) { addEvent(m.minute, `🎯 Cobrança de falta perigosa para o ${atkTeam}!`, 'shot'); doShot(m, atkIsUser); }
+  if (Math.random() < 0.085) {
+    const fk = atkIsUser ? takerOf(m, 'fk') : oppTakerOf(m, 'fk');
+    addEvent(m.minute, `🎯 Cobrança de falta perigosa para o ${atkTeam}${fk ? ' — ' + fk.name + ' na bola' : ''}!`, 'shot');
+    if (atkIsUser) doShot(m, true, { shooter: fk, quality: fk ? (fk.pas - 70) * 0.15 : 0 });
+    else doShot(m, false, { shooterName: fk ? fk.name : null, quality: fk ? (fk.pas - 70) * 0.15 : 0 });
+  }
 }
 function doLost(m, atkIsUser) {
   const pts = buildMovePts(m, atkIsUser, 'lost');
@@ -10202,7 +10244,7 @@ window.__jogo = {
   openNego, negoOffer, negoPay, negoTry, negoConfirm, openRenew, renewOffer, hireStaffDo, fireStaffDo, upgradeFacilityDo,
   openLoan, loanDiscount, loanConfirm, loanOutOpen, loanOutDo, loanReturn, loanReturnDo, negoSwapOpen, negoSwapPick, negoSwapTry, wageCost, seasonTransition,
   applyTraining, skill: null, planEffect, curPlan, planNotes, roleMods, teamRatingFor, wageBill, roundIncome, upkeepCost, squadWage, staffWage, fin,
-  showHalftime, halfContinue, matchGoal, doShot, doCorner, doFoul, doPenalty, doOffside, doLost, tick,
+  showHalftime, halfContinue, matchGoal, doShot, doCorner, doFoul, doPenalty, doOffside, doLost, tick, takerOf, oppTakerOf, pickSimScorer, syncAiNames, ensureAiTeamSquad,
   METAS, metaContext, metaStatus, metaProgress, claimMeta, metaKey, settleSeasonMetas, userMatchLog, readyMetasCount, trackDeal, cupSemiReached, TALKS, resolveMsgChoice, mail,
   awardCoachXp, coachLevelReq, coachSkillLevel, buySkill,
   sendToDM, returnToSquad, dmSell, openDMDecision, openNextDMDecision, dmProcedures, dmStateOf, markInjury, completeRecovery,

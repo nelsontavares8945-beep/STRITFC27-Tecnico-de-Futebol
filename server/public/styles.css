@@ -130,6 +130,12 @@ h1,h2,h3,h4,p{margin:0;}
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
   border-bottom:1px solid var(--border-strong);box-shadow:0 6px 24px rgba(0,0,0,.4);
 }
+/* Código da sala online: fica sempre visível abaixo da topbar. */
+.roombar{flex:none;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;padding:.2rem .7rem;font-size:.64rem;color:var(--muted);background:rgba(37,99,235,.10);border-bottom:1px solid var(--border);}
+.roombar b{font-size:.78rem;letter-spacing:.12em;color:var(--gold);}
+.roombar .btn{padding:.1rem .45rem;font-size:.62rem;}
+body.light-theme .roombar{background:rgba(37,99,235,.07);}
+#shell.in-match .roombar{display:none;}
 .brand-mini{font-weight:900;letter-spacing:.06em;font-size:.92rem;background:linear-gradient(90deg,var(--primary),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap;}
 .tb-club{display:inline-flex;align-items:center;gap:.4rem;font-weight:700;font-size:.8rem;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:999px;padding:.2rem .6rem .2rem .25rem;max-width:11rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;backdrop-filter:blur(6px);}
 .tb-cash{font-weight:900;color:var(--gold);font-size:.84rem;white-space:nowrap;text-shadow:0 1px 8px rgba(245,197,66,.25);}
@@ -646,6 +652,7 @@ body.light-theme {
 }
 body.light-theme .card { background: linear-gradient(165deg, rgba(255,255,255,.9), rgba(245,248,252,.95)); }
 body.light-theme .landing-card { background: linear-gradient(165deg, rgba(255,255,255,.95), rgba(240,245,250,.98)); }
+body.light-theme .roombar { color: #475569; }
 body.light-theme .topbar { background: linear-gradient(180deg, rgba(255,255,255,.95), rgba(245,248,252,.98)); }
 body.light-theme .drawer { background: linear-gradient(175deg, rgba(255,255,255,.98), rgba(240,245,250,.99)); }
 body.light-theme .modal-card { background: linear-gradient(165deg, rgba(255,255,255,.98), rgba(245,248,252,.99)); }

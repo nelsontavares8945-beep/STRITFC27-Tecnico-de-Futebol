@@ -1816,6 +1816,23 @@ function updateRow(idx, gf, ga) {
   row.p++; row.gf += gf; row.ga += ga;
   if (gf > ga) row.w++; else if (gf === ga) row.d++; else row.l++;
 }
+// Recalcula a tabela a partir de todos os resultados guardados.
+// Assim os dois técnicos chegam aos mesmos números, mesmo com índices de clube diferentes.
+function rebuildLeagueTableFromResults() {
+  if (!S || !Array.isArray(S.table) || !Array.isArray(S.teams)) return;
+  const idx = {};
+  S.teams.forEach((t, i) => { if (t && t.name) idx[t.name] = i; });
+  S.table = S.teams.map(() => ({ p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 }));
+  (S.resultsByRound || []).forEach((rd) => {
+    (rd || []).forEach((r) => {
+      if (!r) return;
+      const hi = (r.homeName && idx[r.homeName] != null) ? idx[r.homeName] : r.homeId;
+      const ai = (r.awayName && idx[r.awayName] != null) ? idx[r.awayName] : r.awayId;
+      if (hi == null || ai == null || !S.table[hi] || !S.table[ai]) return;
+      updateRow(hi, r.hg, r.ag); updateRow(ai, r.ag, r.hg);
+    });
+  });
+}
 function sortedTable() {
   if (S.leagueFull && S.country && S.leagueId && typeof SFC_COMP !== 'undefined') {
     try {
@@ -1890,10 +1907,14 @@ async function fetchWithTimeout(url, opts, ms) {
     clearTimeout(t);
   }
 }
-async function fetchSimMatch(hs, as, cup) {
+async function fetchSimMatch(hs, as, cup, home, away, leagueCode) {
   const tok = sfcToken();
   if (!tok) throw new Error('no-token');
-  const r = await fetchWithTimeout(sfcApiBase() + '/api/sim/match', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ homeStrength: hs, awayStrength: as, cup: !!cup }) }, SFC_SIM_TIMEOUT);
+  // Os nomes dos times vão junto: na liga o servidor lê a força do banco, não daqui.
+  const payload = { homeStrength: hs, awayStrength: as, cup: !!cup };
+  if (home && away) { payload.home = home; payload.away = away; }
+  if (leagueCode) payload.leagueCode = leagueCode;
+  const r = await fetchWithTimeout(sfcApiBase() + '/api/sim/match', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify(payload) }, SFC_SIM_TIMEOUT);
   if (!r.ok) throw new Error('sim-match-failed');
   return r.json();
 }
@@ -1903,6 +1924,11 @@ async function fetchSimulateRound(code, round, fixtures) {
   const r = await fetchWithTimeout(sfcApiBase() + '/api/leagues/' + encodeURIComponent(code) + '/simulate-round', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ round: round, fixtures: fixtures }) }, SFC_SIM_TIMEOUT);
   if (!r.ok) throw new Error('simulate-round-failed');
   return r.json();
+}
+async function sfcClaimFixture(code, comp, phase, home, away, season) {
+  const tok = sfcToken();
+  if (!tok || !code) throw new Error('no-league');
+  return sfcLeaguesRequest('/api/leagues/' + encodeURIComponent(code) + '/claim', { method: 'POST', body: JSON.stringify({ comp, phase, home, away, season: season || 0 }) });
 }
 async function sfcLeaguesRequest(path, opts) {
   const tok = sfcToken();
@@ -1936,36 +1962,145 @@ function sfcLeagueStateVersion(code) {
 function sfcSetLeagueStateVersion(code, v) {
   try { localStorage.setItem('sfc_league_state_ver_' + code, String(v || 0)); } catch (e) {}
 }
-function sfcBuildSharedLeagueState() { return (typeof buildSharedLeagueState === 'function' && S) ? buildSharedLeagueState(S) : null; }
+function sfcBuildSharedLeagueState() {
+  if (typeof buildSharedLeagueState !== 'function' || !S) return null;
+  const st = buildSharedLeagueState(S);
+  // O seu clube viaja com a formação e o estilo de jogo escolhidos. Se o outro técnico
+  // não estiver online, a IA joga com o seu time usando exatamente isso.
+  try {
+    const i = S.myClubIdx || 0;
+    if (st && st.teams && st.teams[i]) {
+      st.teams[i].formation = S.formation || st.teams[i].formation;
+      const pl = (S.plans && S.plans[S.plan]) || (S.plans && S.plans.principal) || null;
+      if (pl) st.teams[i].plan = JSON.parse(JSON.stringify(pl));
+    }
+  } catch (e) {}
+  return st;
+}
 function sfcHydrateSharedLeagueState(state, targetName) { if (!S || !state || typeof hydrateSharedLeagueState !== 'function') return; hydrateSharedLeagueState(S, state, targetName, (typeof genSquad === 'function' ? genSquad : null)); }
+// Jogo do técnico na semana (nome dos dois clubes), lido do estado local antes do merge.
+function sfcUserFixtureFor(round) {
+  try {
+    const ev = weekEvent(round);
+    if (!ev || !S || !S.teams) return null;
+    if (ev.c === 'liga') {
+      const fx = matchFixture(round);
+      if (!fx || !S.teams[fx.home] || !S.teams[fx.away]) return null;
+      return { c: 'liga', r: ev.r, home: S.teams[fx.home].name, away: S.teams[fx.away].name };
+    }
+    const cupObj = ev.c === 'continental' ? S.continental : S.cup;
+    const ties = (cupObj && cupObj.ties && cupObj.ties[ev.r]) || [];
+    const fx = ties.find((t) => t && (t.home === 0 || t.away === 0));
+    if (!fx || !S.teams[fx.home] || !S.teams[fx.away]) return null;
+    return { c: ev.c, r: ev.r, home: S.teams[fx.home].name, away: S.teams[fx.away].name };
+  } catch (e) { return null; }
+}
+// Resultado desse confronto já presente no estado vindo do servidor.
+function sfcResultInSharedState(state, wk) {
+  try {
+    let list = null;
+    if (wk.c === 'liga') list = state.resultsByRound && state.resultsByRound[wk.r];
+    else {
+      const cup = wk.c === 'continental' ? state.continental : state.cup;
+      list = cup && cup.results && cup.results[wk.r];
+    }
+    if (!Array.isArray(list) || !list.length) return null;
+    return list.find((r) => r && r.homeName === wk.home && r.awayName === wk.away) || null;
+  } catch (e) { return null; }
+}
+function sfcResultAlreadyLocal(wk) {
+  try {
+    let list = null;
+    if (wk.c === 'liga') list = (S.resultsByRound && S.resultsByRound[wk.r]) || [];
+    else {
+      const cup = wk.c === 'continental' ? S.continental : S.cup;
+      list = (cup && cup.results && cup.results[wk.r]) || [];
+    }
+    return list.some((r) => r && S.teams[r.homeId] && S.teams[r.awayId] && S.teams[r.homeId].name === wk.home && S.teams[r.awayId].name === wk.away);
+  } catch (e) { return false; }
+}
+// Aviso: a sala avançou de semana porque o outro técnico já jogou o jogo do seu time.
+function sfcShowPlayedByRivalNotice(wk, res) {
+  const compLabel = wk.c === 'liga' ? 'Campeonato' : (wk.c === 'copa' ? 'Copa' : 'Continental');
+  const pen = res.pen && res.pen.length === 2 ? ` (pênaltis ${res.pen[0]} × ${res.pen[1]})` : '';
+  const score = `${esc(wk.home)} ${res.hg} × ${res.ag} ${esc(wk.away)}${pen}`;
+  openModal(`<h3>Jogo da semana já jogado</h3><div class="m-desc"><p>O outro técnico já jogou o jogo desta semana (${compLabel}) entre o seu time e o dele. Você não precisa jogar essa partida.</p><p><b>${score}</b></p><p>O resultado já está na tabela da sala e a competição avançou para a semana ${S.round + 1}. Veja o resultado no calendário.</p></div><div class="m-actions"><button class="btn primary small" data-action="shared-played-ok">Entendi</button></div>`);
+}
 function sfcApplySharedState(state, targetName, version) {
   if (!state) return;
+  // Não troca a rodada no meio da sua partida: a sua partida ainda é a da rodada atual.
+  const liveRound = (typeof M !== 'undefined' && M && !M.ended && ui.screen === 'match') ? S.round : null;
+  const prevRound = S.round;
+  const prevWk = liveRound == null ? sfcUserFixtureFor(prevRound) : null;
+  const prevPlayed = prevWk ? sfcResultAlreadyLocal(prevWk) : true;
   sfcHydrateSharedLeagueState(state, targetName);
+  if (liveRound != null) S.round = liveRound;
   try { if (typeof ensureAllAiSquads === 'function') ensureAllAiSquads(); } catch (e) {}
   try { if (typeof ensureLineup === 'function') ensureLineup(); } catch (e) {}
   if (typeof version === 'number') sfcSetLeagueStateVersion(sfcLeagueCode(), version);
+  // A formação ativa do jogador manda no clube dele, não a cópia vinda do servidor.
+  try { const i = S.myClubIdx || 0; if (S.teams && S.teams[i] && FORMATIONS[S.formation]) S.teams[i].formation = S.formation; } catch (e) {}
   render();
+  // O outro técnico jogou o jogo desta semana e a sala avançou. Sem isso o jogador
+  // só via a semana passar, sem nenhuma explicação.
+  if (prevWk && !prevPlayed && typeof S.round === 'number' && S.round > prevRound) {
+    const res = sfcResultInSharedState(state, prevWk);
+    if (res) { try { sfcShowPlayedByRivalNotice(prevWk, res); } catch (e) {} }
+  }
 }
-let sfcWs = null;
+let sfcWs = null; // legacy, unused
+let sfcRt = null;
+let sfcPollTimer = null;
+function sfcStartPolling() {
+  if (sfcPollTimer) return;
+  sfcPollTimer = setInterval(() => {
+    try { if (S && sfcToken() && sfcLeagueCode()) sfcPullLeagueState(); } catch (e) {}
+  }, 20000);
+}
+function sfcStopPolling() {
+  if (!sfcPollTimer) return;
+  clearInterval(sfcPollTimer);
+  sfcPollTimer = null;
+}
+// O servidor devolve só o caminho do WebSocket; aqui ele é ligado ao mesmo
+// endereço de API que o jogo já usa (funciona atrás de proxy e em HTTPS).
+function sfcWsUrl(path) {
+  try {
+    const base = sfcApiBase() || location.origin;
+    const u = new URL(path, base + '/');
+    u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+    return u.toString();
+  } catch (e) { return path; }
+}
 function sfcConnectWs() {
-  if (sfcWs && sfcWs.readyState <= 1) return;
   const tok = sfcToken(); const code = sfcLeagueCode();
   if (!tok || !code) return;
-  const base = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+  if (typeof connectRealtime !== 'function') { sfcStartPolling(); return; }
+  // close previous connection if league changed
+  if (sfcRt) { try { sfcRt.close(); } catch (e) {} sfcRt = null; }
   try {
-    sfcWs = new WebSocket(base + '/ws?token=' + encodeURIComponent(tok));
-    sfcWs.onopen = () => { try { sfcWs.send(JSON.stringify({ type: 'join-room', leagueCode: code })); } catch (e) {} };
-    sfcWs.onmessage = (ev) => {
-      let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
-      if (msg.type === 'league-state-updated' && msg.version != null) {
-        const cur = sfcLeagueStateVersion(code);
-        if (msg.version > cur) { sfcPullLeagueState(); }
-      } else if (msg.type === 'round-simulated') {
-        sfcPullLeagueState();
+    sfcRt = connectRealtime({
+      room: code,
+      headers: { Authorization: 'Bearer ' + tok },
+      websocketUrl: (u) => sfcWsUrl(u),
+      onMessage: (msg) => {
+        if (!msg) return;
+        if (msg.type === 'ready') { sfcPullLeagueState(); return; }
+        if (msg.type === 'broadcast') {
+          const ev = msg.event;
+          if (ev === 'league-state-updated' || ev === 'round-simulated') sfcPullLeagueState();
+          return;
+        }
+        if (msg.type === 'league-state-updated') { sfcPullLeagueState(); return; }
+        if (msg.type === 'round-simulated') { sfcPullLeagueState(); return; }
+      },
+      onStatus: (st) => {
+        // Realtime is the main path. Polling only runs while the connection is down.
+        if (st === 'connected') sfcStopPolling();
+        else if (st === 'disconnected' || st === 'unauthorized') sfcStartPolling();
       }
-    };
-    sfcWs.onclose = () => { sfcWs = null; };
-  } catch (e) { sfcWs = null; }
+    });
+  } catch (e) { sfcRt = null; }
 }
 async function sfcPullLeagueState() {
   if (!S || !sfcToken() || !sfcLeagueCode()) return;
@@ -1991,7 +2126,8 @@ async function sfcPushLeagueState() {
   if (!S || !sfcToken() || !sfcLeagueCode()) return;
   const code = sfcLeagueCode();
   const state = sfcBuildSharedLeagueState();
-  const ver = sfcLeagueStateVersion(code);
+  // O servidor aceita só a versão seguinte à que ele tem (compare-and-swap).
+  const ver = sfcLeagueStateVersion(code) + 1;
   try {
     const d = await sfcSetLeagueState(code, state, ver, S.round);
     if (d && typeof d.version === 'number') sfcSetLeagueStateVersion(code, d.version);
@@ -2016,7 +2152,7 @@ async function simCupTieAsync(fx) {
   let used = false;
   if (tok) {
     try {
-      const d = await fetchSimMatch(h.strength, a.strength, true);
+      const d = await fetchSimMatch(h.strength, a.strength, true, h.name, a.name, sfcLeagueCode());
       hg = d.homeGoals; ag = d.awayGoals; pn = d.pen; w = d.winner === 0 ? fx.home : (d.winner === 1 ? fx.away : (hg > ag ? fx.home : (hg < ag ? fx.away : fx.home)));
       used = true;
     } catch (e) { used = false; }
@@ -2540,7 +2676,10 @@ function loadSlot(n) {
   ensureLineup(); ensureRoles(); syncPlan();
   go('home');
   toast('Carreira carregada.');
-  if (S && S.leagueCode && sfcToken()) { try { sfcConnectWs(); } catch (e) {} sfcPullLeagueState(); }
+  if (S && S.leagueCode && sfcToken()) {
+    try { sfcConnectWs(); } catch (e) {}
+    sfcPullLeagueState();
+  }
   return true;
 }
 function continueCareer() { return loadSlot(ui.slot || 1); }
@@ -2996,7 +3135,7 @@ function startCareer() {
           try { sfcConnectWs(); } catch (e) {}
           try { localStorage.setItem('sfc_team_' + code, realName); } catch (e) {}
           try { await sfcSetTeam(code, realName); } catch (e) { toast('Time indisponível: ' + (e.message || e)); }
-          try { await sfcPushLeagueState(); } catch (e) {}
+          if (joinMode) { try { await sfcPullLeagueState(); } catch (e) {} } else { try { await sfcPushLeagueState(); } catch (e) {} }
           toast(joinMode ? ('Entrou na sala ' + code + '.') : ('Sala online criada: ' + code + '. Compartilhe o código.'));
           render();
         }
@@ -6126,6 +6265,7 @@ function renderTop() {
   $('#tb-cash').textContent = money(S.cash);
   const wk = document.getElementById('tb-week'); if (wk) wk.textContent = S.seasonOver ? 'Temporada encerrada' : `Sem ${Math.min(S.round + 1, S.schedule.length)}/${S.schedule.length}`;
   const inj = document.getElementById('tb-inj'); if (inj) { const n = (S.squad || []).filter((p) => (p.inj || 0) > 0).length; inj.hidden = n === 0; inj.title = n ? `${n} jogador(es) lesionado(s)` : ''; }
+  sfcRenderRoomBar();
   const unread = S.inbox.filter((m) => !m.read).length;
   const b = $('#tb-badge');
   b.textContent = unread > 9 ? '9+' : String(unread);
@@ -6133,6 +6273,37 @@ function renderTop() {
   const sb = document.getElementById('tb-sound');
   if (sb) { sb.textContent = sfx.enabled ? '🔊' : '🔇'; sb.setAttribute('aria-label', sfx.enabled ? 'Som ligado' : 'Som desligado'); sb.title = sfx.enabled ? 'Som ligado' : 'Som desligado'; }
   syncThemeBtn(document.body.classList.contains('light-theme'));
+}
+function sfcRenderRoomBar() {
+  const bar = document.getElementById('roombar');
+  if (!bar) return;
+  const code = (S && S.leagueCode) || '';
+  let online = false;
+  try { online = !!(code && sfcToken()); } catch (e) { online = false; }
+  if (!online) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.hidden = false;
+  bar.innerHTML = `<span>Código da sala:</span> <b id="roombar-code">${esc(code)}</b> <button class="btn small ghost" type="button" data-action="copy-room-code">Copiar código</button>`;
+}
+function sfcCopyRoomCode() {
+  const code = (S && S.leagueCode) || '';
+  if (!code) { toast('Você não está em uma sala online.'); return; }
+  const done = () => toast('Código ' + code + ' copiado.');
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = code; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) { done(); return; }
+    } catch (e) {}
+    try { window.prompt('Copie o código da sala:', code); } catch (e2) { toast('Código da sala: ' + code); }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(done, fallback);
+    return;
+  }
+  fallback();
 }
 function renderNav() {
   const u = myClub();
@@ -6925,9 +7096,13 @@ function renderCalendar() {
     const isCurrent = w === S.round && !S.seasonOver;
     const status = w < S.round ? '<span class="tag">Encerrada</span>' : isCurrent ? '<span class="tag warn">Atual</span>' : '<span class="tag">Próxima</span>';
     const isCup = ev.c === 'copa';
-    const title = isCup ? `Copa · ${CUP_PHASES[ev.r]}` : `Rodada ${ev.r + 1} do Campeonato`;
-    const fxs = (isCup ? (S.cup.ties[ev.r] || []) : (S.fixtures[ev.r] || [])).filter((f) => f && f.home != null && f.away != null);
-    const res = isCup ? (S.cup.results[ev.r] || []) : (S.resultsByRound[ev.r] || null);
+    const isCont = ev.c === 'continental';
+    // Mata-mata (Copa e Continental) lê as chaves e os resultados da própria competição.
+    const ko = isCup ? S.cup : (isCont ? S.continental : null);
+    const isKo = !!(isCup || isCont);
+    const title = isCup ? `Copa · ${CUP_PHASES[ev.r]}` : (isCont ? `Continental · ${CUP_PHASES[ev.r]}` : `Rodada ${ev.r + 1} do Campeonato`);
+    const fxs = ((isKo ? ((ko && ko.ties[ev.r]) || []) : (S.fixtures[ev.r] || []))).filter((f) => f && f.home != null && f.away != null);
+    const res = isKo ? ((ko && ko.results[ev.r]) || []) : (S.resultsByRound[ev.r] || null);
     const mine = fxs.find((f) => f && (f.home === 0 || f.away === 0));
     const notes = [];
     if (w >= S.round && !S.seasonOver) {
@@ -6953,7 +7128,7 @@ function renderCalendar() {
         <span class="cal-chev" aria-hidden="true">${open ? '▴' : '▾'}</span>
       </button>
       ${open ? `<div class="cal-body">
-        <div class="stack" style="gap:.24rem">${fxs.slice(0, 4).map((f) => (isCup ? cupRowHTML(f, res) : fixtureRowHTML(f, res))).join('')}${fxs.length > 4 ? `<button class="btn small ghost" data-action="league-round" data-v="${ev.r}">Ver todos os ${fxs.length} jogos</button>` : ''}</div>
+        <div class="stack" style="gap:.24rem">${fxs.slice(0, 4).map((f) => (isKo ? cupRowHTML(f, res) : fixtureRowHTML(f, res))).join('')}${fxs.length > 4 ? `<button class="btn small ghost" data-action="league-round" data-v="${ev.r}">Ver todos os ${fxs.length} jogos</button>` : ''}</div>
         ${notes.length ? `<div class="small muted" style="margin-top:.3rem">${notes.join(' · ')}</div>` : ''}
         ${isCurrent && mine ? `<div class="row wrap" style="margin-top:.45rem"><button class="btn gold small" data-action="go" data-screen="prematch">Preparar partida ▶</button><button class="btn small ghost" data-action="go" data-screen="lineup">Ajustar escalação</button><span class="small muted">${mine.home === 0 ? 'Em casa' : 'Fora de casa'}</span></div>` : ''}
       </div>` : ''}
@@ -7969,7 +8144,7 @@ function remapFormation(ids, formation) {
   }
   return out;
 }
-function startMatch() {
+async function startMatch() {
   if (!S || S.seasonOver) { toast('A temporada terminou.'); return; }
   ensureLineup(); ensureRoles(); syncPlan();
   const fx = matchFixture(S.round);
@@ -7983,6 +8158,18 @@ function startMatch() {
   }
   const oppIdx = fx.home === 0 ? fx.away : fx.home;
   const userIsHome = fx.home === 0;
+  // Um jogo entre dois técnicos da sala tem um resultado só. O primeiro a jogar
+  // fica com a partida; o outro vê o resultado na tabela.
+  if (sfcToken() && sfcLeagueCode()) {
+    try {
+      const d = await sfcClaimFixture(sfcLeagueCode(), ev.c, ev.r, S.teams[fx.home].name, S.teams[fx.away].name, S.season);
+      if (d && d.claimed === false) {
+        toast('Este jogo está com o outro técnico. O resultado aparece na tabela da sala.');
+        sfcPullLeagueState();
+        return;
+      }
+    } catch (e) {}
+  }
   sfx.play('whistle');
   const ids = S.lineup.slice();
   const bench = S.squad.filter((p) => !ids.includes(p.id) && !isAbsent(p)).map((p) => p.id);
@@ -8719,6 +8906,8 @@ async function finishMatch() {
   clearTimeout(m.timer);
   clearTimeout(showFlash._t);
   await applyAfterMatch(m);
+  // A rodada já avançou: agora o servidor recebe a tabela e o calendário atualizados.
+  if (S && (S.leagueCode || sfcLeagueCode()) && sfcToken()) { try { await sfcPushLeagueState(); } catch (e) {} }
   try { sfx.play(m.userScore > m.oppScore ? 'win' : m.userScore < m.oppScore ? 'lose' : 'draw'); } catch (e) {}
   try { saveCareer(false); } catch (e) {}
   M = null;
@@ -8780,7 +8969,34 @@ async function applyAfterMatch(m) {
       }
     });
     S.resultsByRound[ref] = results;
-    if (S.leagueCode && sfcToken()) sfcPushLeagueState();
+    // O outro técnico pode ter jogado esta rodada antes de você. Mantém os jogos da IA
+    // que já estão no servidor e troca só o jogo do seu clube pelo resultado real.
+    try {
+      const tok = sfcToken();
+      const code = sfcLeagueCode();
+      const mine = results.find((r) => r.homeId === 0 || r.awayId === 0);
+      if (tok && code && mine) {
+        const d = await sfcGetLeagueState(code);
+        const base = (d && d.state && Array.isArray(d.state.resultsByRound)) ? ((d.state.resultsByRound[ref]) || []) : [];
+        if (base.length && base.length >= results.length - 1) {
+          const nameIdx = {};
+          S.teams.forEach((t, i) => { if (t && t.name) nameIdx[t.name] = i; });
+          const merged = [];
+          base.forEach((r) => {
+            if (!r || !r.homeName || !r.awayName) return;
+            if (r.homeName === mine.homeName && r.awayName === mine.awayName) return;
+            const hi = nameIdx[r.homeName], ai = nameIdx[r.awayName];
+            if (hi == null || ai == null) return;
+            merged.push({ homeId: hi, awayId: ai, hg: r.hg, ag: r.ag, pen: r.pen || null, homeName: r.homeName, awayName: r.awayName });
+          });
+          merged.push(mine);
+          results = merged;
+          S.resultsByRound[ref] = results;
+          rebuildLeagueTableFromResults();
+          if (typeof d.version === 'number') sfcSetLeagueStateVersion(code, d.version);
+        }
+      }
+    } catch (e) {}
   } else {
     const cupObj = comp === 'continental' ? S.continental : S.cup;
     if (!cupObj) { /* noop */ }
@@ -8806,6 +9022,36 @@ async function applyAfterMatch(m) {
       results.push({ homeId: fx.home, awayId: fx.away, hg, ag, pen: pn });
       winners.push(wIdx);
     }
+    // Jogos da copa que o outro técnico já jogou valem para a sala: mantém o resultado
+    // do servidor e troca só o seu confronto.
+    try {
+      const tok = sfcToken();
+      const code = sfcLeagueCode();
+      if (tok && code) {
+        const d = await sfcGetLeagueState(code);
+        const key = comp === 'continental' ? 'continental' : 'cup';
+        const base = (d && d.state && d.state[key] && Array.isArray(d.state[key].results)) ? (d.state[key].results[ref] || []) : [];
+        if (base.length) {
+          const mine = results.find((r) => r.homeId === 0 || r.awayId === 0);
+          const nameOf = (i) => (S.teams[i] && S.teams[i].name) || '';
+          const byPair = new Map();
+          base.forEach((r) => { if (r && r.homeName && r.awayName) byPair.set(r.homeName + ':' + r.awayName, r); });
+          results = results.map((r) => {
+            if (!r) return r;
+            if (mine && r.homeId === mine.homeId && r.awayId === mine.awayId) return r;
+            const s = byPair.get(nameOf(r.homeId) + ':' + nameOf(r.awayId));
+            if (!s) return r;
+            return { homeId: r.homeId, awayId: r.awayId, hg: s.hg, ag: s.ag, pen: s.pen || null };
+          });
+          winners.length = 0;
+          results.forEach((r) => {
+            const w = r.pen ? (r.pen[0] > r.pen[1] ? r.homeId : r.awayId) : (r.hg > r.ag ? r.homeId : (r.hg < r.ag ? r.awayId : r.homeId));
+            winners.push(w);
+          });
+          if (typeof d.version === 'number') sfcSetLeagueStateVersion(code, d.version);
+        }
+      }
+    } catch (e) {}
     cupObj.results[ref] = results;
     if (pen) { userWon = pen[0] > pen[1]; userLost = !userWon; }
     if (ref < 2) {
@@ -9222,6 +9468,7 @@ function changeFormation(f) {
     M.uRating = teamRatingFor(M.onField, S.formation);
     addEvent(M.minute, `📋 Formação alterada para ${f}.`, 'info');
     toast(`Formação ${f} em campo.`);
+    if (S && S.leagueCode && sfcToken()) sfcPushLeagueState();
     updateMatchHud();
     return;
   }
@@ -9232,6 +9479,7 @@ function changeFormation(f) {
   ensureLineup(); ensureRoles(); syncPlan();
   toast(`Formação ${f} aplicada.`);
   saveCareer(false);
+  if (S && S.leagueCode && sfcToken()) sfcPushLeagueState();
   render();
 }
 function lineupSlotTap(i) {
@@ -9294,6 +9542,7 @@ function planSelect(v) {
   }
   toast(`Plano ${PLAN_LABEL[v]} ativo para o próximo jogo.`);
   saveCareer(false);
+  if (S && S.leagueCode && sfcToken()) sfcPushLeagueState();
   render();
 }
 function tacSet(k, v) {
@@ -9312,6 +9561,7 @@ function tacSet(k, v) {
     return;
   }
   saveCareer(false);
+  if (S && S.leagueCode && sfcToken()) sfcPushLeagueState();
   render();
 }
 function trainFocus(v) {
@@ -9376,6 +9626,7 @@ const handlers = {
   'squad-quick': (el) => { ui.squadQuick = el.dataset.v; ui.screen = 'squad'; render(); },
   'player-info': (el) => openPlayerInfo(el.dataset.id),
   'close-modal': () => { ui.clubView = null; closeModal(); },
+  'shared-played-ok': () => { closeModal(); },
   'club-open': (el) => openClubProfile(el.dataset.kind, el.dataset.id),
   'club-player': (el) => { if (ui.clubView) { ui.clubView.pid = el.dataset.id; openModal(clubProfileHTML(), 'wide'); const mc = $('#modal-card'); if (mc) mc.scrollTop = 0; } },
   'club-back': () => { if (ui.clubView) { ui.clubView.pid = null; openModal(clubProfileHTML(), 'wide'); } },
@@ -9612,6 +9863,7 @@ const handlers = {
 handlers['nego-pct'] = (el) => { if (ui.nego) { ui.nego.pct = +el.dataset.id; openModal(negoHTML()); } };
 handlers['nego-years'] = (el) => { if (ui.nego) { ui.nego.years = +el.dataset.id; openModal(negoHTML()); } };
 handlers['player-raise-do'] = () => { if (ui.raisePid) { doRaiseAccept(ui.raisePid); ui.raisePid = null; closeModal(); } };
+handlers['copy-room-code'] = () => sfcCopyRoomCode();
 handlers['connect-online'] = () => {
   const tokEl = document.getElementById('sfc-token-input');
   const codeEl = document.getElementById('sfc-league-input');

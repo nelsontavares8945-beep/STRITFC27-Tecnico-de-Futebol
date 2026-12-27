@@ -10,6 +10,7 @@ Jogo de gerenciamento de clube de futebol para celular na horizontal.
 ## Estrutura
 
 - `tecnico-futebol/` — o jogo (HTML, CSS, JS e dados de clubes, elencos e escudos)
+- `server/` — servidor online em Node.js (login, ligas, WebSocket, simulação e banco). Veja `server/README.md`.
 - `worker.js` e `site-manifest.json` — configuração de hospedagem do site
 
 As carreiras ficam salvas no próprio navegador (armazenamento local).

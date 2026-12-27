@@ -10,12 +10,14 @@ const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, 'stritfc27.db');
 const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA busy_timeout = 5000;');
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
+  is_guest INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS leagues (
@@ -55,6 +57,18 @@ CREATE TABLE IF NOT EXISTS matches (
   simulated_at TEXT NOT NULL DEFAULT (datetime('now')),
   FOREIGN KEY (league_id) REFERENCES leagues(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS match_claims (
+  league_id INTEGER NOT NULL,
+  season INTEGER NOT NULL DEFAULT 0,
+  comp TEXT NOT NULL,
+  phase INTEGER NOT NULL,
+  home TEXT NOT NULL,
+  away TEXT NOT NULL,
+  user_id INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (league_id, season, comp, phase, home, away),
+  FOREIGN KEY (league_id) REFERENCES leagues(id) ON DELETE CASCADE
+);
 `);
 
 // Migration: ensure new columns exist on older databases.
@@ -63,6 +77,10 @@ try {
   if (!cols.includes('state_json')) db.exec('ALTER TABLE leagues ADD COLUMN state_json TEXT;');
   if (!cols.includes('state_version')) db.exec('ALTER TABLE leagues ADD COLUMN state_version INTEGER NOT NULL DEFAULT 0;');
   if (!cols.includes('state_updated_at')) db.exec('ALTER TABLE leagues ADD COLUMN state_updated_at TEXT;');
+} catch (e) { /* ignore */ }
+try {
+  const userCols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
+  if (!userCols.includes('is_guest')) db.exec('ALTER TABLE users ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0;');
 } catch (e) { /* ignore */ }
 
 function genCode() {
@@ -75,7 +93,8 @@ function genCode() {
 const stmts = {
   findUserByName: db.prepare('SELECT * FROM users WHERE username = ?'),
   findUserById: db.prepare('SELECT id, username, created_at FROM users WHERE id = ?'),
-  insertUser: db.prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)'),
+  insertUser: db.prepare('INSERT INTO users (username, password_hash, is_guest) VALUES (?, ?, ?)'),
+  updateUserPassword: db.prepare('UPDATE users SET password_hash = ? WHERE id = ?'),
   findLeagueByCode: db.prepare('SELECT * FROM leagues WHERE code = ?'),
   findLeagueById: db.prepare('SELECT * FROM leagues WHERE id = ?'),
   insertLeague: db.prepare('INSERT INTO leagues (name, code, owner_id) VALUES (?, ?, ?)'),
@@ -88,6 +107,7 @@ const stmts = {
   listOpenLeagues: db.prepare(`SELECT id, name, code, season, status, created_at FROM leagues WHERE status = 'open' ORDER BY created_at DESC LIMIT 50`),
   insertMember: db.prepare('INSERT OR IGNORE INTO league_members (league_id, user_id, team_name) VALUES (?, ?, ?)'),
   removeMember: db.prepare('DELETE FROM league_members WHERE league_id = ? AND user_id = ?'),
+  findMember: db.prepare('SELECT * FROM league_members WHERE league_id = ? AND user_id = ?'),
   listMembers: db.prepare(`
     SELECT m.user_id, m.team_name, m.joined_at, u.username
     FROM league_members m JOIN users u ON u.id = m.user_id
@@ -101,10 +121,12 @@ const stmts = {
   deleteRoundMatches: db.prepare('DELETE FROM matches WHERE league_id = ? AND round = ?'),
   getState: db.prepare('SELECT state_json, state_version, state_updated_at FROM leagues WHERE id = ?'),
   saveState: db.prepare('UPDATE leagues SET state_json = ?, state_version = ?, state_updated_at = datetime(\'now\'), current_round = COALESCE(?, current_round) WHERE id = ?'),
+  findClaim: db.prepare('SELECT * FROM match_claims WHERE league_id = ? AND season = ? AND comp = ? AND phase = ? AND home = ? AND away = ?'),
+  insertClaim: db.prepare('INSERT INTO match_claims (league_id, season, comp, phase, home, away, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)'),
 };
 
-function createUser(username, passwordHash) {
-  const r = stmts.insertUser.run(username, passwordHash);
+function createUser(username, passwordHash, isGuest) {
+  const r = stmts.insertUser.run(username, passwordHash, isGuest ? 1 : 0);
   return stmts.findUserById.get(r.lastInsertRowid);
 }
 
@@ -135,4 +157,19 @@ function saveLeagueState(leagueId, state, version, currentRound) {
   return stmts.getState.get(leagueId);
 }
 
-module.exports = { db, stmts, createUser, createLeague, genCode, getLeagueState, saveLeagueState };
+// Run synchronous work atomically. Any throw rolls everything back.
+function withTransaction(fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch (e) { /* ignore */ }
+    throw err;
+  }
+}
+
+module.exports = {
+  db, stmts, createUser, createLeague, genCode, getLeagueState, saveLeagueState, withTransaction,
+};

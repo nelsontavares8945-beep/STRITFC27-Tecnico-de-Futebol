@@ -63,4 +63,53 @@ const authRateLimiter = createRateLimiter({
   message: 'Muitas tentativas de autenticação. Tente novamente em 15 minutos.'
 });
 
-module.exports = { corsMiddleware, authRateLimiter, createRateLimiter };
+const realtimeRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Muitas conexões em tempo real. Aguarde um instante.'
+});
+
+// Counts failed logins per IP + username and locks the pair for a while.
+function createLoginGuard({ maxFailures = 8, lockMs = 15 * 60 * 1000 } = {}) {
+  const failures = new Map();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [key, rec] of failures) {
+      if (now - rec.start > lockMs) failures.delete(key);
+    }
+  }, 60000).unref();
+
+  function keyOf(req) {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const username = String((req.body && req.body.username) || '').trim().toLowerCase().slice(0, 40);
+    return ip + '|' + username;
+  }
+
+  return {
+    check(req, res, next) {
+      const rec = failures.get(keyOf(req));
+      if (rec && rec.count >= maxFailures) {
+        const left = Math.ceil((lockMs - (Date.now() - rec.start)) / 1000);
+        res.setHeader('Retry-After', String(left));
+        return res.status(429).json({ ok: false, error: `Muitas tentativas de login. Tente de novo em ${Math.ceil(left / 60)} min.` });
+      }
+      next();
+    },
+    fail(req) {
+      const key = keyOf(req);
+      const now = Date.now();
+      const rec = failures.get(key);
+      if (!rec || now - rec.start > lockMs) failures.set(key, { start: now, count: 1 });
+      else rec.count++;
+    },
+    reset(req) {
+      failures.delete(keyOf(req));
+    },
+  };
+}
+
+const loginGuard = createLoginGuard();
+
+module.exports = {
+  corsMiddleware, authRateLimiter, realtimeRateLimiter, createRateLimiter, createLoginGuard, loginGuard,
+};

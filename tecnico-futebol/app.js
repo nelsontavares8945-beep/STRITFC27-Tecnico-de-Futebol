@@ -1907,10 +1907,14 @@ async function fetchWithTimeout(url, opts, ms) {
     clearTimeout(t);
   }
 }
-async function fetchSimMatch(hs, as, cup) {
+async function fetchSimMatch(hs, as, cup, home, away, leagueCode) {
   const tok = sfcToken();
   if (!tok) throw new Error('no-token');
-  const r = await fetchWithTimeout(sfcApiBase() + '/api/sim/match', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ homeStrength: hs, awayStrength: as, cup: !!cup }) }, SFC_SIM_TIMEOUT);
+  // Os nomes dos times vão junto: na liga o servidor lê a força do banco, não daqui.
+  const payload = { homeStrength: hs, awayStrength: as, cup: !!cup };
+  if (home && away) { payload.home = home; payload.away = away; }
+  if (leagueCode) payload.leagueCode = leagueCode;
+  const r = await fetchWithTimeout(sfcApiBase() + '/api/sim/match', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify(payload) }, SFC_SIM_TIMEOUT);
   if (!r.ok) throw new Error('sim-match-failed');
   return r.json();
 }
@@ -1921,10 +1925,10 @@ async function fetchSimulateRound(code, round, fixtures) {
   if (!r.ok) throw new Error('simulate-round-failed');
   return r.json();
 }
-async function sfcClaimFixture(code, comp, phase, home, away) {
+async function sfcClaimFixture(code, comp, phase, home, away, season) {
   const tok = sfcToken();
   if (!tok || !code) throw new Error('no-league');
-  return sfcLeaguesRequest('/api/leagues/' + encodeURIComponent(code) + '/claim', { method: 'POST', body: JSON.stringify({ comp, phase, home, away }) });
+  return sfcLeaguesRequest('/api/leagues/' + encodeURIComponent(code) + '/claim', { method: 'POST', body: JSON.stringify({ comp, phase, home, away, season: season || 0 }) });
 }
 async function sfcLeaguesRequest(path, opts) {
   const tok = sfcToken();
@@ -2058,6 +2062,16 @@ function sfcStopPolling() {
   clearInterval(sfcPollTimer);
   sfcPollTimer = null;
 }
+// O servidor devolve só o caminho do WebSocket; aqui ele é ligado ao mesmo
+// endereço de API que o jogo já usa (funciona atrás de proxy e em HTTPS).
+function sfcWsUrl(path) {
+  try {
+    const base = sfcApiBase() || location.origin;
+    const u = new URL(path, base + '/');
+    u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+    return u.toString();
+  } catch (e) { return path; }
+}
 function sfcConnectWs() {
   const tok = sfcToken(); const code = sfcLeagueCode();
   if (!tok || !code) return;
@@ -2068,6 +2082,7 @@ function sfcConnectWs() {
     sfcRt = connectRealtime({
       room: code,
       headers: { Authorization: 'Bearer ' + tok },
+      websocketUrl: (u) => sfcWsUrl(u),
       onMessage: (msg) => {
         if (!msg) return;
         if (msg.type === 'ready') { sfcPullLeagueState(); return; }
@@ -2111,7 +2126,8 @@ async function sfcPushLeagueState() {
   if (!S || !sfcToken() || !sfcLeagueCode()) return;
   const code = sfcLeagueCode();
   const state = sfcBuildSharedLeagueState();
-  const ver = sfcLeagueStateVersion(code);
+  // O servidor aceita só a versão seguinte à que ele tem (compare-and-swap).
+  const ver = sfcLeagueStateVersion(code) + 1;
   try {
     const d = await sfcSetLeagueState(code, state, ver, S.round);
     if (d && typeof d.version === 'number') sfcSetLeagueStateVersion(code, d.version);
@@ -2136,7 +2152,7 @@ async function simCupTieAsync(fx) {
   let used = false;
   if (tok) {
     try {
-      const d = await fetchSimMatch(h.strength, a.strength, true);
+      const d = await fetchSimMatch(h.strength, a.strength, true, h.name, a.name, sfcLeagueCode());
       hg = d.homeGoals; ag = d.awayGoals; pn = d.pen; w = d.winner === 0 ? fx.home : (d.winner === 1 ? fx.away : (hg > ag ? fx.home : (hg < ag ? fx.away : fx.home)));
       used = true;
     } catch (e) { used = false; }
@@ -8146,7 +8162,7 @@ async function startMatch() {
   // fica com a partida; o outro vê o resultado na tabela.
   if (sfcToken() && sfcLeagueCode()) {
     try {
-      const d = await sfcClaimFixture(sfcLeagueCode(), ev.c, ev.r, S.teams[fx.home].name, S.teams[fx.away].name);
+      const d = await sfcClaimFixture(sfcLeagueCode(), ev.c, ev.r, S.teams[fx.home].name, S.teams[fx.away].name, S.season);
       if (d && d.claimed === false) {
         toast('Este jogo está com o outro técnico. O resultado aparece na tabela da sala.');
         sfcPullLeagueState();

@@ -278,7 +278,7 @@ const ui = {
   nc: { name: 'STRITFC27', coach: 'Professor', age: 38, color: 'azul', diff: 'normal', step: 'country', country: null, leagueId: null, teamName: null, online: false, onlineMode: 'create', roomCode: '', roomName: '' },
   selSlot: null,
   squadFilter: 'TODOS', squadSort: 'pos', squadQ: '',
-  marketTab: 'buy', marketPos: 'TODOS', marketSort: 'ovr', marketAge: 'todas', marketCountry: 'todos', marketQ: '', soundOn: true,
+  marketTab: 'buy', marketPos: 'TODOS', marketSort: 'ovr', marketAge: 'todas', marketCountry: 'todos', marketQ: '', marketShow: 30, soundOn: true,
   clubView: null,
   leagueRound: null, arrival: null,
   compare: null, comparePid: null,
@@ -1974,8 +1974,8 @@ function sortedTable() {
 }
 function poisson(l) { const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= Math.random(); } while (p > L); return k - 1; }
 function simMatch(sh, sa) {
-  const lh = clamp(1.35 * Math.pow(sh / sa, 1.7), 0.25, 4.2);
-  const la = clamp(1.35 * Math.pow(sa / sh, 1.7), 0.25, 4.2);
+  const lh = clamp(1.27 * Math.pow(sh / sa, 1.45), 0.25, 3.4);
+  const la = clamp(1.27 * Math.pow(sa / sh, 1.45), 0.25, 3.4);
   return [poisson(lh), poisson(la)];
 }
 // ===== Integração com o servidor (fonte da verdade) =====
@@ -7477,6 +7477,7 @@ function renderMarket() {
     const positions = ['TODOS', 'GOL', 'ZAG', 'LAT', 'MEI', 'ATA'];
     ensureMarketSearch(ui.marketQ);
     const list = S.market.filter(marketPass).sort(marketSortFn);
+    const shown = list.slice(0, ui.marketShow || 30);
     const ages = [['todas', 'Qualquer idade'], ['u21', 'Até 21'], ['21-25', '21 a 25'], ['26-29', '26 a 29'], ['30', '30 ou mais']];
     const sorts = [['ovr', 'Geral'], ['pot', 'Potencial'], ['age', 'Idade'], ['value', 'Valor'], ['wage', 'Salário'], ['contract', 'Contrato'], ['club', 'Clube']];
     const countries = Array.from(new Set(S.market.map((p) => { const c = playerClub(p); return c && c.country ? c.country : null; }).filter(Boolean))).sort((a, b) => a.localeCompare(b));
@@ -7489,7 +7490,7 @@ function renderMarket() {
       </div>
       <div class="chips" style="margin-bottom:.45rem">${positions.map((p) => `<button class="chip ${ui.marketPos === p ? 'on' : ''}" data-action="market-pos" data-v="${p}">${p === 'TODOS' ? 'Todas' : p}</button>`).join('')}</div>
       <div class="small muted" style="margin-bottom:.4rem">A busca procura em todos os clubes do jogo, inclusive elencos que ainda não estão listados. Você também pode clicar no escudo de qualquer time no Campeonato ou na Copa para ver o elenco, o caixa do clube e pedir compra ou empréstimo.</div>
-      <div class="mk-grid">${list.length ? list.map((p) => {
+      <div class="small muted" style="margin-bottom:.4rem">Mostrando ${shown.length} de ${list.length} jogador${list.length === 1 ? '' : 'es'}</div><div class="mk-grid">${shown.length ? shown.map((p) => {
         const club = playerClub(p);
         const ask = p.ask || null;
         const busy = !isWindowOpen() || S.squad.length >= 80;
@@ -7499,7 +7500,7 @@ function renderMarket() {
           <div class="grow"><span class="mk-top"><span class="nm">${esc(p.name)}</span><span class="val">${club ? money(ask || p.value) : p.legend ? money(p.value) : 'Livre'}</span></span><span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span>${p.pos2 ? `<span>${p.pos2}</span>` : ''}${p.legend ? '<span class="tag trait-tag">👑 Lenda aposentada</span>' : ''}<span class="tag club">${club ? flagOf(club.country) + ' ' + esc(club.name) : p.legend ? 'Sem clube · volta pra jogar' : 'Agente livre'}</span>${club && club.league ? `<span class="tag">${esc(club.league)}</span>` : ''}${disputed ? '<span class="tag warn">🔥 Disputado</span>' : ''}${p.scoutDeal ? `<span class="tag trait-tag">🔭 Observado -${p.scoutDeal}%</span>` : ''}${club ? ((p.contract || 1) <= 1 ? '<span class="tag warn">Contrato acaba</span>' : `<span class="tag">Contrato ${p.contract} temp.</span>`) : '<span class="tag">Sem contrato</span>'}</span><span class="mk-stats"><span><i>Potencial</i><b>${p.pot}</b></span><span><i>Salário/sem</i><b>${money(p.wage)}</b></span><span><i>${club || p.legend ? 'Valor' : 'Vínculo'}</i><b>${club || p.legend ? money(p.value) : 'Livre'}</b></span></span></div>
           <div class="mk-acts"><button class="btn ${busy ? '' : 'primary'} small" data-action="buy" data-id="${p.id}" ${busy ? 'disabled' : ''}>${!isWindowOpen() ? 'Janela fechada' : S.squad.length >= 80 ? 'Elenco cheio' : club ? 'Negociar' : p.legend ? 'Contratar lenda' : 'Negociar contrato'}</button>${club && club.teamIdx != null ? `<button class="btn ghost small" data-action="loan" data-id="${p.id}" ${busy ? 'disabled' : ''}>Empréstimo</button>` : ''}</div>
         </div>`;
-      }).join('') : '<div class="empty-state">🔍<b>Nenhum atleta encontrado</b><span>Limpe a busca ou mude os filtros para ver todos.</span></div>'}</div>`;
+      }).join('') : '<div class="empty-state">🔍<b>Nenhum atleta encontrado</b><span>Limpe a busca ou mude os filtros para ver todos.</span></div>'}</div>${list.length > shown.length ? `<button class="btn primary" style="width:100%;margin-top:.6rem;min-height:48px" data-action="market-more">Mostrar mais (${list.length - shown.length} restantes)</button>` : ''}`;
   } else if (ui.marketTab === 'loan') {
     const ins = S.squad.filter((p) => p.loan);
     const outs = S.loanOut || [];
@@ -8826,9 +8827,9 @@ function doShot(m, atkIsUser, opts) {
     const sh = opts.shooter ? { slot: m.onField.indexOf(opts.shooter.id), p: opts.shooter } : pickAttacker(m, opts.assist ? opts.assist.id : null);
     m.stats.uShots++;
     const shoot = sh.p ? (sh.p.fin * 0.62 + sh.p.vel * 0.16 + sh.p.pas * 0.22) + (opts.quality || 0) : 66;
-    const onT = clamp(0.34 + (shoot - 65) * 0.005 + (eff.chances - 1) * 0.03, 0.2, 0.56);
+    const onT = clamp(0.33 + (shoot - 65) * 0.005 + (eff.chances - 1) * 0.03, 0.2, 0.54);
     const gkOpp = S.teams[m.oppIdx].strength - 4;
-    let conv = clamp(0.335 + (shoot - 66) * 0.005 - (gkOpp - 74) * 0.004, 0.16, 0.52);
+    let conv = clamp(0.31 + (shoot - 66) * 0.005 - (gkOpp - 74) * 0.004, 0.15, 0.48);
     if (sh.p && traitOf(sh.p) === 'artilheiro') conv = Math.min(0.64, conv + 0.08);
     if (Math.random() < onT) {
       m.stats.uOn++;
@@ -8850,9 +8851,9 @@ function doShot(m, atkIsUser, opts) {
     const opp = S.teams[m.oppIdx];
     m.stats.oShots++;
     const shoot = opp.strength * 0.95 + (opts.quality || 0);
-    const onT = clamp(0.33 + (shoot - 74) * 0.005, 0.2, 0.52);
+    const onT = clamp(0.32 + (shoot - 74) * 0.005, 0.2, 0.5);
     const gk = gkOf(m);
-    let conv = clamp(0.335 + (shoot - 76) * 0.005 - (gk - 72) * 0.004, 0.16, 0.52);
+    let conv = clamp(0.31 + (shoot - 76) * 0.005 - (gk - 72) * 0.004, 0.15, 0.48);
     if ((m.onField || []).map(findSquadPlayer).some((x) => x && x.pos === 'GOL' && traitOf(x) === 'muralha')) conv = Math.max(0.1, conv - 0.06);
     const shooter = opts.shooterName || pickOppShooter(m);
     if (Math.random() < onT) {
@@ -8881,7 +8882,7 @@ function doCorner(m, atkIsUser) {
   const teamName = atkIsUser ? myClub().name : S.teams[m.oppIdx].name;
   const taker = atkIsUser ? takerOf(m, 'corner') : oppTakerOf(m, 'corner');
   const pas = taker ? taker.pas : 68;
-  const chance = clamp(0.10 + (pas - 65) * 0.003, 0.06, 0.30);
+  const chance = clamp(0.085 + (pas - 65) * 0.003, 0.05, 0.26);
   if (Math.random() < chance) {
     setVis(m, pts, 'corner', atkIsUser, 0.9, null);
     addEvent(m.minute, `🚩 ${taker ? taker.name + ' cobra o escanteio' : 'Escanteio'} para o ${teamName}... e a bola é cabeceada na área!`, 'shot');
@@ -8951,7 +8952,7 @@ function doFoul(m, atkIsUser) {
   const pts = buildMovePts(m, atkIsUser, 'foul');
   const atkTeam = atkIsUser ? myClub().name : S.teams[m.oppIdx].name;
   const defTeam = atkIsUser ? S.teams[m.oppIdx].name : myClub().name;
-  if (Math.random() < 0.09) {
+  if (Math.random() < 0.055) {
     setVis(m, pts, 'foul', atkIsUser, 0.6, null);
     if (atkIsUser) m.stats.oFouls++; else m.stats.uFouls++;
     foulCardFor(m, !atkIsUser);
@@ -8962,7 +8963,7 @@ function doFoul(m, atkIsUser) {
   addEvent(m.minute, `Falta do ${defTeam} sobre o ${atkTeam}.`, 'info');
   setVis(m, pts, 'foul', atkIsUser, 0.45, null);
   foulCardFor(m, !atkIsUser);
-  if (Math.random() < 0.085) {
+  if (Math.random() < 0.07) {
     const fk = atkIsUser ? takerOf(m, 'fk') : oppTakerOf(m, 'fk');
     addEvent(m.minute, `🎯 Cobrança de falta perigosa para o ${atkTeam}${fk ? ' — ' + fk.name + ' na bola' : ''}!`, 'shot');
     if (atkIsUser) doShot(m, true, { shooter: fk, quality: fk ? (fk.pas - 70) * 0.15 : 0 });
@@ -9047,10 +9048,10 @@ function tick() {
   const tempo = atkIsUser ? TEMPO[pl.tempo].chances : TEMPO[oppPl.tempo].chances;
   const atk = atkIsUser ? uAtk : oAtk * (m.userIsHome ? 0.97 : 1.03);
   const def = atkIsUser ? oDef : uDef;
-  const ratio = clamp(Math.pow(atk / Math.max(20, def), 1.35), 0.45, 2.1);
+  const ratio = clamp(Math.pow(atk / Math.max(20, def), 1.15), 0.45, 2.1);
   const atkEff = atkIsUser ? eff : oEff;
   const foulsDef = atkIsUser ? oEff.fouls : eff.fouls;
-  const pShot = clamp(0.22 * tempo * Math.pow(ratio, 0.9), 0.06, 0.5);
+  const pShot = clamp(0.20 * tempo * Math.pow(ratio, 0.8), 0.06, 0.42);
   const pCorner = 0.05 * atkEff.cross * (atkIsUser ? rm.cross * (0.6 + 0.4 * rm.wing) : 1);
   const pOff = 0.026 * (atkIsUser ? (pl.ment === 'of' ? 1.3 : 1) * (pl.line === 'alta' ? 1.4 : 1) : 1);
   const pFoul = 0.07 * foulsDef;
@@ -9944,8 +9945,9 @@ const handlers = {
   'add-indiv': (el) => { addIndiv(el.dataset.id); closeModal(); render(); },
   'remove-indiv': (el) => removeIndiv(el.dataset.id),
   'league-round': (el) => { ui.leagueRound = +el.dataset.v; ui.screen = 'league'; render(); },
-  'market-tab': (el) => { ui.marketTab = el.dataset.v; render(); },
-  'market-pos': (el) => { ui.marketPos = el.dataset.v; render(); },
+  'market-tab': (el) => { ui.marketTab = el.dataset.v; ui.marketShow = 30; render(); },
+  'market-more': () => { ui.marketShow = (ui.marketShow || 30) + 30; render(); },
+  'market-pos': (el) => { ui.marketPos = el.dataset.v; ui.marketShow = 30; render(); },
   'buy': (el) => openNego(el.dataset.id),
   'nego-offer': (el) => negoOffer(+el.dataset.id),
   'nego-pay': (el) => negoPay(el.dataset.id),
@@ -10235,7 +10237,7 @@ document.addEventListener('input', (e) => {
   if (!el) return;
   const k = el.dataset.inp;
   if (k === 'squad-q') { ui.squadQ = el.value; ui.focusId = 'sq-q'; render(); }
-  else if (k === 'market-q') { ui.marketQ = el.value; ui.focusId = 'mk-q'; clearTimeout(ui._mkT); ui._mkT = setTimeout(() => render(), 260); }
+  else if (k === 'market-q') { ui.marketQ = el.value; ui.marketShow = 30; ui.focusId = 'mk-q'; clearTimeout(ui._mkT); ui._mkT = setTimeout(() => render(), 260); }
   else if (k === 'club-q') { if (ui.clubView) { ui.clubView.q = el.value; openModal(clubProfileHTML(), 'wide'); const inp = document.getElementById('cp-q'); if (inp) { inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {} } } }
 });
 document.addEventListener('change', (e) => {
@@ -10243,9 +10245,9 @@ document.addEventListener('change', (e) => {
   if (!el) return;
   const k = el.dataset.inp;
   if (k === 'squad-sort') { ui.squadSort = el.value; render(); }
-  else if (k === 'market-age') { ui.marketAge = el.value; render(); }
-  else if (k === 'market-sort') { ui.marketSort = el.value; render(); }
-  else if (k === 'market-country') { ui.marketCountry = el.value; render(); }
+  else if (k === 'market-age') { ui.marketAge = el.value; ui.marketShow = 30; render(); }
+  else if (k === 'market-sort') { ui.marketSort = el.value; ui.marketShow = 30; render(); }
+  else if (k === 'market-country') { ui.marketCountry = el.value; ui.marketShow = 30; render(); }
   else if (k === 'indiv-focus') { setIndivFocus(el.dataset.pid, el.value); }
   else if (k === 'dev-focus') { const pp = findSquadPlayer(el.dataset.pid); if (pp) { pp.devFocus = el.value || null; saveCareer(false); toast(pp.devFocus ? `Foco de ${shortName(pp.name)}: ${ATTR_LABEL[pp.devFocus]}.` : `Foco de desenvolvimento de ${shortName(pp.name)} removido.`); render(); } }
 });

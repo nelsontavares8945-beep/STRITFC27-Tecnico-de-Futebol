@@ -93,6 +93,27 @@ function genCode() {
   return s;
 }
 
+// ---------- admin: limpeza de salas de teste ----------
+function adminCheck(request, env) {
+  const secret = String(env.ADMIN_TOKEN || '').trim();
+  if (secret.length < 16) return { ok: false, disabled: true };
+  const auth = request.headers.get('Authorization') || '';
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  const given = String(m ? m[1] : (request.headers.get('X-Admin-Token') || '')).trim();
+  if (!given || given.length !== secret.length) return { ok: false };
+  let diff = 0;
+  for (let i = 0; i < secret.length; i++) diff |= secret.charCodeAt(i) ^ given.charCodeAt(i);
+  return { ok: diff === 0 };
+}
+// Só nomes de sala de teste entram na regra automática. Salas de jogadores não começam assim.
+function isTestRoomName(name) {
+  return /^\s*(teste|test)\b/i.test(String(name || ''));
+}
+function ageHoursSince(createdAt) {
+  const t = Date.parse(String(createdAt || '').replace(' ', 'T') + 'Z');
+  return Number.isFinite(t) ? (Date.now() - t) / 3600000 : null;
+}
+
 // ---------- sim ----------
 function clamp(v, lo, hi) { v = +v; if (isNaN(v)) v = lo; return Math.max(lo, Math.min(hi, v)); }
 function poisson(l) {
@@ -142,6 +163,75 @@ async function handleApi(request, env, url) {
   // health
   if (path === '/api/health') {
     return json({ ok: true, service: 'stritfc27-online', time: new Date().toISOString() });
+  }
+
+  // ---------- admin: listar e remover salas de teste antigas ----------
+  // Protegido pelo segredo ADMIN_TOKEN. Sem ele, a rota fica desativada.
+  if (path === '/api/admin/leagues' || path === '/api/admin/leagues/cleanup') {
+    const admin = adminCheck(request, env);
+    if (admin.disabled) return json({ ok: false, error: 'Limpeza desativada: configure ADMIN_TOKEN (16+ caracteres) nas variáveis de ambiente do site.' }, 503);
+    if (!admin.ok) return json({ ok: false, error: 'Não autorizado' }, 401);
+
+    if (path === '/api/admin/leagues' && method === 'GET') {
+      const rows = await env.DB.prepare(`
+        SELECT l.id, l.code, l.name, l.status, l.created_at, l.state_version, l.state_updated_at, l.owner_id, u.username AS owner,
+          (SELECT COUNT(*) FROM league_members m WHERE m.league_id = l.id) AS members
+        FROM leagues l LEFT JOIN users u ON u.id = l.owner_id
+        ORDER BY l.created_at DESC LIMIT 500
+      `).all();
+      const leagues = (rows.results || []).map((l) => ({
+        code: l.code, name: l.name, status: l.status, createdAt: l.created_at, ageHours: Math.round((ageHoursSince(l.created_at) || 0) * 10) / 10,
+        owner: l.owner || null, members: l.members || 0, stateVersion: l.state_version || 0, testName: isTestRoomName(l.name),
+      }));
+      return json({ ok: true, count: leagues.length, testNameRule: 'nome da sala começa com "Teste" ou "Test"', leagues });
+    }
+
+    if (path === '/api/admin/leagues/cleanup' && method === 'POST') {
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+      // Por padrão só simula. Para apagar de verdade: dryRun:false ou confirm:true.
+      const dryRun = !(body.dryRun === false || body.confirm === true);
+      const hasCodes = Array.isArray(body.codes) && body.codes.length > 0;
+      const codes = hasCodes ? [...new Set(body.codes.map((c) => String(c == null ? '' : c).trim().toUpperCase()).filter(Boolean))] : [];
+      if (codes.length > 200) return json({ ok: false, error: 'Muitos códigos de uma vez (máximo 200)' }, 400);
+      let minAgeHours = 24;
+      if (body.minAgeHours != null) {
+        const n = +body.minAgeHours;
+        if (!Number.isFinite(n) || n < 0) return json({ ok: false, error: 'minAgeHours inválido' }, 400);
+        minAgeHours = n;
+      }
+      // A regra automática por nome sempre exige pelo menos 1 hora de idade.
+      if (!hasCodes && minAgeHours < 1) minAgeHours = 1;
+      const rows = await env.DB.prepare(`
+        SELECT l.id, l.code, l.name, l.created_at, l.state_version, l.owner_id, u.username AS owner,
+          (SELECT COUNT(*) FROM league_members m WHERE m.league_id = l.id) AS members
+        FROM leagues l LEFT JOIN users u ON u.id = l.owner_id
+        ORDER BY l.created_at ASC LIMIT 5000
+      `).all();
+      const wanted = new Set(codes);
+      const picked = (rows.results || []).filter((l) => {
+        const byCode = hasCodes && wanted.has(String(l.code || '').toUpperCase());
+        const byName = !hasCodes && isTestRoomName(l.name);
+        if (!byCode && !byName) return false;
+        const age = ageHoursSince(l.created_at);
+        return age != null && age >= minAgeHours;
+      }).slice(0, 200);
+      const summary = picked.map((l) => ({ code: l.code, name: l.name, owner: l.owner || null, members: l.members || 0, createdAt: l.created_at, testName: isTestRoomName(l.name) }));
+      const rule = hasCodes ? 'codigos explicitos' : 'nome de teste';
+      if (dryRun) return json({ ok: true, dryRun: true, minAgeHours, rule, wouldDelete: summary, deleted: [] });
+      const deleted = [];
+      for (const l of picked) {
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM match_claims WHERE league_id = ?').bind(l.id),
+          env.DB.prepare('DELETE FROM matches WHERE league_id = ?').bind(l.id),
+          env.DB.prepare('DELETE FROM league_members WHERE league_id = ?').bind(l.id),
+          env.DB.prepare('DELETE FROM leagues WHERE id = ? AND code = ?').bind(l.id, l.code),
+        ]);
+        deleted.push(l.code);
+      }
+      return json({ ok: true, dryRun: false, minAgeHours, rule, deleted, deletedRooms: summary.filter((s) => deleted.includes(s.code)) });
+    }
+    return json({ ok: false, error: 'Método não permitido' }, 405);
   }
 
   // auth guest

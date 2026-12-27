@@ -1038,6 +1038,44 @@ function ensureMarketSearch(q) {
     }
   }
 }
+
+// Jogador fantasma: o mesmo jogador vive no mercado E no elenco do clube
+// (mesma referência em memória). Ao salvar em JSON e recarregar, viram duas
+// cópias com o mesmo id que divergem (idade, stats, listed). relinkPlayers
+// reúne tudo numa referência só por id: elenco do usuário > clubes > mercado.
+function relinkPlayers(o) {
+  if (!o || typeof o !== 'object') return o;
+  const canon = new Map();
+  const owned = new Set();
+  const claim = (list, isOwned) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((p) => {
+      if (!p || p.id == null) return;
+      if (!canon.has(p.id)) canon.set(p.id, p);
+      if (isOwned) owned.add(p.id);
+    });
+  };
+  claim(o.squad, true); claim(o.loanOut, true); claim(o.youth, true);
+  (o.teams || []).forEach((t, i) => { if (i > 0 && t) claim(t.squad, false); });
+  if (o.world) Object.keys(o.world).forEach((k) => { const w = o.world[k]; if (w) claim(w.squad, false); });
+  claim(o.market, false);
+  const fix = (list) => {
+    if (!Array.isArray(list)) return list;
+    const seen = new Set(); const out = [];
+    list.forEach((p) => {
+      if (!p || p.id == null) { if (p) out.push(p); return; }
+      if (seen.has(p.id)) return;
+      seen.add(p.id); out.push(canon.get(p.id) || p);
+    });
+    return out;
+  };
+  o.squad = fix(o.squad); o.loanOut = fix(o.loanOut); o.youth = fix(o.youth);
+  (o.teams || []).forEach((t, i) => { if (i > 0 && t && Array.isArray(t.squad)) t.squad = fix(t.squad); });
+  if (o.world) Object.keys(o.world).forEach((k) => { const w = o.world[k]; if (w && Array.isArray(w.squad)) w.squad = fix(w.squad); });
+  // Quem já é do usuário não pode continuar à venda no mercado (fantasma).
+  o.market = fix(o.market).filter((p) => !(p && owned.has(p.id)));
+  return o;
+}
 function ensureCareerWorld() {
   if (!S) return;
   if (!S.world || typeof S.world !== 'object') S.world = {};
@@ -1055,6 +1093,7 @@ function ensureCareerWorld() {
       if (Array.isArray(t.squad) && !t.squad.some((x) => x.id === p.id)) t.squad.push(p);
     }
   });
+  relinkPlayers(S);
 }
 function removePlayerFromClubSquad(p) {
   if (!p || !S) return;
@@ -2636,6 +2675,7 @@ function hydrate(o) {
   if (typeof o.dressing.lastConflictRound !== 'number') o.dressing.lastConflictRound = -1;
   if (typeof o.dressing.talksThisSeason !== 'number') o.dressing.talksThisSeason = 0;
   if (typeof o.dressing.transferRequests !== 'number') o.dressing.transferRequests = 0;
+  relinkPlayers(o);
   return o;
 }
 function setRaw(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
@@ -6383,20 +6423,20 @@ function renderNav() {
   if (drawer) {
     drawer.innerHTML = `
     <div class="drawer-head">${logoSVG('drawer-logo')}<span class="crest big" style="background:linear-gradient(135deg,${u.c1},${u.c2})">${esc(u.abbr)}</span><div><div class="drawer-title">${esc(u.name)}</div><div class="drawer-sub">Técnico: ${esc(S.coach)}</div></div></div>
-    ${NAV.map(([k, ic, lb]) => { const cnt = cntFor(k); return `<button type="button" class="dn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${icon(ic)}</span>${lb}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('')}
+    ${NAV.map(([k, ic, lb]) => { const cnt = cntFor(k); return `<button type="button" class="dn-item ${ui.screen === k ? 'on' : ''}" ${ui.screen === k ? 'aria-current="page"' : ''} data-action="go" data-screen="${k}"><span class="ic">${icon(ic)}</span>${lb}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('')}
     <div class="drawer-foot">STRITFC27 · Temporada ${S.season} · Semana ${Math.min(S.round + 1, S.schedule.length)} de ${S.schedule.length}<br>Dificuldade: ${esc(DIFFS[S.difficulty].label)} · Reputação ${S.rep}</div>`;
   }
   const tn = document.getElementById('topnav');
   if (tn) {
     tn.innerHTML = NAV_GROUPS.map((g) => {
       const active = g.items.some(([k]) => ui.screen === k);
-      return `<button type="button" class="tn-group ${active ? 'on' : ''} ${ui.navGroup === g.key ? 'open' : ''}" data-action="nav-group" data-group="${g.key}">${esc(g.label)} ▾</button>`;
+      return `<button type="button" class="tn-group ${active ? 'on' : ''} ${ui.navGroup === g.key ? 'open' : ''}" data-action="nav-group" data-group="${g.key}" aria-expanded="${ui.navGroup === g.key}" aria-haspopup="true">${esc(g.label)} ▾</button>`;
     }).join('');
   }
   const bn = document.getElementById('bottomnav');
   if (bn) {
     const items = [['home','home','Central'],['squad','users','Elenco'],['tactics','target','Tática'],['league','trophy','Liga'],['market','swap','Mercado']];
-    bn.innerHTML = items.map(([k, ic, lb]) => { const cnt = cntFor(k); return `<button type="button" class="bn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}">${icon(ic)}<span>${lb}</span>${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('') + `<button type="button" class="bn-item" data-action="menu">${icon('list')}<span>Menu</span></button>`;
+    bn.innerHTML = items.map(([k, ic, lb]) => { const cnt = cntFor(k); return `<button type="button" class="bn-item ${ui.screen === k ? 'on' : ''}" ${ui.screen === k ? 'aria-current="page"' : ''} data-action="go" data-screen="${k}">${icon(ic)}<span>${lb}</span>${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('') + `<button type="button" class="bn-item" data-action="menu" aria-label="Abrir menu completo">${icon('list')}<span>Menu</span></button>`;
   }
   const dd = document.getElementById('nav-dropdown');
   if (dd) {
@@ -6406,7 +6446,7 @@ function renderNav() {
       dd.hidden = false;
       dd.innerHTML = g.items.map(([k, ic, lb]) => {
         const cnt = cntFor(k);
-        return `<button type="button" class="tn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${icon(ic)}</span>${esc(lb)}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
+        return `<button type="button" class="tn-item ${ui.screen === k ? 'on' : ''}" ${ui.screen === k ? 'aria-current="page"' : ''} data-action="go" data-screen="${k}"><span class="ic">${icon(ic)}</span>${esc(lb)}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
       }).join('');
     }
   }
@@ -10125,7 +10165,7 @@ document.addEventListener('input', (e) => {
   if (!el) return;
   const k = el.dataset.inp;
   if (k === 'squad-q') { ui.squadQ = el.value; ui.focusId = 'sq-q'; render(); }
-  else if (k === 'market-q') { ui.marketQ = el.value; ui.focusId = 'mk-q'; render(); }
+  else if (k === 'market-q') { ui.marketQ = el.value; ui.focusId = 'mk-q'; clearTimeout(ui._mkT); ui._mkT = setTimeout(() => render(), 260); }
   else if (k === 'club-q') { if (ui.clubView) { ui.clubView.q = el.value; openModal(clubProfileHTML(), 'wide'); const inp = document.getElementById('cp-q'); if (inp) { inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {} } } }
 });
 document.addEventListener('change', (e) => {

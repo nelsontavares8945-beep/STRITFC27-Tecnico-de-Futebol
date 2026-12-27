@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#04140c">
 <title>STRITFC27 — Técnico de Futebol</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=203">
-<link rel="stylesheet" href="styles.css?v=203">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=204">
+<link rel="stylesheet" href="styles.css?v=204">
 </head>
 <body>
 
 <div id="rotate"><div><div class="rot-ico">📱</div><h2>Vire o telefone</h2><p>O jogo foi feito para a tela na horizontal.</p></div></div>
 
-<div id="landing" class="landing"></div>
+<div id="landing" class="landing"><div class="boot-load" role="status" aria-live="polite"><div class="boot-logo">STRITFC<b>27</b></div><div class="boot-bar"><i></i></div><p>Carregando o jogo…</p></div></div>
 
 <div id="shell" hidden>
   <header class="topbar">
@@ -33,21 +33,21 @@
   <aside class="drawer" id="drawer" aria-label="Menu do jogo" hidden></aside>
   <div class="nav-dropdown" id="nav-dropdown" hidden></div>
   <div class="scrim" id="scrim" data-action="close-drawer"></div>
-  <main class="view" id="view"></main>
+  <main class="view" id="view" tabindex="-1"></main>
   <nav class="bottomnav" id="bottomnav" aria-label="Navegação rápida"></nav>
 </div>
 
-<div class="modal" id="modal" hidden><div class="modal-card" id="modal-card"></div></div>
-<div class="toast" id="toast" hidden></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true" hidden><div class="modal-card" id="modal-card"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="catalog.js"></script>
-<script src="catalog-sfc.js"></script>
-<script src="real-rosters.js"></script>
-<script src="crest-data.js"></script>
-<script src="crest-data-extra.js"></script>
-<script src="competitions.js?v=1"></script>
-<script src="shared-state.js?v=3"></script>
-<script src="realtime-browser.js?v=2"></script>
-<script src="app.js?v=203"></script>
+<script defer src="catalog.js?v=204"></script>
+<script defer src="catalog-sfc.js?v=204"></script>
+<script defer src="real-rosters.js?v=204"></script>
+<script defer src="crest-data.js?v=204"></script>
+<script defer src="crest-data-extra.js?v=204"></script>
+<script defer src="competitions.js?v=204"></script>
+<script defer src="shared-state.js?v=204"></script>
+<script defer src="realtime-browser.js?v=204"></script>
+<script defer src="app.js?v=204"></script>
 </body>
 </html>

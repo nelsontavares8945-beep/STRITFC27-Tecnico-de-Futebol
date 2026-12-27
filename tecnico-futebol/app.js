@@ -4953,7 +4953,7 @@ function renderMissions() {
     const rw = m.reward || {};
     const rwTxt = `${rw.cash ? money(rw.cash) : ''}${rw.xp ? ' \u00b7 ' + rw.xp + ' XP' : ''}${rw.rep ? ' \u00b7 reputa\u00e7\u00e3o +' + rw.rep : ''}`;
     return `<div class="mission-card ${m.claimed ? 'done' : m.done ? 'ready' : ''}">
-      <div class="mc-head"><span class="mc-ico">${m.icon}</span><div class="grow"><div class="strong">${m.claimed ? '\u2713 ' : ''}${esc(m.name)}</div><div class="small muted">${esc(m.desc)}</div></div><span class="pill-score">${Math.min(m.progress || 0, m.target)}/${m.target}</span></div>
+      <div class="mc-head"><span class="mc-ico">${iconOrEmoji(m.icon)}</span><div class="grow"><div class="strong">${m.claimed ? '\u2713 ' : ''}${esc(m.name)}</div><div class="small muted">${esc(m.desc)}</div></div><span class="pill-score">${Math.min(m.progress || 0, m.target)}/${m.target}</span></div>
       <div class="bar sm" style="margin-top:.25rem"><i style="width:${pct}%;background:${m.claimed ? '#46e0a1' : m.done ? 'linear-gradient(90deg,#f5c542,#ff9f45)' : ''}"></i></div>
       <div class="row wrap" style="margin-top:.3rem"><span class="small muted grow">Recompensa: ${rwTxt}</span>${m.claimed ? '<span class="tag">Resgatada</span>' : m.done ? `<button class="btn small gold" data-action="claim-mission" data-id="${m.pid || m.id}">Resgatar</button>` : '<span class="tag warn">Em andamento</span>'}</div>
     </div>`;
@@ -4962,7 +4962,7 @@ function renderMissions() {
     const rw = m.reward || {};
     const rwTxt = `${rw.cash ? money(rw.cash) : ''}${rw.xp ? ' \u00b7 ' + rw.xp + ' XP' : ''}${rw.rep ? ' \u00b7 reputa\u00e7\u00e3o +' + rw.rep : ''}`;
     return `<div class="mission-card ready">
-      <div class="mc-head"><span class="mc-ico">${m.icon}</span><div class="grow"><div class="strong">${esc(m.name)} <span class="tag warn">Semana ${(m.round || 0) + 1}</span></div><div class="small muted">${esc(m.desc)}</div></div><span class="pill-score">${m.target}/${m.target}</span></div>
+      <div class="mc-head"><span class="mc-ico">${iconOrEmoji(m.icon)}</span><div class="grow"><div class="strong">${esc(m.name)} <span class="tag warn">Semana ${(m.round || 0) + 1}</span></div><div class="small muted">${esc(m.desc)}</div></div><span class="pill-score">${m.target}/${m.target}</span></div>
       <div class="row wrap" style="margin-top:.3rem"><span class="small muted grow">Recompensa: ${rwTxt}</span><button class="btn small gold" data-action="claim-mission" data-id="${m.pid || m.id}">Resgatar</button></div>
     </div>`;
   }).join('');
@@ -5585,7 +5585,7 @@ function fanCampaign(key) {
   if (c.morale) S.squad.forEach((p) => { p.morale = clamp(p.morale + c.morale, 10, 100); });
   if (c.members) f.members = Math.min(FANS_MAX, f.members + Math.round(c.members * plan.appeal));
   if (f.campaigns >= 5) unlockAch('marketing');
-  toast(`${c.icon} ${c.label}: ${c.desc}.`);
+  toast(`${iconText(c.icon)}${c.label}: ${c.desc}.`);
   saveCareer(false); render();
 }
 function updateFansWeekly() {
@@ -5648,7 +5648,7 @@ function renderFans() {
     const c = FAN_CAMPAIGNS[k];
     const done = f.campaignRound === S.round;
     return `<div class="fan-plan">
-      <div class="row wrap"><b>${c.icon} ${c.label}</b><span class="tag gold">${money(c.cost)}</span></div>
+      <div class="row wrap"><b>${iconOrEmoji(c.icon)} ${c.label}</b><span class="tag gold">${money(c.cost)}</span></div>
       <div class="small muted" style="margin-top:.2rem">Efeito: ${esc(c.desc)}.</div>
       <button class="btn small primary" style="margin-top:.35rem" data-action="fan-campaign" data-v="${k}" ${(done || !plan || S.seasonOver) ? 'disabled' : ''}>${!plan ? 'Crie um plano de sócio primeiro' : done ? 'Feita nesta semana' : 'Fazer campanha'}</button>
     </div>`;
@@ -5796,7 +5796,7 @@ function sponsorSign(id) {
   if (!reqOk(o.req)) { toast('O clube ainda não cumpre a exigência desse contrato.'); return; }
   const cur = S.sponsors[o.slot];
   const def = SPONSOR_SLOTS[o.slot];
-  const desc = `<p>${def.icon} <b>${esc(def.label)}</b> — proposta de <b>${esc(o.name)}</b>.</p>
+  const desc = `<p>${iconOrEmoji(def.icon)} <b>${esc(def.label)}</b> — proposta de <b>${esc(o.name)}</b>.</p>
     <ul class="small" style="margin:.4rem 0 .4rem 1.1rem">
       <li>Pagamento semanal: <b class="gold">${money(o.weekly)}</b> durante <b>${o.weeks} semanas</b>.</li>
       <li>Luvas na assinatura: <b class="gold">${money(o.signing)}</b> (entra agora no caixa).</li>
@@ -5903,7 +5903,7 @@ function renderSponsors() {
     const def = SPONSOR_SLOTS[slot]; const d = S.sponsors[slot];
     if (d) {
       return `<div class="card sponsor-slot active">
-        <div class="row wrap"><h3 style="margin:0">${def.icon} ${def.label}</h3><span class="tag gold">${money(d.weekly)}/semana</span></div>
+        <div class="row wrap"><h3 style="margin:0">${iconOrEmoji(def.icon)} ${def.label}</h3><span class="tag gold">${money(d.weekly)}/semana</span></div>
         <div class="strong" style="margin-top:.25rem">${esc(d.name)}</div>
         <div class="small muted">${esc(def.desc)}</div>
         <div class="small" style="margin-top:.25rem">Contrato: <b>${Math.max(0, d.weeksLeft)}</b> semana(s) restante(s) · Cláusula: ${esc(sponsorBonusText(d))}.</div>
@@ -5919,7 +5919,7 @@ function renderSponsors() {
         <button class="btn small ${ok ? 'primary' : 'ghost'}" style="margin-top:.35rem" data-action="sponsor-offer-sign" data-id="${esc(o.id)}" ${ok ? '' : 'disabled'}>${ok ? 'Assinar contrato' : 'Exigência não cumprida'}</button>
       </div>`;
     }).join('') : '<div class="small muted">Nenhuma proposta para este espaço agora. Novas propostas chegam na próxima temporada ou quando um contrato terminar.</div>';
-    return `<div class="card sponsor-slot"><h3>${def.icon} ${def.label} <span class="tag">livre</span></h3><div class="small muted" style="margin-bottom:.4rem">${esc(def.desc)}</div>${cards}</div>`;
+    return `<div class="card sponsor-slot"><h3>${iconOrEmoji(def.icon)} ${def.label} <span class="tag">livre</span></h3><div class="small muted" style="margin-bottom:.4rem">${esc(def.desc)}</div>${cards}</div>`;
   }).join('');
   return `${head('Central de patrocínios', `Patrocínio semanal: <b class="gold">${money(sponsorWeeklyTotal())}</b> · ${activeN} de 3 espaços com contrato · caixa ${money(S.cash)}`, `<button class="btn small ghost" data-action="go" data-screen="fans">🎟️ Torcida e sócios →</button>`)}
     <div class="card" style="margin-bottom:.5rem;border-color:rgba(90,170,255,.35)"><div class="row" style="align-items:center;gap:.5rem"><span style="font-size:1.2rem">💡</span><div><div class="strong" style="font-size:.85rem">Dica de patrocínios</div><div class="small muted">Assine contratos de patrocínio para aumentar a receita semanal. Escolha propostas com bônus que você pode cumprir. Encerre contratos para receber novas propostas.</div></div></div></div>
@@ -5950,7 +5950,7 @@ function setWeekPrep(key) {
   const cur = ensurePrep();
   if (cur && cur.key === key) { S.weekPrep = null; saveCareer(false); toast('Foco tático da semana removido.'); render(); return; }
   S.weekPrep = { round: S.round, season: S.season, key };
-  saveCareer(false); toast(`${WEEK_PREP[key].icon} Foco tático da semana: ${WEEK_PREP[key].label}.`); render();
+  saveCareer(false); toast(`${iconText(WEEK_PREP[key].icon)}Foco tático da semana: ${WEEK_PREP[key].label}.`); render();
 }
 function applyWeekPrep(eff) {
   const p = ensurePrep(); if (!p || !eff) return eff;
@@ -6338,6 +6338,8 @@ const ICON_PATHS = {
  ball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 5 3.4 2.5-1.3 4h-4.2l-1.3-4zm-7.6 2.2 3.4.6 1.1 3.4-2.5 2.4a8 8 0 0 1-2-6.4zm15.2 0a8 8 0 0 1-2 6.4l-2.5-2.4 1.1-3.4zM8 18.6l1.7-2.1h4.6l1.7 2.1a8 8 0 0 1-8 0z',
 };
 function icon(name, cls) { return `<svg class="ic-svg ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON_PATHS[name] || ICON_PATHS.ball}"/></svg>`; }
+function iconOrEmoji(v) { return ICON_PATHS[v] ? icon(v) : (v || ''); }
+function iconText(v) { return ICON_PATHS[v] ? '' : (v ? v + ' ' : ''); }
 function logoSVG(cls) {
   return `<svg class="logo-svg ${cls || ''}" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b6f34a"/><stop offset="1" stop-color="#f5c542"/></linearGradient></defs><path d="M60 4 108 18v38c0 30-20 50-48 60C32 106 12 86 12 56V18z" fill="#07271a" stroke="url(#lg1)" stroke-width="5"/><path d="M60 14 98 25v31c0 24-16 40-38 49C38 96 22 80 22 56V25z" fill="none" stroke="rgba(182,243,74,.35)" stroke-width="2"/><circle cx="60" cy="52" r="21" fill="#f4f1e6"/><path d="M60 40l9 6.5-3.4 10.5H54.4L51 46.5z" fill="#07271a"/><path d="M60 31v9M80 44l-11 2.5M72 68l-6.4-11M48 68l6.4-11M40 44l11 2.5" stroke="#07271a" stroke-width="3"/><path d="M34 92c8-5 17-7 26-7s18 2 26 7" fill="none" stroke="#b6f34a" stroke-width="5" stroke-linecap="round"/></svg>`;
 }
@@ -6655,7 +6657,7 @@ function resTag(ug, og) {
 function homeAlertsHTML() {
   const u = myClub();
   const out = [];
-  const push = (cls, icon, text, btnLabel, action, attrs) => out.push(`<div class="alert ${cls}"><span class="ai">${icon}</span><span class="grow">${text}</span><button class="btn small ${cls === 'red' ? 'danger' : cls === 'gold' ? 'gold' : 'ghost'}" data-action="${action}" ${attrs || ''}>${btnLabel}</button></div>`);
+  const push = (cls, ico, text, btnLabel, action, attrs) => out.push(`<div class="alert ${cls}"><span class="ai">${iconOrEmoji(ico)}</span><span class="grow">${text}</span><button class="btn small ${cls === 'red' ? 'danger' : cls === 'gold' ? 'gold' : 'ghost'}" data-action="${action}" ${attrs || ''}>${btnLabel}</button></div>`);
   if (S.seasonOver) {
     if (S.sacked) push('red', '🚪', 'Você foi demitido. Procure um novo clube em Carreira.', 'Ver propostas', 'go', 'data-screen="career"');
     else push('gold', '🏁', 'Temporada encerrada. Confira o resumo e inicie a próxima.', 'Resumo', 'go', 'data-screen="summary"');
@@ -7136,7 +7138,7 @@ function renderTactics() {
       <div class="card">
         <h3>🎯 Foco tático da semana</h3>
         <div class="small muted" style="margin-bottom:.35rem">Escolha um trabalho extra para o próximo jogo. Vale só para esta semana e muda de verdade a força do time em campo.</div>
-        <div class="row wrap">${WEEK_PREP_KEYS.map((k) => `<button class="chip sm ${wp && wp.key === k ? 'on' : ''}" data-action="week-prep" data-v="${k}">${WEEK_PREP[k].icon} ${WEEK_PREP[k].label}</button>`).join('')}</div>
+        <div class="row wrap">${WEEK_PREP_KEYS.map((k) => `<button class="chip sm ${wp && wp.key === k ? 'on' : ''}" data-action="week-prep" data-v="${k}">${iconOrEmoji(WEEK_PREP[k].icon)} ${WEEK_PREP[k].label}</button>`).join('')}</div>
         <div class="small muted" style="margin-top:.3rem">${wp ? `Ativo: <b class="gold">${WEEK_PREP[wp.key].label}</b> — ${esc(WEEK_PREP[wp.key].desc)} Clique de novo para cancelar.` : 'Nenhum foco escolhido nesta semana.'}</div>
       </div>
       <div class="grid cols-2">
@@ -7559,7 +7561,7 @@ function renderStaff() {
   const cands = (S.staffMarket || []).filter((c) => c.role === ui.staffRole).sort((a, b) => b.quality - a.quality);
   const roleCards = STAFF_KEYS.map((k) => {
     const s = cur[k];
-    return `<div class="card staff-card" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico">${STAFF_ROLES[k].icon}</span><div class="grow"><div class="strong">${STAFF_ROLES[k].label}</div><div class="small muted">${esc(STAFF_ROLES[k].desc)}</div></div></div>
+    return `<div class="card staff-card" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico">${iconOrEmoji(STAFF_ROLES[k].icon)}</span><div class="grow"><div class="strong">${STAFF_ROLES[k].label}</div><div class="small muted">${esc(STAFF_ROLES[k].desc)}</div></div></div>
       ${s ? `<div class="row" style="margin-top:.3rem"><span class="grow"><b>${esc(s.name)}</b> · <span class="gold">${stars(s.quality)}</span> ${s.quality} · ${money(s.wage)}/sem</span><button class="btn small ghost" data-action="staff-fire" data-id="${k}">Dispensar</button></div>` : '<div class="row" style="margin-top:.3rem"><span class="grow small" style="color:#ff9a9a">Cargo vago — qualidade 40</span><button class="btn small ghost" data-action="staff-tab" data-id="' + k + '">Contratar</button></div>'}
       <div class="train-progress" style="margin-top:.3rem"><i style="width:${s ? s.quality : 40}%;background:${s ? 'linear-gradient(90deg,#2dd4a0,#f5c542)' : 'rgba(255,255,255,.25)'}"></i></div></div>`;
   }).join('');
@@ -7569,7 +7571,7 @@ function renderStaff() {
     const cost = lv < 5 ? def.cost[lv] : 0;
     const building = S.works && S.works.key === k;
     const effTxt = k === 'stadium' ? `Bilheteria em casa: ${money(stadiumIncome(lv))}/jogo · ${lv * 10} mil lugares` : k === 'training' ? `Bônus de evolução nos treinos: +${(0.85 + lv * 0.05).toFixed(2).replace('.', ',')}x` : k === 'medical' ? `Recuperação e prevenção de lesões (DM nível ${lv})` : `Base: ${Math.min(5, Math.max(2, 2 + Math.floor(lv / 2)))} jovens por temporada, potencial melhor com nível alto`;
-    return `<div class="card staff-card ${building ? 'is-building' : ''}" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico ${building ? 'sfc-hammer' : ''}">${def.icon}</span><div class="grow"><div class="strong">${def.label}</div><div class="small muted">${def.desc}</div></div><span class="gold stars" style="letter-spacing:.06em">${'★'.repeat(lv)}${'☆'.repeat(5 - lv)}</span></div>
+    return `<div class="card staff-card ${building ? 'is-building' : ''}" style="padding:.5rem .6rem"><div class="row"><span class="staff-ico ${building ? 'sfc-hammer' : ''}">${iconOrEmoji(def.icon)}</span><div class="grow"><div class="strong">${def.label}</div><div class="small muted">${def.desc}</div></div><span class="gold stars" style="letter-spacing:.06em">${'★'.repeat(lv)}${'☆'.repeat(5 - lv)}</span></div>
       <div class="fac-pips">${[1, 2, 3, 4, 5].map((n) => `<i class="${building && n === S.works.level ? 'building' : n <= lv ? 'on' : ''}"></i>`).join('')}</div>
       ${building ? '<div class="obra-bar"><i></i></div>' : ''}
       <div class="small" style="margin-top:.25rem">${effTxt}</div>
@@ -7585,7 +7587,7 @@ function renderStaff() {
         ${roleCards}
         <div class="card">
           <h3>Contratar · ${STAFF_ROLES[ui.staffRole].label}</h3>
-          <div class="chips" style="margin-bottom:.4rem">${STAFF_KEYS.map((k) => `<button class="chip sm ${ui.staffRole === k ? 'on' : ''}" data-action="staff-tab" data-id="${k}">${STAFF_ROLES[k].icon} ${STAFF_ROLES[k].label}</button>`).join('')}</div>
+          <div class="chips" style="margin-bottom:.4rem">${STAFF_KEYS.map((k) => `<button class="chip sm ${ui.staffRole === k ? 'on' : ''}" data-action="staff-tab" data-id="${k}">${iconOrEmoji(STAFF_ROLES[k].icon)} ${STAFF_ROLES[k].label}</button>`).join('')}</div>
           <div class="stack" style="gap:.3rem">${cands.length ? cands.map((c) => `<div class="lrow"><span class="grow"><b>${esc(c.name)}</b> <span class="gold">${stars(c.quality)}</span> ${c.quality}<div class="small muted">${money(c.wage)}/sem · contratação ${money(staffSignCost(c.quality))}</div><div class="train-progress" style="margin-top:.2rem"><i style="width:${c.quality}%"></i></div></span><button class="btn small primary" data-action="staff-hire" data-id="${c.id}" ${S.cash < staffSignCost(c.quality) ? 'disabled' : ''}>Contratar</button></div>`).join('') : '<div class="small muted">Nenhum candidato disponível neste cargo. Novos profissionais aparecem a cada temporada.</div>'}</div>
           <div class="small muted" style="margin-top:.35rem">Contratar custa 4 semanas de salário adiantadas e o salário entra na folha semanal. Demitir paga multa de 4 semanas de salário.</div>
         </div>
@@ -7681,7 +7683,7 @@ function renderClub() {
           <h3>Estádio e obras</h3>
           <div class="row"><div style="font-size:1.15rem;letter-spacing:.08em;color:#ffd23f">${'★'.repeat(S.stadium)}${'☆'.repeat(5 - S.stadium)}</div><span class="small muted">Nível ${S.stadium} de 5 · ${S.stadium * 10} mil lugares</span></div>
           ${S.works ? `<div class="alert blue" style="margin-top:.4rem"><span class="ai">🏗️</span><span class="grow">${FAC[S.works.key].label} nível ${S.works.level} — pronta na semana ${S.works.ready + 1}.</span></div>` : ''}
-          <div class="stack" style="gap:.25rem;margin-top:.4rem">${FAC_KEYS.map((k) => { const lv = facLevel(k); const c = lv < 5 ? FAC[k].cost[lv] : 0; return `<div class="lrow"><span class="grow"><span class="nm">${FAC[k].icon} ${FAC[k].label} · nível ${lv}/5</span></span><button class="btn small ghost" data-action="fac-upgrade" data-id="${k}" ${lv >= 5 || S.works || S.cash < c ? 'disabled' : ''}>${lv >= 5 ? 'Máximo' : `Melhorar ${money(c)}`}</button></div>`; }).join('')}</div>
+          <div class="stack" style="gap:.25rem;margin-top:.4rem">${FAC_KEYS.map((k) => { const lv = facLevel(k); const c = lv < 5 ? FAC[k].cost[lv] : 0; return `<div class="lrow"><span class="grow"><span class="nm">${iconOrEmoji(FAC[k].icon)} ${FAC[k].label} · nível ${lv}/5</span></span><button class="btn small ghost" data-action="fac-upgrade" data-id="${k}" ${lv >= 5 || S.works || S.cash < c ? 'disabled' : ''}>${lv >= 5 ? 'Máximo' : `Melhorar ${money(c)}`}</button></div>`; }).join('')}</div>
           <button class="btn small ghost" style="margin-top:.4rem" data-action="go" data-screen="staff">Comissão técnica e detalhes →</button>
         </div>
         <div class="card">
@@ -7705,7 +7707,7 @@ function metasSectionHTML() {
     const cl = S.metas.claimed[st.key];
     const tag = cl ? `<span class="tag">✓ Resgatada${cl.season ? ' · T' + cl.season : ''}</span>` : st.done ? '<span class="tag" style="color:#ffd23f;border-color:#ffd23f">Pronta</span>' : '';
     const btn = st.claimable ? `<button class="btn small primary" data-action="meta-claim" data-id="${st.key}">Resgatar</button>` : '';
-    return `<div class="card" style="padding:.5rem .6rem;opacity:${cl ? .65 : 1}"><div class="row"><span style="font-size:1.05rem">${m.icon}</span><div class="grow"><div class="strong">${m.name}</div><div class="small muted">${m.desc}</div></div>${tag}</div><div class="row" style="margin-top:.3rem;gap:.4rem"><span class="bar" style="flex:1;display:block"><i style="width:${pct}%;background:${st.done ? '#46e0a1' : '#ffd23f'}"></i></span><span class="small"><b>${Math.min(st.prog, m.target)}/${m.target}</b></span>${btn}</div><div class="small" style="margin-top:.25rem">Recompensa: <b class="gold">${metaRewardText(m.reward)}</b></div></div>`;
+    return `<div class="card" style="padding:.5rem .6rem;opacity:${cl ? .65 : 1}"><div class="row"><span style="font-size:1.05rem">${iconOrEmoji(m.icon)}</span><div class="grow"><div class="strong">${m.name}</div><div class="small muted">${m.desc}</div></div>${tag}</div><div class="row" style="margin-top:.3rem;gap:.4rem"><span class="bar" style="flex:1;display:block"><i style="width:${pct}%;background:${st.done ? '#46e0a1' : '#ffd23f'}"></i></span><span class="small"><b>${Math.min(st.prog, m.target)}/${m.target}</b></span>${btn}</div><div class="small" style="margin-top:.25rem">Recompensa: <b class="gold">${metaRewardText(m.reward)}</b></div></div>`;
   };
   const season = METAS.filter((m) => m.scope === 'season');
   const career = METAS.filter((m) => m.scope === 'career');
@@ -7772,7 +7774,7 @@ function renderCareer() {
         </div>
         <div class="card">
           <h3>Desafios da carreira</h3>
-          ${(() => { updateChallengeProgress(); return (S.challenges || []).map((ch) => `<div class="lrow ${ch.done ? 'me' : ''}"><span class="grow"><span class="nm">${esc(ch.icon || 'target')} ${esc(ch.name)}</span><span class="small muted" style="display:block">${esc(ch.desc)} · ${ch.progress || 0}/${ch.target}</span></span>${ch.claimed ? '<span class="tag">Resgatado</span>' : ch.done ? `<button class="btn small primary" data-action="challenge-claim" data-id="${ch.id}">Resgatar</button>` : '<span class="tag warn">Em andamento</span>'}</div>`).join(''); })()}
+          ${(() => { updateChallengeProgress(); return (S.challenges || []).map((ch) => `<div class="lrow ${ch.done ? 'me' : ''}"><span class="grow"><span class="nm">${iconOrEmoji(ch.icon || 'target')} ${esc(ch.name)}</span><span class="small muted" style="display:block">${esc(ch.desc)} · ${ch.progress || 0}/${ch.target}</span></span>${ch.claimed ? '<span class="tag">Resgatado</span>' : ch.done ? `<button class="btn small primary" data-action="challenge-claim" data-id="${ch.id}">Resgatar</button>` : '<span class="tag warn">Em andamento</span>'}</div>`).join(''); })()}
         </div>
         <div class="card">
           <h3>Clubes treinados</h3>
@@ -7887,7 +7889,7 @@ function renderSkills() {
       return `<div class="lrow ${unlocked ? 'me' : ''}"><span class="pos" style="background:#1f4e79;color:#cfe2d7">${target}</span><span class="grow"><span class="nm">${esc(nm)}</span><span class="small muted" style="display:block">${unlocked ? 'Desbloqueado' : next ? 'Próxima etapa · custo ' + target + ' ' + plural(target, 'ponto', 'pontos') : 'Bloqueada até a etapa ' + (target - 1)}</span></span>${btn}</div>`;
     }).join('');
     return `<div class="card">
-      <h3>${b.icon} ${esc(b.name)} · nível ${lv}/5</h3>
+      <h3>${iconOrEmoji(b.icon)} ${esc(b.name)} · nível ${lv}/5</h3>
       <div class="small muted" style="margin-bottom:.35rem">${esc(b.effect(lv))}</div>
       <div class="bar sm" style="margin-bottom:.4rem"><i style="width:${lv * 20}%;background:#46e0a1"></i></div>
       <div class="stack" style="gap:.28rem">${nodes}</div>
@@ -8073,7 +8075,7 @@ function renderPrematch() {
         ${isCup ? '<p class="small muted" style="margin-top:.4rem">Mata-mata: em caso de empate, a vaga é decidida nos pênaltis. O campeão leva ' + money(CUP_PRIZE) + '.</p>' : ''}
         ${trained ? '<div class="tag" style="margin-top:.5rem;display:inline-block">✅ Treino da semana aplicado · time preparado</div>' : `<div class="lrow" style="margin-top:.5rem;border-color:rgba(255,210,63,.4)"><span class="grow"><span class="nm">Você ainda não aplicou o treino desta semana. Sem treino, o time entra mais fraco, mais cansado e com mais risco de lesão.</span></span><button class="btn small gold" data-action="go" data-screen="tactics">Treinar agora</button></div>`}
         <div class="row wrap" style="margin-top:.5rem"><span class="small muted">Plano rápido:</span>${PLAN_KEYS.map((k) => `<button class="chip sm ${S.plan === k ? 'on' : ''}" data-action="plan-select" data-v="${k}">${PLAN_LABEL[k]}</button>`).join('')}</div>
-        <div class="row wrap" style="margin-top:.35rem"><span class="small muted">Foco tático da semana:</span>${WEEK_PREP_KEYS.map((k) => `<button class="chip sm ${wp && wp.key === k ? 'on' : ''}" data-action="week-prep" data-v="${k}">${WEEK_PREP[k].icon} ${WEEK_PREP[k].label}</button>`).join('')}</div>
+        <div class="row wrap" style="margin-top:.35rem"><span class="small muted">Foco tático da semana:</span>${WEEK_PREP_KEYS.map((k) => `<button class="chip sm ${wp && wp.key === k ? 'on' : ''}" data-action="week-prep" data-v="${k}">${iconOrEmoji(WEEK_PREP[k].icon)} ${WEEK_PREP[k].label}</button>`).join('')}</div>
         <div class="small muted" style="margin-top:.3rem">✓ ${notes.pros.slice(0, 2).join(' ')} ${notes.cons.slice(0, 1).join(' ')}</div>
       </div>
       <div class="stack">

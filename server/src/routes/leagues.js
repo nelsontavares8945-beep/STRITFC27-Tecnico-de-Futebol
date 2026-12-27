@@ -113,16 +113,26 @@ router.get('/:code/state', (req, res) => {
   res.json({ ok: true, version: s.version, updatedAt: s.updatedAt, state: s.state });
 });
 
-// Teams that belong to other coaches stay as the server saved them.
-function keepOtherTeams(stored, incoming, teamName) {
-  if (!stored || !teamName) return incoming;
+// Clubs of other human coaches stay as the server saved them. AI clubs are free:
+// the coach who plays the round is the one that updates them.
+function keepOtherTeams(stored, incoming, protectedNames) {
+  if (!stored || !protectedNames || !protectedNames.size) return incoming;
   if (!Array.isArray(stored.teams) || !Array.isArray(incoming.teams)) return incoming;
   const storedByName = new Map(stored.teams.filter(t => t && t.name).map(t => [t.name, t]));
-  if (!storedByName.has(teamName)) return incoming; // the coach renamed the club
   const teams = incoming.teams.map((t) => (
-    t && t.name !== teamName && storedByName.has(t.name) ? storedByName.get(t.name) : t
+    t && protectedNames.has(t.name) && storedByName.has(t.name) ? storedByName.get(t.name) : t
   ));
   return Object.assign({}, incoming, { teams });
+}
+
+// Names of the clubs of the other coaches in the league (not the caller's club).
+function otherHumanTeams(league, userId) {
+  const names = new Set();
+  for (const m of stmts.listMembers.all(league.id)) {
+    const name = cleanText(m.team_name, { min: 1, max: 60 });
+    if (name && m.user_id !== userId) names.add(name);
+  }
+  return names;
 }
 
 // Save the league state. Only a coach with a team, or the league owner, can save.
@@ -138,6 +148,7 @@ router.put('/:code/state', (req, res, next) => {
   if (!isOwner && !teamName) {
     return res.status(403).json({ ok: false, error: 'Escolha um time na liga antes de salvar o estado da sala.' });
   }
+  const lockedTeams = otherHumanTeams(league, req.user.sub);
   const body = req.body || {};
   if (!isPlainObject(body.state)) return badRequest(res, 'state deve ser um objeto');
   if (byteSize(body.state) > STATE_MAX_BYTES) {
@@ -167,7 +178,7 @@ router.put('/:code/state', (req, res, next) => {
         throw err;
       }
       const nextVer = cur.state ? curVer + 1 : Math.max(1, clientVer);
-      const merged = keepOtherTeams(cur.state, body.state, teamName);
+      const merged = keepOtherTeams(cur.state, body.state, lockedTeams);
       saveLeagueState(league.id, merged, nextVer, round);
       return { version: nextVer, state: merged };
     });

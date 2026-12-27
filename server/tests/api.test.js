@@ -180,6 +180,7 @@ test('estado da sala: dono do time, versão e tamanho', async () => {
     teams: [
       { name: 'Alfa', strength: 80, squad: [] },
       { name: 'Beta', strength: 70, squad: [] },
+      { name: 'Gama', strength: 60, squad: [] },
     ],
     table: [],
     fixtures: [],
@@ -220,6 +221,7 @@ test('estado da sala: dono do time, versão e tamanho', async () => {
     teams: [
       { name: 'Alfa', strength: 99, squad: [] },
       { name: 'Beta', strength: 55, squad: [] },
+      { name: 'Gama', strength: 65, squad: [] },
     ],
   });
   const stale = await api(`/api/leagues/${leagueCode}/state`, { method: 'PUT', token: tokens.b, body: { state: tampered, version: 2 } });
@@ -233,6 +235,8 @@ test('estado da sala: dono do time, versão e tamanho', async () => {
   const beta = merged.data.state.teams.find((t) => t.name === 'Beta');
   assert.equal(alfa.strength, 80, 'outro técnico não altera o meu time');
   assert.equal(beta.strength, 55, 'o dono do time altera o próprio time');
+  const gama = merged.data.state.teams.find((t) => t.name === 'Gama');
+  assert.equal(gama.strength, 65, 'time da IA é gravado pelo técnico que jogou a rodada');
 
   // Size limit: a state above 4 MB is refused.
   const big = baseState({ padding: 'x'.repeat(4.6 * 1024 * 1024) });

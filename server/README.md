@@ -40,7 +40,7 @@ conexão dura 5 min e o cliente pede outro ticket antes de expirar.
 - Limite de tentativas: 8 falhas por IP + usuário travam o par por 15 min; 20 pedidos de auth por IP a cada 15 min.
 - O login de convidado não abre conta com senha. Se `GUEST_ACCESS_CODE` estiver definido, o convidado precisa enviar `accessCode`.
 - `PUT /state` aceita só a versão seguinte (`atual + 1`): cliente desatualizado recebe 409 e recarrega.
-- Só o dono do time (ou o criador da liga) grava o estado, e o time dos outros técnicos é mantido como está no servidor.
+- Só o dono do time (ou o criador da liga) grava o estado, e o time dos outros técnicos humanos é mantido como está no servidor. Os times da IA vão com o estado de quem jogou a rodada.
 - Estado limitado a 4 MB; corpo da requisição limitado a 5 MB.
 - Gravação da rodada e do estado usam transação (`BEGIN IMMEDIATE`).
 - CORS configurável via `CORS_ORIGIN` (padrão `*` para dev).

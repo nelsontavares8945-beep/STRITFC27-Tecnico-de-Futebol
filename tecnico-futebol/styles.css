@@ -1183,3 +1183,28 @@ body{background:radial-gradient(1000px 520px at 90% -10%,rgba(182,243,74,.16),tr
  .sq-grid{grid-template-columns:repeat(auto-fill,minmax(9.2rem,1fr))}
 }
 @media (prefers-reduced-motion:reduce){.view-enter,.confetti{animation:none}}
+
+/* ===== Correção tátil mobile (Nelson): resposta ao toque, sem inflar botões ===== */
+html,body{height:100dvh}
+#shell{position:fixed;inset:0;height:100dvh;z-index:1}
+.landing{position:fixed;inset:0;height:100dvh;z-index:1;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.view{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+button,[data-action],.chip,.tab,.opt,.lrow,.pcard,.saved-box,.tile{touch-action:manipulation;-webkit-tap-highlight-color:rgba(182,243,74,.25)}
+/* Decorativos nunca interceptam o dedo */
+button svg,button .ic-svg,.hero-art,.hero-art .illus,.hero-logo,.logo-svg,.confetti,.goal-flash,.title-fx,.train-fx,.toast,#rotate{pointer-events:none}
+.pcard.fut::after{pointer-events:none}
+.bottomnav{width:min(96vw,30rem);max-width:96vw}
+.bn-item{flex:1;min-width:0}
+/* Feedback imediato ao tocar */
+button:active,.chip:active,.opt:active,.lrow:active,.saved-box:active,.bn-item:active,.tn-item:active,.dn-item:active{filter:brightness(1.22)}
+.pcard.fut:active{filter:brightness(1.15)}
+/* No toque: sem blur pesado nem animação infinita travando o scroll/clique */
+@media (hover:none) and (pointer:coarse){
+  .card,.topbar,.drawer,.bottomnav,.landing-card,.btn,.tb-club{backdrop-filter:none;-webkit-backdrop-filter:none}
+  .brand-logo,.brand-mini{animation:none}
+  .view>*{animation-duration:.18s}
+  .pcard.fut:hover,.saved-box:hover,.tile:hover,.lrow:hover{transform:none}
+}
+@media (max-width:620px){
+  .view{padding-bottom:calc(6.4rem + env(safe-area-inset-bottom))}
+}

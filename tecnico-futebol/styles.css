@@ -1101,3 +1101,85 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;bac
  .lineup-layout{justify-content:center}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== REDESIGN STRITFC27 — identidade nova =====
+   Paleta: verde-gramado #04140c · lima neon #b6f34a · dourado #f5c542 · creme #f4f1e6 */
+:root{--bg:#04140c;--bg-2:#07271a;--surface:rgba(9,38,25,.92);--surface-2:rgba(6,30,19,.96);--surface-solid:#0a2e1e;--border:rgba(182,243,74,.16);--border-strong:rgba(182,243,74,.34);--text:#f4f1e6;--muted:#b9cdb4;--muted-2:#87a184;--primary:#b6f34a;--primary-2:#8fd61f;--primary-glow:rgba(182,243,74,.3);--green:#b6f34a;--gold:#f5c542;--cyan:#7ee8c7;--violet:#f5c542;--radius:1.05rem}
+body{background:radial-gradient(1000px 520px at 90% -10%,rgba(182,243,74,.16),transparent 58%),radial-gradient(820px 520px at -8% 112%,rgba(245,197,66,.1),transparent 60%),repeating-linear-gradient(115deg,rgba(255,255,255,.012) 0 46px,transparent 46px 92px),#04140c;font-family:"Arial Narrow","Helvetica Neue",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.page-title,.brand-logo,.mh-score,.fut-ovr,.vs-x{font-family:Impact,"Arial Black","Arial Narrow",system-ui,sans-serif;letter-spacing:.03em}
+.brand-logo{background:linear-gradient(100deg,#f4f1e6 55%,#b6f34a 56%);-webkit-background-clip:text;background-clip:text}
+.brand-logo span{color:#f5c542;-webkit-text-fill-color:#f5c542}
+.brand-sub{color:#b6f34a}
+.landing-card{background:linear-gradient(170deg,rgba(10,46,30,.97),rgba(4,20,12,.99));border-color:rgba(182,243,74,.35);overflow:hidden;padding-top:0}
+.hero-art{position:relative;margin:0 -1.4rem .2rem;line-height:0}
+.hero-art .illus{width:100%;height:9.5rem;display:block}
+.hero-art.sm{margin:-1rem -1rem .4rem}.hero-art.sm .illus{height:6.2rem}
+.hero-logo{position:absolute;inset:auto 0 -1.6rem;display:flex;justify-content:center}
+.logo-svg{width:5.2rem;height:5.2rem;filter:drop-shadow(0 10px 22px rgba(0,0,0,.55))}
+.drawer-logo{width:2.6rem;height:2.6rem;flex:none}
+.ic-svg{width:1.25rem;height:1.25rem;fill:currentColor;flex:none}
+.btn.primary{background:linear-gradient(180deg,#d3ff7a,#8fd61f);border-color:#eaffb0;color:#10240a;box-shadow:0 .22rem 0 #4d7a08,0 8px 20px rgba(182,243,74,.3)}
+.btn.gold{background:linear-gradient(180deg,#ffe08a,#f5c542);color:#2a1d02}
+.chip.on{background:#b6f34a;border-color:#b6f34a;color:#10240a}
+.card{background:linear-gradient(165deg,rgba(12,48,31,.94),rgba(6,28,18,.97));border-radius:1.05rem}
+.card h3{color:#eaffb0;text-transform:uppercase;letter-spacing:.06em;font-size:.8rem}
+.topbar{background:linear-gradient(90deg,rgba(4,20,12,.97),rgba(9,44,28,.94));border-bottom:2px solid rgba(182,243,74,.35)}
+.brand-mini b{color:#f5c542}
+.bottomnav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(.45rem + env(safe-area-inset-bottom));z-index:60;display:flex;gap:.15rem;background:rgba(5,26,16,.94);border:1px solid rgba(182,243,74,.4);border-radius:999px;padding:.32rem;box-shadow:0 16px 38px rgba(0,0,0,.55);backdrop-filter:blur(10px)}
+.bn-item{display:flex;flex-direction:column;align-items:center;gap:.05rem;min-width:3.6rem;padding:.38rem .5rem;border-radius:999px;color:#b9cdb4;font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;position:relative}
+.bn-item .ic-svg{width:1.35rem;height:1.35rem}
+.bn-item.on{background:linear-gradient(180deg,#d3ff7a,#8fd61f);color:#10240a}
+.bn-item .cnt{position:absolute;top:.1rem;right:.35rem;background:#f5c542;color:#2a1d02;border-radius:999px;font-size:.58rem;padding:.02rem .32rem}
+.view{padding-bottom:6.2rem}
+#shell.in-match .bottomnav{display:none}
+.hero-match{overflow:hidden;border-color:rgba(245,197,66,.45)}
+.next-vs{display:flex;align-items:center;justify-content:space-between;gap:.6rem;text-align:center}
+.vs-team{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:.3rem}
+.vs-team .nm{font-weight:900;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.crest.huge{width:4.6rem;height:4.6rem;font-size:1rem;border-radius:1rem;box-shadow:0 12px 26px rgba(0,0,0,.5)}
+.vs-x{font-size:1.7rem;color:#f5c542;text-shadow:0 3px 0 rgba(0,0,0,.45)}
+.mh-tag{background:#b6f34a;color:#10240a;border-radius:.35rem;padding:.05rem .4rem;font-size:.6rem;font-weight:900;letter-spacing:.08em}
+.mh-tag.fora{background:#f5c542;color:#2a1d02}
+.result-row .crest{width:1.7rem;height:1.7rem;flex:none}
+.result-row .sub2{display:block;color:var(--muted);font-size:.68rem}
+.sq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(10.5rem,1fr));gap:.6rem}
+.pcard.fut{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:.32rem;text-align:left;padding:.7rem;border-radius:1.1rem 1.1rem 1.1rem .35rem;background:linear-gradient(160deg,var(--pc1,#14532d),#062a1a 62%);border:1px solid rgba(245,197,66,.5);box-shadow:0 14px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.18);overflow:hidden;transition:transform .14s,box-shadow .14s}
+.pcard.fut:hover{transform:translateY(-3px) rotate(-.4deg);box-shadow:0 20px 38px rgba(0,0,0,.55)}
+.pcard.fut::after{content:"";position:absolute;inset:auto -30% -55% auto;width:9rem;height:9rem;border-radius:50%;background:radial-gradient(circle,rgba(182,243,74,.35),transparent 65%)}
+.fut-top{display:flex;align-items:center;gap:.4rem;z-index:1}
+.fut-ovr{font-size:2rem;line-height:1;color:#f5c542;text-shadow:0 3px 0 rgba(0,0,0,.4)}
+.fut-age{margin-left:auto;color:#d8e8d2;font-size:.68rem;font-weight:700}
+.fut-face{position:relative;display:grid;place-items:center;height:4.6rem;z-index:1}
+.fut-shirt{width:4.4rem;height:4.4rem;fill:rgba(244,241,230,.92);filter:drop-shadow(0 8px 14px rgba(0,0,0,.45))}
+.fut-num{position:absolute;font-family:Impact,"Arial Black",sans-serif;font-size:1.5rem;color:#07271a}
+.fut-name{font-weight:900;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1;border-bottom:1px solid rgba(245,197,66,.55);padding-bottom:.3rem}
+.pcard.fut .meta{z-index:1}
+.fut-bars{display:flex;flex-direction:column;gap:.22rem;z-index:1}
+.fut-bar{display:flex;align-items:center;gap:.4rem;font-size:.66rem;font-weight:900}
+.fut-bar i{font-style:normal;width:1.9rem;color:#b6f34a}.fut-bar .bar{flex:1}.fut-bar em{font-style:normal;width:1.6rem;text-align:right}
+.fut-bar .bar b{display:block;height:100%;border-radius:999px}
+.fut-val{align-self:flex-end;background:#f5c542;color:#2a1d02;font-weight:900;border-radius:.5rem;padding:.14rem .5rem;z-index:1}
+.tbl tr.z-top td:first-child{box-shadow:inset .28rem 0 #b6f34a}
+.tbl tr.z-mid td:first-child{box-shadow:inset .28rem 0 #7ee8c7}
+.tbl tr.z-drop td:first-child{box-shadow:inset .28rem 0 #ef4444}
+.tbl tr.me{background:rgba(182,243,74,.14)}
+.zone-legend{display:flex;align-items:center;gap:.35rem;font-size:.68rem;color:var(--muted);margin-top:.4rem}
+.zl{width:.8rem;height:.8rem;border-radius:.25rem;display:inline-block}.zl.top{background:#b6f34a}.zl.mid{background:#7ee8c7}.zl.drop{background:#ef4444}
+.mh{background:linear-gradient(90deg,#062a1a,#0a3d24,#062a1a);border-bottom:2px solid rgba(245,197,66,.5)}
+.mh-score{background:#02120a;border:2px solid #f5c542;border-radius:.8rem;color:#f4f1e6}
+.mh-clock{color:#b6f34a!important}
+.goal-flash{background:radial-gradient(circle at 50% 45%,rgba(245,197,66,.35),rgba(2,18,10,.82) 65%)}
+.gf-title{font-family:Impact,"Arial Black",sans-serif;font-size:3.4rem;color:#b6f34a;text-shadow:0 4px 0 #14532d,0 10px 30px rgba(0,0,0,.6)}
+.confetti{position:absolute;top:-4%;width:.55rem;height:.95rem;border-radius:.12rem;animation:confFall 2.4s ease-in forwards;z-index:6}
+@keyframes confFall{to{transform:translateY(115vh) rotate(720deg);opacity:.15}}
+.view-enter{animation:viewIn .32s ease both}
+@keyframes viewIn{from{opacity:0;transform:translateY(10px) scale(.995)}to{opacity:1;transform:none}}
+@media (max-width:620px){
+ .topnav{display:none}.tb-club{max-width:7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .bn-item{min-width:3.05rem;padding:.34rem .3rem}
+ .mh{flex-wrap:wrap}.mh-team{flex:1 1 32%}.mh-team .nm{font-size:.72rem}.mh-score{font-size:1.05rem;padding:.08rem .5rem}
+ .tbl{font-size:.68rem}.tbl th,.tbl td{padding:.28rem .22rem}
+ .crest.huge{width:3.6rem;height:3.6rem}.vs-x{font-size:1.25rem}
+ .sq-grid{grid-template-columns:repeat(auto-fill,minmax(9.2rem,1fr))}
+}
+@media (prefers-reduced-motion:reduce){.view-enter,.confetti{animation:none}}

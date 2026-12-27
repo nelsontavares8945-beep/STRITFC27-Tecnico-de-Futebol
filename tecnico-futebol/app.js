@@ -144,20 +144,20 @@ const STAFF_ROLES = {
   assistant: { label: 'Auxiliar técnico', icon: '🎓', desc: 'Acelera a evolução dos atletas e o entrosamento no treino.' },
   fitness: { label: 'Preparador físico', icon: '🏃', desc: 'Melhora a recuperação de condição física e reduz o desgaste.' },
   medical: { label: 'Equipe médica', icon: '🩺', desc: 'Recupera lesões mais rápido e reduz o risco de novas lesões.' },
-  scout: { label: 'Observador', icon: '🔭', desc: 'Relatórios do adversário mais completos e precisos.' },
+  scout: { label: 'Observador', icon: 'eye', desc: 'Relatórios do adversário mais completos e precisos.' },
   goalieCoach: { label: 'Treinador de goleiros', icon: '🧤', desc: 'Acelera a evolução de goleiros e melhora a defesa em bolas aéreas.' },
-  analyst: { label: 'Analista de desempenho', icon: '📊', desc: 'Gera relatórios pós-jogo e melhora a leitura tática do elenco.' },
+  analyst: { label: 'Analista de desempenho', icon: 'chart', desc: 'Gera relatórios pós-jogo e melhora a leitura tática do elenco.' },
   physio: { label: 'Fisioterapeuta chefe', icon: '🩹', desc: 'Acelera a recuperação de lesões e reduz o risco em treinos pesados.' },
 };
 const STAFF_KEYS = ['assistant', 'fitness', 'medical', 'scout', 'goalieCoach', 'analyst', 'physio'];
 function staffWageOf(q) { return Math.round((7000 + q * 230) / 100) * 100; }
 function staffSignCost(q) { return staffWageOf(q) * 4; }
 const FAC = {
-  stadium: { label: 'Estádio', icon: '🏟️', desc: 'Mais lugares e bilheteria maior.', cost: [0, 4000000, 7000000, 11000000, 16000000, 0] },
+  stadium: { label: 'Estádio', icon: 'stadium', desc: 'Mais lugares e bilheteria maior.', cost: [0, 4000000, 7000000, 11000000, 16000000, 0] },
   training: { label: 'Centro de treinamento', icon: '🏋️', desc: 'Acelera a evolução nos treinos.', cost: [0, 3000000, 6000000, 10000000, 15000000, 0] },
-  medical: { label: 'Departamento médico', icon: '🏥', desc: 'Acelera a recuperação de lesões e reduz o risco.', cost: [0, 2500000, 5000000, 9000000, 14000000, 0] },
-  youth: { label: 'Categorias de base', icon: '🌱', desc: 'Traz jovens mais promissores e acelera a evolução na base.', cost: [0, 2500000, 5500000, 9000000, 13000000, 0] },
-  analysis: { label: 'Centro de análise', icon: '📊', desc: 'Melhora a leitura tática e a preparação de partidas.', cost: [0, 2000000, 4500000, 8000000, 12000000, 0] },
+  medical: { label: 'Departamento médico', icon: 'cross', desc: 'Acelera a recuperação de lesões e reduz o risco.', cost: [0, 2500000, 5000000, 9000000, 14000000, 0] },
+  youth: { label: 'Categorias de base', icon: 'seed', desc: 'Traz jovens mais promissores e acelera a evolução na base.', cost: [0, 2500000, 5500000, 9000000, 13000000, 0] },
+  analysis: { label: 'Centro de análise', icon: 'chart', desc: 'Melhora a leitura tática e a preparação de partidas.', cost: [0, 2000000, 4500000, 8000000, 12000000, 0] },
   goleiros: { label: 'Centro de goleiros', icon: '🧤', desc: 'Acelera a evolução de goleiros e reduz erros em bolas aéreas.', cost: [0, 2200000, 4800000, 8500000, 13000000, 0] },
 };
 const FAC_KEYS = ['stadium', 'training', 'medical', 'youth', 'analysis', 'goleiros'];
@@ -2797,23 +2797,23 @@ const METAS = [
   { id: 'clean3', scope: 'season', icon: '🧤', name: 'Muralha', desc: 'Termine 3 partidas da temporada sem sofrer gol.', target: 3, reward: { rep: 1, board: 3, cash: 500000 } },
   { id: 'streak3', scope: 'season', icon: '🔥', name: 'Embalo', desc: 'Vença 3 partidas seguidas na temporada.', target: 3, reward: { rep: 2, board: 3, cash: 600000 } },
   { id: 'rout2', scope: 'season', icon: '💥', name: 'Goleadas', desc: 'Vença 2 partidas da temporada por 3 gols ou mais de diferença.', target: 2, reward: { rep: 1, board: 2, cash: 400000 } },
-  { id: 'cupsemi', scope: 'season', icon: '🏆', name: 'Semi da Copa', desc: 'Leve o time à semifinal da Copa.', target: 1, reward: { rep: 2, board: 4, cash: 600000 } },
+  { id: 'cupsemi', scope: 'season', icon: 'trophy', name: 'Semi da Copa', desc: 'Leve o time à semifinal da Copa.', target: 1, reward: { rep: 2, board: 4, cash: 600000 } },
   { id: 'pos4', scope: 'season', icon: '💹', name: 'Contas em dia', desc: 'Feche 4 semanas seguidas com saldo semanal positivo.', target: 4, reward: { rep: 1, board: 4, cash: 300000 } },
-  { id: 'youth5', scope: 'season', icon: '🌱', name: 'Aposta na base', desc: 'Dê 5 partidas na temporada a um jogador de 20 anos ou menos.', target: 5, reward: { rep: 2, board: 2, cash: 300000 } },
-  { id: 'deals3', scope: 'season', icon: '🔄', name: 'Mercado ativo', desc: 'Conclua 3 negociações na temporada (compra, venda, troca ou empréstimo).', target: 3, reward: { rep: 1, board: 2, cash: 300000 } },
-  { id: 'c_wins25', scope: 'career', icon: '🏅', name: '25 vitórias', desc: 'Some 25 vitórias como técnico na carreira.', target: 25, reward: { rep: 3, board: 4, cash: 1000000 } },
+  { id: 'youth5', scope: 'season', icon: 'seed', name: 'Aposta na base', desc: 'Dê 5 partidas na temporada a um jogador de 20 anos ou menos.', target: 5, reward: { rep: 2, board: 2, cash: 300000 } },
+  { id: 'deals3', scope: 'season', icon: 'swap', name: 'Mercado ativo', desc: 'Conclua 3 negociações na temporada (compra, venda, troca ou empréstimo).', target: 3, reward: { rep: 1, board: 2, cash: 300000 } },
+  { id: 'c_wins25', scope: 'career', icon: 'medal', name: '25 vitórias', desc: 'Some 25 vitórias como técnico na carreira.', target: 25, reward: { rep: 3, board: 4, cash: 1000000 } },
   { id: 'c_unbeaten10', scope: 'career', icon: '🛡️', name: '10 jogos invicto', desc: 'Fique 10 partidas seguidas sem perder.', target: 10, reward: { rep: 3, board: 3, cash: 800000 } },
   { id: 'c_rep60', scope: 'career', icon: '⭐', name: 'Reputação 60', desc: 'Chegue a 60 de reputação como técnico.', target: 60, reward: { rep: 3, board: 2, cash: 500000 } },
-  { id: 'c_seasons3', scope: 'career', icon: '📅', name: 'Projeto de 3 temporadas', desc: 'Complete 3 temporadas na carreira.', target: 3, reward: { rep: 3, board: 4, cash: 1200000 } },
-  { id: 'c_cup', scope: 'career', icon: '🏆', name: 'Campeão da Copa', desc: 'Conquiste a Copa.', target: 1, reward: { rep: 4, board: 5, cash: 1500000 } },
+  { id: 'c_seasons3', scope: 'career', icon: 'cal', name: 'Projeto de 3 temporadas', desc: 'Complete 3 temporadas na carreira.', target: 3, reward: { rep: 3, board: 4, cash: 1200000 } },
+  { id: 'c_cup', scope: 'career', icon: 'trophy', name: 'Campeão da Copa', desc: 'Conquiste a Copa.', target: 1, reward: { rep: 4, board: 5, cash: 1500000 } },
   { id: 'c_league', scope: 'career', icon: '👑', name: 'Campeão do campeonato', desc: 'Conquiste o campeonato.', target: 1, reward: { rep: 5, board: 6, cash: 2000000 } },
 ];
 // ===== Árvore de habilidades do técnico =====
 const SKILL_BRANCHES = [
-  { key: 'finance', name: 'Financeiro', icon: '💰', nodes: ['Patrocínios', 'Bilheteria', 'Salários', 'Vendas', 'Fundo de reserva'], effect: (lv) => (lv ? `Receitas da semana +${lv * 10}% (máximo +50%).` : 'Sem bônus por enquanto: cada etapa soma +10% de receita, até +50%.') },
+  { key: 'finance', name: 'Financeiro', icon: 'money', nodes: ['Patrocínios', 'Bilheteria', 'Salários', 'Vendas', 'Fundo de reserva'], effect: (lv) => (lv ? `Receitas da semana +${lv * 10}% (máximo +50%).` : 'Sem bônus por enquanto: cada etapa soma +10% de receita, até +50%.') },
   { key: 'medical', name: 'Departamento Médico', icon: '🩺', nodes: ['Fisioterapia', 'Prevenção', 'Recuperação', 'Dieta e sono', 'Clínica de ponta'], effect: (lv) => (lv ? `Risco de lesão -${lv * 4}% no treino e -${lv * 3}% na partida; recuperação +${lv * 5}% por semana.` : 'Sem bônus por enquanto: cada etapa reduz o risco de lesão e acelera a recuperação.') },
   { key: 'training', name: 'Treino', icon: '🏋️', nodes: ['Técnico', 'Físico', 'Jovens', 'Tático', 'Elite'], effect: (lv) => (lv ? `Chance de evolução no treino +${lv * 25}% (máximo +125%).` : 'Sem bônus por enquanto: cada etapa soma +25% na chance de evolução no treino.') },
-  { key: 'squad', name: 'Gestão de Elenco', icon: '👥', nodes: ['Vestiário', 'Rotação', 'Liderança', 'Análise', 'Visão'], effect: (lv) => (lv ? `Força da equipe no jogo +${(lv * 1.5).toFixed(1).replace('.', ',')}% (máximo +7,5%).` : 'Sem bônus por enquanto: cada etapa soma +1,5% de força no jogo, até +7,5%.') },
+  { key: 'squad', name: 'Gestão de Elenco', icon: 'users', nodes: ['Vestiário', 'Rotação', 'Liderança', 'Análise', 'Visão'], effect: (lv) => (lv ? `Força da equipe no jogo +${(lv * 1.5).toFixed(1).replace('.', ',')}% (máximo +7,5%).` : 'Sem bônus por enquanto: cada etapa soma +1,5% de força no jogo, até +7,5%.') },
 ];
 function skillBranch(key) { return SKILL_BRANCHES.find((b) => b.key === key); }
 function coachLevelReq(L) { return Math.round(60 * (1 + 0.18 * ((L || 1) - 1))); }
@@ -2861,8 +2861,8 @@ const WEEKLY_CHALLENGES = [
 ];
 const CAREER_CHALLENGES = [
   { id: 'cc_unbeaten5', icon: '🛡️', name: 'Invicto', desc: 'Fique 5 partidas seguidas sem perder.', target: 5, reward: { cash: 1000000, rep: 3, points: 1 } },
-  { id: 'cc_young3', icon: '🌱', name: 'Aposta na base', desc: 'Promova 3 jovens da base.', target: 3, reward: { cash: 600000, rep: 2, points: 1 } },
-  { id: 'cc_title', icon: '🏆', name: 'Campeão', desc: 'Seja campeão do campeonato.', target: 1, reward: { cash: 2000000, rep: 5, points: 2 } },
+  { id: 'cc_young3', icon: 'seed', name: 'Aposta na base', desc: 'Promova 3 jovens da base.', target: 3, reward: { cash: 600000, rep: 2, points: 1 } },
+  { id: 'cc_title', icon: 'trophy', name: 'Campeão', desc: 'Seja campeão do campeonato.', target: 1, reward: { cash: 2000000, rep: 5, points: 2 } },
   { id: 'cc_clean5', icon: '🧤', name: 'Muralha total', desc: 'Termine 5 partidas da temporada sem sofrer gol.', target: 5, reward: { cash: 800000, rep: 2, points: 1 } },
   { id: 'cc_rep75', icon: '⭐', name: 'Nome de peso', desc: 'Chegue a 75 de reputação.', target: 75, reward: { cash: 500000, rep: 0, points: 2 } },
 ];
@@ -5397,9 +5397,9 @@ const FAN_PLAN_KEYS = ['basico', 'premium', 'elite'];
 const FANS_MAX = 25000;
 const FAN_CAMPAIGNS = {
   redes: { label: 'Campanha nas redes sociais', icon: '📱', cost: 150000, fan: 5, members: 250, desc: 'torcida +5 e sócios +250' },
-  aberto: { label: 'Treino aberto à torcida', icon: '🏟️', cost: 100000, fan: 5, members: 200, morale: 2, desc: 'torcida +5, moral do elenco +2 e sócios +200' },
+  aberto: { label: 'Treino aberto à torcida', icon: 'stadium', cost: 100000, fan: 5, members: 200, morale: 2, desc: 'torcida +5, moral do elenco +2 e sócios +200' },
   radio: { label: 'Campanha no rádio e na TV local', icon: '📻', cost: 350000, fan: 8, members: 600, desc: 'torcida +8 e sócios +600' },
-  bairro: { label: 'Ação social no bairro', icon: '🤝', cost: 250000, fan: 9, members: 350, board: 2, desc: 'torcida +9, diretoria +2 e sócios +350' },
+  bairro: { label: 'Ação social no bairro', icon: 'hand', cost: 250000, fan: 9, members: 350, board: 2, desc: 'torcida +9, diretoria +2 e sócios +350' },
 };
 const FAN_CAMPAIGN_KEYS = ['redes', 'aberto', 'radio', 'bairro'];
 function ensureFansState() {
@@ -5561,7 +5561,7 @@ function renderFans() {
 }
 
 const SPONSOR_SLOTS = {
-  master: { label: 'Patrocínio master', icon: '👕', base: 450000, desc: 'Marca principal no peito da camisa e nas placas do estádio.' },
+  master: { label: 'Patrocínio master', icon: 'shirt', base: 450000, desc: 'Marca principal no peito da camisa e nas placas do estádio.' },
   kit: { label: 'Material esportivo', icon: '👟', base: 220000, desc: 'Fornecedor de uniformes, bolas e material de treino.' },
   ct: { label: 'Naming rights do CT', icon: '🏗️', base: 150000, desc: 'Marca que dá nome ao centro de treinamento.' },
 };
@@ -5812,7 +5812,7 @@ function renderSponsors() {
 const WEEK_PREP = {
   ofensivo: { label: 'Ataque', icon: '⚽', desc: 'Trabalho de finalização e movimentação: +7% de força de ataque no próximo jogo.' },
   defensivo: { label: 'Defesa', icon: '🛡️', desc: 'Trabalho de linha defensiva e marcação: +7% de força de defesa no próximo jogo.' },
-  posse: { label: 'Posse de bola', icon: '🎯', desc: 'Trabalho de circulação: +6% de meio-campo e +3% de recuperação de bola no próximo jogo.' },
+  posse: { label: 'Posse de bola', icon: 'target', desc: 'Trabalho de circulação: +6% de meio-campo e +3% de recuperação de bola no próximo jogo.' },
   pressao: { label: 'Pressão', icon: '🔥', desc: 'Trabalho de pressão e transição: +8% de recuperação de bola e -5% de desgaste no próximo jogo.' },
 };
 const WEEK_PREP_KEYS = ['ofensivo', 'defensivo', 'posse', 'pressao'];
@@ -6187,21 +6187,60 @@ function oppStudyActive() {
   return !!(S.oppStudy && S.oppStudy.round === S.round && S.oppStudy.season === S.season);
 }
 
+
+// ===== Identidade visual STRITFC27 (redesign) =====
+// Paleta: verde-gramado profundo #04140c, lima neon #b6f34a, dourado #f5c542, creme #f4f1e6.
+const ICON_PATHS = {
+ home:'M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+ target:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm0 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+ users:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm7 1a3.5 3.5 0 1 0-2-6.3A6 6 0 0 1 15 11h1zM2 20c0-3.3 3.1-5 7-5s7 1.7 7 5v1H2zm16.5-.4c-.2-2.2-1.4-3.8-3.2-4.6 3.9.2 6.7 1.8 6.7 4.6v.4z',
+ shirt:'M8 3 3 7l3 3 2-1v12h8V9l2 1 3-3-5-4a4 4 0 0 1-8 0z',
+ trophy:'M5 3h14v2h3v3a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 7.4 13H7a5 5 0 0 1-5-5V5h3zm14 4v4.2A3 3 0 0 0 21 8V7zM5 7H3v1a3 3 0 0 0 2 3.2z',
+ swap:'M7 4 3 8l4 4V9h11V7H7zm10 16 4-4-4-4v3H6v2h11z',
+ chart:'M4 20V10h3v10zm6.5 0V4h3v16zM17 20v-7h3v7z',
+ cal:'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm0 5v9h14V9zM8 2h2v4H8zm6 0h2v4h-2z',
+ globe:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7.9 6h-3.2a15 15 0 0 0-1.5-3.6A8 8 0 0 1 19.9 8zM12 4.1c1 .9 2 2.2 2.6 3.9H9.4C10 6.3 11 5 12 4.1zM4.1 10h3.4a17 17 0 0 0 0 4H4.1a8 8 0 0 1 0-4zm.9 6h3.2c.4 1.4.9 2.6 1.5 3.6A8 8 0 0 1 5 16zm7 3.9c-1-.9-2-2.2-2.6-3.9h5.2c-.6 1.7-1.6 3-2.6 3.9zm3.2-.3c.6-1 1.1-2.2 1.5-3.6h3.2a8 8 0 0 1-4.7 3.6zm1.3-5.6a15 15 0 0 0 0-4h3.4a8 8 0 0 1 0 4z',
+ medal:'M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm-3.2.6L6 22l3.4-1.7L12 22l2.6-1.7L18 22l-2.8-8.4a7 7 0 0 1-6.4 0z',
+ mail:'M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm9 7.4L4.2 7h15.6z',
+ money:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15.9V20h-2v-2.1c-1.8-.3-3-1.4-3.2-3h2.1c.2.9 1.1 1.5 2.3 1.5 1.3 0 2.2-.7 2.2-1.7 0-2.5-6.2-1.3-6.2-5 0-1.7 1.2-2.9 2.8-3.2V4h2v2.1c1.7.3 2.9 1.4 3 3h-2.1c-.1-.9-.9-1.5-2-1.5-1.2 0-2 .6-2 1.6 0 2.4 6.2 1.2 6.2 5 0 1.8-1.3 3-3.1 3.3z',
+ shield:'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zm0 3.2 5 1.9V11c0 3.6-2.2 6.9-5 8.2C9.2 17.9 7 14.6 7 11V7.1z',
+ list:'M8 6h13v2H8zm0 5h13v2H8zm0 5h13v2H8zM3.5 5.5 5 7 3.5 8.5 2 7zm0 5L5 12l-1.5 1.5L2 12zm0 5L5 17l-1.5 1.5L2 17z',
+ cross:'M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z',
+ seed:'M12 22v-8m0 0C12 9 8.5 5.5 3 5c.3 5.5 3.6 9 9 9zm0 0c0-5 3.5-8.5 9-9-.3 5.5-3.6 9-9 9z',
+ eye:'M12 5c5 0 9.3 3 11 7-1.7 4-6 7-11 7S2.7 16 1 12c1.7-4 6-7 11-7zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2.5A1.5 1.5 0 1 1 12 14a1.5 1.5 0 0 1 0-3.5z',
+ ticket:'M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2.5 2.5 0 0 0 0 5v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1a2.5 2.5 0 0 0 0-5zm11 0v2h2V8zm0 5v2h2v-2z',
+ hand:'M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5v-1a1.5 1.5 0 0 1 3 0V11m0-6a1.5 1.5 0 0 1 3 0v7m0-4a1.5 1.5 0 0 1 3 0v5c0 5-3 9-8.5 9S4 18 2.8 14L1.6 10c-.3-1.2 1.3-2 2.2-1.1L5 10V7a1.5 1.5 0 0 1 3 0',
+ stadium:'M3 20V9l9-5 9 5v11h-3v-8H6v8zm9-12.5L6.5 10h11zM9 20v-5h6v5z',
+ swords:'M4 3l9 9-2 2-9-9zm16 0-9 9 2 2 9-9zM3 17l4 4-1.5 1.5L2 19zm18 0 1 2-3.5 3.5L17 21z',
+ doc:'M7 2h7l5 5v15H7zm6 1.5V8h4.5zM9.5 12h5v1.8h-5zm0 4h5v1.8h-5z',
+ brain:'M9 3a4 4 0 0 0-4 4c-1.7.5-3 2-3 3.8 0 .5.1 1 .4 1.4A4.5 4.5 0 0 0 6 20c.6 0 1-.4 1-1v-5.5A2.5 2.5 0 0 1 9.5 11H11V5.6A2.6 2.6 0 0 0 9 3zm6 0a4 4 0 0 1 4 4c1.7.5 3 2 3 3.8 0 .5-.1 1-.4 1.4A4.5 4.5 0 0 1 18 20c-.6 0-1-.4-1-1v-5.5A2.5 2.5 0 0 0 14.5 11H13V5.6A2.6 2.6 0 0 1 15 3z',
+ save:'M5 3h12l4 4v14H5zm3 2v5h9V5zm0 14h8v-6H8z',
+ ball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 5 3.4 2.5-1.3 4h-4.2l-1.3-4zm-7.6 2.2 3.4.6 1.1 3.4-2.5 2.4a8 8 0 0 1-2-6.4zm15.2 0a8 8 0 0 1-2 6.4l-2.5-2.4 1.1-3.4zM8 18.6l1.7-2.1h4.6l1.7 2.1a8 8 0 0 1-8 0z',
+};
+function icon(name, cls) { return `<svg class="ic-svg ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON_PATHS[name] || ICON_PATHS.ball}"/></svg>`; }
+function logoSVG(cls) {
+  return `<svg class="logo-svg ${cls || ''}" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b6f34a"/><stop offset="1" stop-color="#f5c542"/></linearGradient></defs><path d="M60 4 108 18v38c0 30-20 50-48 60C32 106 12 86 12 56V18z" fill="#07271a" stroke="url(#lg1)" stroke-width="5"/><path d="M60 14 98 25v31c0 24-16 40-38 49C38 96 22 80 22 56V25z" fill="none" stroke="rgba(182,243,74,.35)" stroke-width="2"/><circle cx="60" cy="52" r="21" fill="#f4f1e6"/><path d="M60 40l9 6.5-3.4 10.5H54.4L51 46.5z" fill="#07271a"/><path d="M60 31v9M80 44l-11 2.5M72 68l-6.4-11M48 68l6.4-11M40 44l11 2.5" stroke="#07271a" stroke-width="3"/><path d="M34 92c8-5 17-7 26-7s18 2 26 7" fill="none" stroke="#b6f34a" stroke-width="5" stroke-linecap="round"/></svg>`;
+}
+function stadiumSVG(cls) {
+  return `<svg class="illus ${cls || ''}" viewBox="0 0 640 220" aria-hidden="true" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a3d24"/><stop offset="1" stop-color="#04140c"/></linearGradient><radialGradient id="glow" cx=".5" cy=".2" r=".8"><stop offset="0" stop-color="#b6f34a" stop-opacity=".5"/><stop offset="1" stop-color="#b6f34a" stop-opacity="0"/></radialGradient></defs><rect width="640" height="220" fill="url(#sky)"/><ellipse cx="320" cy="40" rx="340" ry="120" fill="url(#glow)"/><g fill="#f4f1e6"><circle cx="70" cy="34" r="3"/><circle cx="180" cy="20" r="2.4"/><circle cx="470" cy="24" r="2.6"/><circle cx="575" cy="40" r="3"/><circle cx="320" cy="14" r="2"/></g><path d="M40 150 Q320 70 600 150 L600 220 L40 220Z" fill="#062a1a"/><path d="M40 150 Q320 70 600 150" fill="none" stroke="#b6f34a" stroke-width="4"/><g fill="#0e4d2c">${''.join([])}</g><path d="M70 158 Q320 88 570 158 L570 176 Q320 108 70 176Z" fill="#0b3d23"/><g stroke="#f5c542" stroke-width="3"><path d="M92 62v58M548 62v58"/></g><g fill="#fff7d6"><circle cx="80" cy="56" r="7"/><circle cx="104" cy="56" r="7"/><circle cx="536" cy="56" r="7"/><circle cx="560" cy="56" r="7"/></g><path d="M0 220 L120 168 H520 L640 220Z" fill="#14532d"/><path d="M120 168 L60 220M240 168 L210 220M400 168 L430 220M520 168 L580 220" stroke="#1d6b3a" stroke-width="26"/><ellipse cx="320" cy="202" rx="86" ry="17" fill="none" stroke="#f4f1e6" stroke-width="3" opacity=".85"/><path d="M320 168v52" stroke="#f4f1e6" stroke-width="3" opacity=".7"/></svg>`;
+}
+function trophySVG(cls) { return `<svg class="illus ${cls || ''}" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".55" stop-color="#f5c542"/><stop offset="1" stop-color="#b8860b"/></linearGradient></defs><path d="M34 12h52v10h16v8c0 15-10 25-23 27A30 30 0 0 1 64 72v12h14v10H42V84h14V72A30 30 0 0 1 41 57C28 55 18 45 18 30v-8h16zm52 18v17c5-2 8-6 8-11v-6zM34 30h-8v6c0 5 3 9 8 11z" fill="url(#tg)"/><path d="M60 30l4.7 9.5 10.5 1.5-7.6 7.4 1.8 10.4L60 54l-9.4 4.8 1.8-10.4-7.6-7.4 10.5-1.5z" fill="#07271a"/></svg>`; }
+
 // ===== Navegação e renderização =====
 const NAV = [
-  ['home', '🏠', 'Central'], ['missions', '📋', 'Missões'], ['squad', '👥', 'Elenco'], ['lineup', '👕', 'Escalação'], ['medical', '🏥', 'Departamento Médico'], ['tactics', '🎯', 'Tática e treino'], ['stats', '📊', 'Estatísticas'],
-  ['calendar', '📅', 'Calendário'], ['league', '🏆', 'Campeonato'], ['cup', '🏅', 'Copa'], ['continental', '🌎', 'Continental'], ['market', '🔄', 'Mercado'], ['youth', '🌱', 'Categorias de base'], ['scout', '🔭', 'Olheiros'], ['fans', '🎟️', 'Torcida e sócios'], ['sponsors', '🤝', 'Patrocínios'],
-  ['dressing', '🏟️', 'Vestiário'], ['rivals', '⚔️', 'Rivalidades'], ['offers', '📨', 'Propostas'], ['staff', '🧑‍🏫', 'Comissão e obras'],   ['club', '🏟️', 'Meu clube'], ['career', '📜', 'Carreira'], ['skills', '🧠', 'Atributos'], ['inbox', '✉️', 'Mensagens'], ['save', '💾', 'Salvar carreira'],
-  ['contracts', '📝', 'Contratos'], ['finance', '💰', 'Finanças'],
+  ['home', 'home', 'Central'], ['missions', 'list', 'Missões'], ['squad', 'users', 'Elenco'], ['lineup', 'shirt', 'Escalação'], ['medical', 'cross', 'Departamento Médico'], ['tactics', 'target', 'Tática e treino'], ['stats', 'chart', 'Estatísticas'],
+  ['calendar', 'cal', 'Calendário'], ['league', 'trophy', 'Campeonato'], ['cup', 'medal', 'Copa'], ['continental', 'globe', 'Continental'], ['market', 'swap', 'Mercado'], ['youth', 'seed', 'Categorias de base'], ['scout', 'eye', 'Olheiros'], ['fans', 'ticket', 'Torcida e sócios'], ['sponsors', 'hand', 'Patrocínios'],
+  ['dressing', 'stadium', 'Vestiário'], ['rivals', 'swords', 'Rivalidades'], ['offers', 'mail', 'Propostas'], ['staff', 'users', 'Comissão e obras'],   ['club', 'stadium', 'Meu clube'], ['career', 'doc', 'Carreira'], ['skills', 'brain', 'Atributos'], ['inbox', 'mail', 'Mensagens'], ['save', 'save', 'Salvar carreira'],
+  ['contracts', 'doc', 'Contratos'], ['finance', 'money', 'Finanças'],
 ];
 const NAV_GROUPS = [
-  { key:'main', label:'Principal', items:[['home','🏠','Central'], ['missions','📋','Missões'], ['inbox','✉️','Mensagens']] },
-  { key:'squad', label:'Elenco', items:[['squad','👥','Elenco'], ['lineup','👕','Escalação'], ['medical','🏥','DM'], ['contracts','📝','Contratos']] },
-  { key:'tactics', label:'Tática', items:[['tactics','🎯','Tática e treino'], ['skills','🧠','Atributos'], ['stats','📊','Estatísticas']] },
-  { key:'comps', label:'Competições', items:[['calendar','📅','Calendário'], ['league','🏆','Campeonato'], ['cup','🏅','Copa'], ['continental','🌎','Continental']] },
-  { key:'market', label:'Mercado', items:[['market','🔄','Mercado'], ['youth','🌱','Base'], ['scout','🔭','Olheiros'], ['offers','📨','Propostas']] },
-  { key:'club', label:'Clube', items:[['club','🏟️','Meu clube'], ['finance','💰','Finanças'], ['staff','🧑‍🏫','Comissão'], ['fans','🎟️','Torcida'], ['sponsors','🤝','Patrocínios'], ['dressing','🏟️','Vestiário'], ['rivals','⚔️','Rivalidades']] },
-  { key:'career', label:'Carreira', items:[['career','📜','Carreira'], ['save','💾','Salvar']] },
+  { key:'main', label:'Principal', items:[['home','home','Central'], ['missions','list','Missões'], ['inbox','mail','Mensagens']] },
+  { key:'squad', label:'Elenco', items:[['squad','users','Elenco'], ['lineup','shirt','Escalação'], ['medical','cross','DM'], ['contracts','doc','Contratos']] },
+  { key:'tactics', label:'Tática', items:[['tactics','target','Tática e treino'], ['skills','brain','Atributos'], ['stats','chart','Estatísticas']] },
+  { key:'comps', label:'Competições', items:[['calendar','cal','Calendário'], ['league','trophy','Campeonato'], ['cup','medal','Copa'], ['continental','globe','Continental']] },
+  { key:'market', label:'Mercado', items:[['market','swap','Mercado'], ['youth','seed','Base'], ['scout','eye','Olheiros'], ['offers','mail','Propostas']] },
+  { key:'club', label:'Clube', items:[['club','stadium','Meu clube'], ['finance','money','Finanças'], ['staff','users','Comissão'], ['fans','ticket','Torcida'], ['sponsors','hand','Patrocínios'], ['dressing','stadium','Vestiário'], ['rivals','swords','Rivalidades']] },
+  { key:'career', label:'Carreira', items:[['career','doc','Carreira'], ['save','save','Salvar']] },
 ];
 function go(screen) {
   ui.screen = screen;
@@ -6329,8 +6368,8 @@ function renderNav() {
   const drawer = document.getElementById('drawer');
   if (drawer) {
     drawer.innerHTML = `
-    <div class="drawer-head"><span class="crest big" style="background:linear-gradient(135deg,${u.c1},${u.c2})">${esc(u.abbr)}</span><div><div class="drawer-title">${esc(u.name)}</div><div class="drawer-sub">Técnico: ${esc(S.coach)}</div></div></div>
-    ${NAV.map(([k, ic, lb]) => { const cnt = cntFor(k); return `<button type="button" class="dn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${ic}</span>${lb}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('')}
+    <div class="drawer-head">${logoSVG('drawer-logo')}<span class="crest big" style="background:linear-gradient(135deg,${u.c1},${u.c2})">${esc(u.abbr)}</span><div><div class="drawer-title">${esc(u.name)}</div><div class="drawer-sub">Técnico: ${esc(S.coach)}</div></div></div>
+    ${NAV.map(([k, ic, lb]) => { const cnt = cntFor(k); return `<button type="button" class="dn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${icon(ic)}</span>${lb}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('')}
     <div class="drawer-foot">STRITFC27 · Temporada ${S.season} · Semana ${Math.min(S.round + 1, S.schedule.length)} de ${S.schedule.length}<br>Dificuldade: ${esc(DIFFS[S.difficulty].label)} · Reputação ${S.rep}</div>`;
   }
   const tn = document.getElementById('topnav');
@@ -6340,6 +6379,11 @@ function renderNav() {
       return `<button type="button" class="tn-group ${active ? 'on' : ''} ${ui.navGroup === g.key ? 'open' : ''}" data-action="nav-group" data-group="${g.key}">${esc(g.label)} ▾</button>`;
     }).join('');
   }
+  const bn = document.getElementById('bottomnav');
+  if (bn) {
+    const items = [['home','home','Central'],['squad','users','Elenco'],['tactics','target','Tática'],['league','trophy','Liga'],['market','swap','Mercado']];
+    bn.innerHTML = items.map(([k, ic, lb]) => { const cnt = cntFor(k); return `<button type="button" class="bn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}">${icon(ic)}<span>${lb}</span>${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`; }).join('') + `<button type="button" class="bn-item" data-action="menu">${icon('list')}<span>Menu</span></button>`;
+  }
   const dd = document.getElementById('nav-dropdown');
   if (dd) {
     if (!ui.navGroup) { dd.hidden = true; dd.innerHTML = ''; }
@@ -6348,7 +6392,7 @@ function renderNav() {
       dd.hidden = false;
       dd.innerHTML = g.items.map(([k, ic, lb]) => {
         const cnt = cntFor(k);
-        return `<button type="button" class="tn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${ic}</span>${esc(lb)}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
+        return `<button type="button" class="tn-item ${ui.screen === k ? 'on' : ''}" data-action="go" data-screen="${k}"><span class="ic">${icon(ic)}</span>${esc(lb)}${cnt ? `<span class="cnt">${cnt}</span>` : ''}</button>`;
       }).join('');
     }
   }
@@ -6416,8 +6460,9 @@ function renderLanding() {
   ui.slot = ui.slot || 1;
   if (!ui.landingForm) {
     const cards = slots.map((s) => s.o ? `<div class="saved-box ${ui.slot === s.slot ? 'on' : ''}" data-action="select-slot" data-v="${s.slot}" role="button" tabindex="0"><span class="slot-n">Espaço ${s.slot}</span><span class="crest big" style="${crestStyle(s.o.teams[s.o.myClubIdx || 0].name,s.o.teams[s.o.myClubIdx || 0].c1,s.o.teams[s.o.myClubIdx || 0].c2)}">${esc(s.o.teams[s.o.myClubIdx || 0].abbr)}</span><div style="flex:1;min-width:0"><div class="strong">${esc(s.o.teams[s.o.myClubIdx || 0].name)}</div><div class="small muted">${esc(slotLabel(s))}</div><div class="small muted">${s.savedAt ? 'Salvo em ' + new Date(s.savedAt).toLocaleString('pt-BR') : ''}</div></div><button class="btn primary small" data-action="continue" data-v="${s.slot}">Continuar</button></div>` : `<div class="saved-box empty ${ui.slot === s.slot ? 'on' : ''}" data-action="select-slot" data-v="${s.slot}" role="button" tabindex="0"><span class="slot-n">Espaço ${s.slot}</span><div style="flex:1;min-width:0" class="small muted">Espaço vazio. Selecione e crie uma nova carreira aqui.</div>${ui.slot === s.slot ? '<span class="tag">Novo</span>' : ''}</div>`).join('');
-    c.innerHTML = `<div class="landing-card">
-      <div class="brand-logo">STRITFC27</div>
+    c.innerHTML = `<div class="landing-card landing-hero">
+      <div class="hero-art">${stadiumSVG()}<div class="hero-logo">${logoSVG()}</div></div>
+      <div class="brand-logo">STRITFC<span>27</span></div>
       <div class="brand-sub">Técnico de Futebol</div>
       <p class="brand-text">Assuma o comando do seu clube: escale o time, treine, contrate reforços, negocie propostas, cuide das finanças e dispute o Campeonato e a Copa ao longo de várias temporadas.</p>
       <div class="stack" style="gap:.35rem">${cards}</div>
@@ -6499,14 +6544,14 @@ function homeAlertsHTML() {
     if (matchFixture(S.round) && !pressDoneThisWeek()) push('blue', '🎙️', 'A coletiva de imprensa desta semana ainda não foi feita.', 'Atender', 'go', 'data-screen="prematch"');
   }
   const pend = (S.inbox || []).filter((m) => m.choices && !m.done && !m.read).length + (S.inbox || []).filter((m) => m.choices && !m.done).length;
-  if (pend) push('gold', '✉️', `${pend} mensagem(ns) esperando uma decisão sua.`, 'Ler', 'go', 'data-screen="inbox"');
-  if ((S.offers || []).length) push('gold', '📨', `${S.offers.length} proposta(s) de compra por jogadores do elenco.`, 'Ver propostas', 'go', 'data-screen="offers"');
+  if (pend) push('gold', 'mail', `${pend} mensagem(ns) esperando uma decisão sua.`, 'Ler', 'go', 'data-screen="inbox"');
+  if ((S.offers || []).length) push('gold', 'mail', `${S.offers.length} proposta(s) de compra por jogadores do elenco.`, 'Ver propostas', 'go', 'data-screen="offers"');
   if (S.jobOffers && S.jobOffers.length) push('gold', '💼', `${S.jobOffers.length} clube(s) fizeram proposta para você treinar.`, 'Ver em Carreira', 'go', 'data-screen="career"');
   const mReady = claimableMissionsCount();
-  if (mReady) push('gold', '📋', `${mReady} ${plural(mReady, 'missão da semana cumprida esperando o resgate', 'missões da semana cumpridas esperando o resgate')}.`, 'Resgatar', 'go', 'data-screen="missions"');
+  if (mReady) push('gold', 'list', `${mReady} ${plural(mReady, 'missão da semana cumprida esperando o resgate', 'missões da semana cumpridas esperando o resgate')}.`, 'Resgatar', 'go', 'data-screen="missions"');
   if (dailyCanClaim()) push('blue', '🎁', 'Bônus diário disponível para resgatar.', 'Resgatar', 'claim-daily');
   const metasReady = readyMetasCount();
-  if (metasReady) push('gold', '🎯', `${metasReady} meta(s) extra(s) de carreira pronta(s) para resgatar.`, 'Ver metas', 'go', 'data-screen="career"');
+  if (metasReady) push('gold', 'target', `${metasReady} meta(s) extra(s) de carreira pronta(s) para resgatar.`, 'Ver metas', 'go', 'data-screen="career"');
   if (!S.seasonOver) {
     const abs = S.lineup.map(findSquadPlayer).filter((p) => p && isAbsent(p));
     const gaps = S.lineup.filter((id) => !id).length;
@@ -6514,7 +6559,7 @@ function homeAlertsHTML() {
     if (abs.length) push('red', '🚫', `Desfalques na escalação: ${abs.map((p) => esc(p.name) + (p.susp > 0 ? ' (suspenso)' : ' (lesionado)')).join(', ')}.`, 'Ajustar', 'go', 'data-screen="lineup"');
   }
   const arrDue = S.squad.filter((p) => p.arrivalPending && S.round >= (p.arriveAt || 0));
-  if (arrDue.length) push('blue', '🏟️', `${arrDue.length} ${plural(arrDue.length, 'reforço chegou', 'reforços chegaram')} ao clube: ${arrDue.slice(0, 3).map((p) => esc(shortName(p.name))).join(', ')}. Faça a coletiva de imprensa de apresentação.`, 'Apresentar', 'arrival-open', `data-id="${arrDue[0].id}"`);
+  if (arrDue.length) push('blue', 'stadium', `${arrDue.length} ${plural(arrDue.length, 'reforço chegou', 'reforços chegaram')} ao clube: ${arrDue.slice(0, 3).map((p) => esc(shortName(p.name))).join(', ')}. Faça a coletiva de imprensa de apresentação.`, 'Apresentar', 'arrival-open', `data-id="${arrDue[0].id}"`);
   const traveling = S.squad.filter((p) => p.arriveAt != null && S.round < p.arriveAt);
   if (traveling.length) push('blue', '✈️', `Reforços em viagem: ${traveling.slice(0, 3).map((p) => `${esc(shortName(p.name))} (chega em ${p.arriveAt - S.round} sem)`).join(', ')}.`, 'Ver elenco', 'go', 'data-screen="squad"');
   const pendDM = S.squad.filter((p) => p.dmState === 'pending' && (p.inj || 0) > 0);
@@ -6522,7 +6567,7 @@ function homeAlertsHTML() {
   const readyDM = S.squad.filter((p) => p.dmState === 'ready');
   if (readyDM.length) push('gold', '✅', `${readyDM.length} jogador(es) em forma no Departamento Médico: ${readyDM.slice(0, 3).map((p) => esc(shortName(p.name))).join(', ')}. Deseja entregar novamente no time?`, 'Ver DM', 'go', 'data-screen="medical"');
   const inj = S.squad.filter((p) => (p.inj || 0) > 0);
-  if (inj.length) push('red', '🏥', `Departamento Médico: ${inj.slice(0, 4).map((p) => `${esc(shortName(p.name))} (${p.inj} sem, ${esc((p.injType || '').toLowerCase())})`).join('; ')}${inj.length > 4 ? ' e mais ' + (inj.length - 4) : ''}.`, 'Abrir DM', 'go', 'data-screen="medical"');
+  if (inj.length) push('red', 'cross', `Departamento Médico: ${inj.slice(0, 4).map((p) => `${esc(shortName(p.name))} (${p.inj} sem, ${esc((p.injType || '').toLowerCase())})`).join('; ')}${inj.length > 4 ? ' e mais ' + (inj.length - 4) : ''}.`, 'Abrir DM', 'go', 'data-screen="medical"');
   const susp = S.squad.filter((p) => (p.susp || 0) > 0);
   if (susp.length) push('red', '🟥', `Suspensos: ${susp.map((p) => esc(shortName(p.name))).join(', ')}.`, 'Ver ficha', 'player-info', `data-id="${susp[0].id}"`);
   const tired = S.squad.filter((p) => p.cond < 60 && !isAbsent(p));
@@ -6531,7 +6576,7 @@ function homeAlertsHTML() {
   if (unhappy.length) push('gold', '😠', `${unhappy.length} jogador(es) insatisfeito(s): ${unhappy.slice(0, 4).map((p) => esc(shortName(p.name))).join(', ')}.`, 'Ver elenco', 'squad-quick', 'data-v="unhappy"');
   const exp = S.squad.filter((p) => !p.loan && (p.contract || 1) <= 1);
   if (exp.length) push('gold', '📄', `${exp.length} jogador(es) com contrato até o fim desta temporada: ${exp.slice(0, 4).map((p) => esc(shortName(p.name))).join(', ')}.`, 'Ver contratos', 'squad-quick', 'data-v="expiring"');
-  if (isWindowOpen() && !S.seasonOver) push('blue', '🔄', 'Janela de transferências aberta. Reforce o elenco ou negocie saídas.', 'Mercado', 'go', 'data-screen="market"');
+  if (isWindowOpen() && !S.seasonOver) push('blue', 'swap', 'Janela de transferências aberta. Reforce o elenco ou negocie saídas.', 'Mercado', 'go', 'data-screen="market"');
   if (S.cash < 0) push('red', '💸', `Caixa negativo (${money(S.cash)}). A diretoria cobra controle das contas.`, 'Finanças', 'go', 'data-screen="club"');
   else if (wageBill() > roundIncome(false)) push('red', '💸', `Folha salarial (${money(wageBill())}/sem) maior que a receita mínima (${money(roundIncome(false))}).`, 'Finanças', 'go', 'data-screen="club"');
   if (S.works) push('blue', '🏗️', `Obra em andamento: ${FAC[S.works.key].label} nível ${S.works.level} (pronta na semana ${S.works.ready + 1}).`, 'Contas', 'go', 'data-screen="club"');
@@ -6572,15 +6617,15 @@ function renderHome() {
       </div>
     </div>`;
   } else if (nextFx && nextOpp && !S.sacked) {
-    hero = `<div class="card">
+    const hT = nextHome ? u : nextOpp, aT = nextHome ? nextOpp : u;
+    hero = `<div class="card hero-match">
+      <div class="hero-art sm">${stadiumSVG()}</div>
       <h3>Próximo jogo · ${eventTitle(S.round)} · ${weekDate(S.round)}</h3>
       <div class="next-card">
         <div class="next-vs">
-          <span class="crest big" style="${crestStyle(u.name,u.c1,u.c2)}">${esc(u.abbr)}</span>
-          <div><div class="nm">${esc(u.name)}</div><div class="sub2">Força do XI: ${fmt1(rating)} · ${nextHome ? 'Em casa' : 'Fora de casa'}</div></div>
-          <span class="vs-x">×</span>
-          <span class="crest big" style="${crestStyle(nextOpp.name,nextOpp.c1,nextOpp.c2)}">${esc(nextOpp.abbr)}</span>
-          <div><div class="nm">${esc(nextOpp.name)}</div><div class="sub2">Força: ${nextOpp.strength}</div></div>
+          <div class="vs-team"><span class="crest huge" style="${crestStyle(hT.name,hT.c1,hT.c2)}">${esc(hT.abbr)}</span><div class="nm">${esc(hT.name)}</div><div class="sub2"><span class="mh-tag">CASA</span> Força: ${hT === u ? fmt1(rating) : hT.strength}</div></div>
+          <span class="vs-x">VS</span>
+          <div class="vs-team"><span class="crest huge" style="${crestStyle(aT.name,aT.c1,aT.c2)}">${esc(aT.abbr)}</span><div class="nm">${esc(aT.name)}</div><div class="sub2"><span class="mh-tag fora">FORA</span> Força: ${aT === u ? fmt1(rating) : aT.strength}</div></div>
         </div>
         <div class="hero-actions">
           <button class="btn gold" data-action="go" data-screen="prematch">Preparar partida →</button>
@@ -6644,7 +6689,7 @@ function renderHome() {
             const h = S.teams[r.homeId], a = S.teams[r.awayId];
             const mineIsHome = r.homeId === 0;
             const ug = mineIsHome ? r.hg : r.ag, og = mineIsHome ? r.ag : r.hg;
-            return `<div class="lrow"><span class="grow"><span class="nm">R${r.round + 1} · ${esc(h.name)} ${r.hg} × ${r.ag} ${esc(a.name)}</span></span>${resTag(ug, og)}</div>`;
+            return `<div class="lrow result-row"><span class="pill-score">R${r.round + 1}</span><span class="crest" style="${crestStyle(h.name,h.c1,h.c2)}">${esc(h.abbr)}</span><span class="grow"><span class="nm">${esc(h.name)} <b>${r.hg} × ${r.ag}</b> ${esc(a.name)}</span><span class="sub2">${mineIsHome ? 'Em casa' : 'Fora de casa'}</span></span><span class="crest" style="${crestStyle(a.name,a.c1,a.c2)}">${esc(a.abbr)}</span>${resTag(ug, og)}</div>`;
           }).join('')}</div>` : '<div class="small muted">Você ainda não jogou nenhuma partida.</div>'}
         </div>
         <div class="card">
@@ -6677,8 +6722,8 @@ function tableHTML(limit) {
     list = me && !top.includes(me) ? [...top, me] : top;
   }
   const sg = (r) => { const d = r.gf - r.ga; return (d > 0 ? '+' : '') + d; };
-  return `<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Time</th><th>P</th><th>V</th><th>E</th><th>D</th><th>GF</th><th>GC</th><th>SG</th><th>Pts</th></tr></thead><tbody>${list.map((s) => `<tr class="${s.team.isUser ? 'me' : ''}"><td>${s.pos}</td><td><span class="tn">${s.team.isUser ? `<span class="crest" style="width:1.25rem;height:1.25rem;font-size:.44rem;${crestStyle(s.team.name,s.team.c1,s.team.c2)}">${esc(s.team.abbr)}</span><span>${esc(s.team.name)}</span>` : `<button type="button" class="crest crest-link" style="width:1.25rem;height:1.25rem;font-size:.44rem;${crestStyle(s.team.name,s.team.c1,s.team.c2)}" data-action="club-open" data-kind="ai" data-id="${s.idx}" title="Ver clube">${esc(s.team.abbr)}</button><button type="button" class="nm nm-link" data-action="club-open" data-kind="ai" data-id="${s.idx}" title="Ver clube">${esc(s.team.name)}</button>`}</span></td><td>${s.row.p}</td><td>${s.row.w}</td><td>${s.row.d}</td><td>${s.row.l}</td><td>${s.row.gf}</td><td>${s.row.ga}</td><td>${sg(s.row)}</td><td><b>${pts(s.row)}</b></td></tr>`).join('')}</tbody></table></div>
-    <div class="small muted" style="margin-top:.3rem">Critérios de desempate: pontos, vitórias, saldo de gols, gols marcados, ordem alfabética.</div>`;
+  return `<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Time</th><th>P</th><th>V</th><th>E</th><th>D</th><th>GF</th><th>GC</th><th>SG</th><th>Pts</th></tr></thead><tbody>${list.map((s) => `<tr class="${s.team.isUser ? 'me' : ''} ${s.pos <= 4 ? 'z-top' : s.pos > rows.length - 4 ? 'z-drop' : s.pos <= 8 ? 'z-mid' : ''}"><td>${s.pos}</td><td><span class="tn">${s.team.isUser ? `<span class="crest" style="width:1.25rem;height:1.25rem;font-size:.44rem;${crestStyle(s.team.name,s.team.c1,s.team.c2)}">${esc(s.team.abbr)}</span><span>${esc(s.team.name)}</span>` : `<button type="button" class="crest crest-link" style="width:1.25rem;height:1.25rem;font-size:.44rem;${crestStyle(s.team.name,s.team.c1,s.team.c2)}" data-action="club-open" data-kind="ai" data-id="${s.idx}" title="Ver clube">${esc(s.team.abbr)}</button><button type="button" class="nm nm-link" data-action="club-open" data-kind="ai" data-id="${s.idx}" title="Ver clube">${esc(s.team.name)}</button>`}</span></td><td>${s.row.p}</td><td>${s.row.w}</td><td>${s.row.d}</td><td>${s.row.l}</td><td>${s.row.gf}</td><td>${s.row.ga}</td><td>${sg(s.row)}</td><td><b>${pts(s.row)}</b></td></tr>`).join('')}</tbody></table></div>
+    <div class="zone-legend"><span class="zl top"></span>Topo <span class="zl mid"></span>Meio <span class="zl drop"></span>Rebaixamento</div><div class="small muted" style="margin-top:.3rem">Critérios de desempate: pontos, vitórias, saldo de gols, gols marcados, ordem alfabética.</div>`;
 }
 function statusTags(p) {
   const c = (S.cards && S.cards[p.id]) || null;
@@ -6701,14 +6746,17 @@ function statusTags(p) {
 }
 function pcardHTML(p, extra) {
   const isXI = S.lineup.includes(p.id);
-  return `<button type="button" class="pcard" data-action="player-info" data-id="${p.id}">
-    <span class="ov ${ovClass(p.ovr)}">${p.ovr}</span>
-    <span class="grow">
-      <span class="nm">${esc(p.name)}</span>
-      <span class="meta"><span class="pos ${p.pos}">${p.pos}</span><span>${p.age} anos</span>${isXI ? '<span class="tag">Titular</span>' : ''}${traitOf(p) ? `<span class="tag trait-tag">${TRAITS[traitOf(p)].icon} ${TRAITS[traitOf(p)].name}</span>` : ''}${S.goals[p.id] ? `<span class="tag warn">⚽ ${S.goals[p.id]}</span>` : ''}${statusTags(p)}${extra || ''}</span>
-      <span class="cond"><span class="bar sm" style="width:3.4rem"><i style="width:${p.cond}%;background:${condColor(p.cond)}"></i></span> ${p.cond}% · moral ${p.morale}%</span>
+  const u = myClub();
+  return `<button type="button" class="pcard fut" data-action="player-info" data-id="${p.id}" style="--pc1:${u.c1};--pc2:${u.c2}">
+    <span class="fut-top"><span class="fut-ovr ${ovClass(p.ovr)}">${p.ovr}</span><span class="fut-pos pos ${p.pos}">${p.pos}</span><span class="fut-age">${p.age} anos</span></span>
+    <span class="fut-face">${icon('shirt','fut-shirt')}<span class="fut-num">${p.ovr}</span></span>
+    <span class="fut-name">${esc(p.name)}</span>
+    <span class="meta">${isXI ? '<span class="tag">Titular</span>' : ''}${traitOf(p) ? `<span class="tag trait-tag">${TRAITS[traitOf(p)].icon} ${TRAITS[traitOf(p)].name}</span>` : ''}${S.goals[p.id] ? `<span class="tag warn">⚽ ${S.goals[p.id]}</span>` : ''}${statusTags(p)}${extra || ''}</span>
+    <span class="fut-bars">
+      <span class="fut-bar"><i>CON</i><span class="bar sm"><b style="width:${p.cond}%;background:${condColor(p.cond)}"></b></span><em>${p.cond}</em></span>
+      <span class="fut-bar"><i>MOR</i><span class="bar sm"><b style="width:${p.morale}%;background:${condColor(p.morale)}"></b></span><em>${p.morale}</em></span>
     </span>
-    <span class="val">${money(p.value)}</span>
+    <span class="fut-val">${money(p.value)}</span>
   </button>`;
 }
 const SQUAD_QUICK = [['all', 'Todos'], ['traits', 'Com traço'], ['fav', 'Favoritos'], ['xi', 'Titulares'], ['bench', 'Reservas'], ['inj', 'Lesionados'], ['susp', 'Suspensos'], ['tired', 'Cansados'], ['unhappy', 'Insatisfeitos'], ['expiring', 'Contrato acabando']];
@@ -7007,7 +7055,7 @@ function renderTactics() {
       </div>
       <div class="card">
         <h3>Treino da semana · Semana ${S.round + 1}</h3>
-        ${tGoal ? `<div class="train-goal ${tGoal.claimed ? 'done' : ''}"><span class="tg-ico">${tGoal.claimed ? '🏅' : '🎯'}</span><div class="grow"><div class="strong">Meta da semana: ${esc(tGoal.desc)}</div><div class="small muted">${tGoal.claimed ? 'Meta cumprida! Recompensa: ' + (tGoal.reward === 'moral' ? 'moral +4' : tGoal.reward === 'cond' ? 'condição +3' : 'confiança +2') : 'Recompensa: ' + (tGoal.reward === 'moral' ? 'moral +4 no elenco' : tGoal.reward === 'cond' ? 'condição +3 no elenco' : 'confiança da diretoria +2')}</div></div></div>` : ''}
+        ${tGoal ? `<div class="train-goal ${tGoal.claimed ? 'done' : ''}"><span class="tg-ico">${tGoal.claimed ? 'medal' : 'target'}</span><div class="grow"><div class="strong">Meta da semana: ${esc(tGoal.desc)}</div><div class="small muted">${tGoal.claimed ? 'Meta cumprida! Recompensa: ' + (tGoal.reward === 'moral' ? 'moral +4' : tGoal.reward === 'cond' ? 'condição +3' : 'confiança +2') : 'Recompensa: ' + (tGoal.reward === 'moral' ? 'moral +4 no elenco' : tGoal.reward === 'cond' ? 'condição +3 no elenco' : 'confiança da diretoria +2')}</div></div></div>` : ''}
         <div class="tp-dash">
           <div class="tp-meter"><div class="k">Condição média</div><div class="v">${avgCond}%</div><div class="train-progress"><i style="width:${avgCond}%"></i></div></div>
           <div class="tp-meter"><div class="k">Intensidade</div><div class="v">${INTENSITY[tr.intensity].label}</div><div class="train-progress striped"><i style="width:${intenPct}%"></i></div></div>
@@ -7602,7 +7650,7 @@ function renderCareer() {
         </div>
         <div class="card">
           <h3>Desafios da carreira</h3>
-          ${(() => { updateChallengeProgress(); return (S.challenges || []).map((ch) => `<div class="lrow ${ch.done ? 'me' : ''}"><span class="grow"><span class="nm">${esc(ch.icon || '🎯')} ${esc(ch.name)}</span><span class="small muted" style="display:block">${esc(ch.desc)} · ${ch.progress || 0}/${ch.target}</span></span>${ch.claimed ? '<span class="tag">Resgatado</span>' : ch.done ? `<button class="btn small primary" data-action="challenge-claim" data-id="${ch.id}">Resgatar</button>` : '<span class="tag warn">Em andamento</span>'}</div>`).join(''); })()}
+          ${(() => { updateChallengeProgress(); return (S.challenges || []).map((ch) => `<div class="lrow ${ch.done ? 'me' : ''}"><span class="grow"><span class="nm">${esc(ch.icon || 'target')} ${esc(ch.name)}</span><span class="small muted" style="display:block">${esc(ch.desc)} · ${ch.progress || 0}/${ch.target}</span></span>${ch.claimed ? '<span class="tag">Resgatado</span>' : ch.done ? `<button class="btn small primary" data-action="challenge-claim" data-id="${ch.id}">Resgatar</button>` : '<span class="tag warn">Em andamento</span>'}</div>`).join(''); })()}
         </div>
         <div class="card">
           <h3>Clubes treinados</h3>
@@ -7611,7 +7659,7 @@ function renderCareer() {
         </div>
         <div class="card">
           <h3>Conquistas</h3>
-          <div class="grid cols-2 ach-grid" style="gap:.3rem">${ACHS.map((a) => { const got = (S.ach || []).find((x) => x.id === a.id); return `<div class="lrow" style="opacity:${got ? 1 : .55}"><span class="grow"><span class="nm">${got ? '🏆' : '🔒'} ${a.label}</span><span class="small muted" style="display:block">${a.desc}${got ? ` · T${got.season} (${esc(got.club)})` : ''}</span></span></div>`; }).join('')}</div>
+          <div class="grid cols-2 ach-grid" style="gap:.3rem">${ACHS.map((a) => { const got = (S.ach || []).find((x) => x.id === a.id); return `<div class="lrow" style="opacity:${got ? 1 : .55}"><span class="grow"><span class="nm">${got ? 'trophy' : '🔒'} ${a.label}</span><span class="small muted" style="display:block">${a.desc}${got ? ` · T${got.season} (${esc(got.club)})` : ''}</span></span></div>`; }).join('')}</div>
         </div>
       </div>
       <div class="stack">
@@ -7890,9 +7938,7 @@ function renderPrematch() {
     <div class="grid cols-2">
       <div class="card">
         <div class="versus">
-          <div class="v-team"><span class="crest xl" style="${crestStyle(u.name,u.c1,u.c2)}">${esc(u.abbr)}</span><div><div class="nm">${esc(u.name)}</div><div class="sub2">XI: ${fmt1(rating)} · ${mySorted}º lugar</div></div></div>
-          <div class="vs-x">×</div>
-          <div class="v-team right"><div><div class="nm">${esc(opp.name)}</div><div class="sub2">Força: ${opp.strength} · ${oppSorted}º lugar</div></div><span class="crest xl" style="${crestStyle(opp.name,opp.c1,opp.c2)}">${esc(opp.abbr)}</span></div>
+          ${(() => { const hT = isHome ? u : opp, aT = isHome ? opp : u; const sub = (t) => t === u ? `XI: ${fmt1(rating)} · ${mySorted}º lugar` : `Força: ${opp.strength} · ${oppSorted}º lugar`; return `<div class="v-team"><span class="crest xl" style="${crestStyle(hT.name,hT.c1,hT.c2)}">${esc(hT.abbr)}</span><div><div class="nm">${esc(hT.name)}</div><div class="sub2"><span class="mh-tag">CASA</span> ${sub(hT)}</div></div></div><div class="vs-x">VS</div><div class="v-team right"><div><div class="nm">${esc(aT.name)}</div><div class="sub2"><span class="mh-tag fora">FORA</span> ${sub(aT)}</div></div><span class="crest xl" style="${crestStyle(aT.name,aT.c1,aT.c2)}">${esc(aT.abbr)}</span></div>`; })()}
         </div>
         <div class="row" style="margin-top:.55rem"><span class="small muted" style="width:6.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.name)}</span><span class="bar" style="flex:1"><i style="width:${up}%;background:#46e0a1"></i></span><span class="small muted" style="width:6.5rem;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(opp.name)}</span></div>
         <div class="row wrap" style="margin-top:.45rem"><span class="tag">${S.formation}</span><span class="tag">Plano ${esc(PLAN_LABEL[S.plan])}</span><span class="tag">${esc(STYLES[plan.style].label)}</span><span class="tag">Pressão ${esc(PRESS[plan.press].label)}</span><span class="tag">Ritmo ${esc(TEMPO[plan.tempo].label)}</span></div>
@@ -8229,7 +8275,7 @@ function renderMatchShell() {
       <div class="mh-team"><span class="crest" style="${crestStyle(homeT.name,homeT.c1,homeT.c2)}">${esc(homeT.abbr)}</span><span class="nm">${esc(homeT.name)}</span><span class="mh-tag">CASA</span></div>
       <div class="mh-score"><span id="m-us">0</span><span>×</span><span id="m-os">0</span><span class="mh-clock" id="m-clock">0'</span></div>
       <div class="mh-team right"><span class="mh-tag">FORA</span><span class="nm">${esc(awayT.name)}</span><span class="crest" style="${crestStyle(awayT.name,awayT.c1,awayT.c2)}">${esc(awayT.abbr)}</span></div>
-      <button class="btn small m-pause-btn" type="button" data-action="match-pause" id="m-pause" aria-label="Pausar">⏸ Pausar</button>
+      <button class="btn small m-pause-btn" type="button" data-action="match-pause" id="m-pause" aria-label="Pausar" title="Pausar a partida (Espaço)">⏸ Pausar</button>
       <button class="icon-btn" type="button" data-action="match-speed" id="m-speed" style="width:auto;padding:0 .45rem;font-size:.68rem;font-weight:900" aria-label="Velocidade">⏩ 2x</button>
     </header>
     <div class="mb">
@@ -8258,7 +8304,7 @@ function updateMatchHud() {
   const us = $('#m-us');
   if (!us) return;
   us.textContent = M.userIsHome ? M.userScore : M.oppScore; $('#m-os').textContent = M.userIsHome ? M.oppScore : M.userScore; $('#m-clock').textContent = M.minute + "'";
-  const pb=$('#m-pause'); pb.textContent = M.paused ? '▶ Continuar' : '⏸ Pausar'; pb.setAttribute('aria-label', M.paused ? 'Continuar' : 'Pausar'); pb.classList.toggle('paused', !!M.paused);
+  const pb=$('#m-pause'); pb.textContent = M.paused ? '▶ Continuar' : '⏸ Pausar'; pb.setAttribute('aria-label', M.paused ? 'Continuar' : 'Pausar'); pb.title = M.paused ? 'Continuar a partida (Espaço)' : 'Pausar a partida (Espaço)'; pb.classList.toggle('paused', !!M.paused);
   $('#m-speed').textContent = `⏩ ${M.speed}x`;
   $('#m-posture').innerHTML = POSTURE_KEYS.map((k) => `<button type="button" class="chip ${M.posture === k ? 'on' : ''}" data-action="match-posture" data-v="${k}">${POSTURE_M[k].label}</button>`).join('');
   const cb = $('#m-call');
@@ -8352,12 +8398,12 @@ function showFlash(title, sub) {
   $('#gf-title').textContent = title;
   $('#gf-sub').textContent = sub;
   el.querySelectorAll('.confetti').forEach((n) => n.remove());
-  if (/GOL/.test(title)) { const cols = ['#fbbf24','#22c55e','#38bdf8','#f472b6','#fff']; for (let i = 0; i < 42; i++) { const c = document.createElement('i'); c.className = 'confetti'; c.style.left = (Math.random()*100)+'%'; c.style.background = cols[i%5]; c.style.animationDelay = (Math.random()*.35)+'s'; c.style.transform = 'rotate('+(Math.random()*360)+'deg)'; el.appendChild(c); } }
+  if (/GOL/.test(title)) { const cols = ['#fbbf24','#22c55e','#38bdf8','#f472b6','#fff']; for (let i = 0; i < 90; i++) { const c = document.createElement('i'); c.className = 'confetti'; c.style.left = (Math.random()*100)+'%'; c.style.background = cols[i%5]; c.style.animationDelay = (Math.random()*.35)+'s'; c.style.transform = 'rotate('+(Math.random()*360)+'deg)'; el.appendChild(c); } }
   el.classList.add('show');
   const t = $('#gf-title');
   t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
   clearTimeout(showFlash._t);
-  showFlash._t = setTimeout(() => { const e2 = $('#m-flash'); if (e2) e2.classList.remove('show'); }, 1800);
+  showFlash._t = setTimeout(() => { const e2 = $('#m-flash'); if (e2) e2.classList.remove('show'); }, 2600);
 }
 function matchPosture(v) {
   if (!M || M.ended || M.posture === v) return;
@@ -8605,7 +8651,7 @@ function pickAssist(m, shooterSlot) {
   let tot = 0; cands.forEach((c) => { tot += c.w; });
   let r = Math.random() * tot; let ch = cands[0];
   for (const c of cands) { r -= c.w; if (r <= 0) { ch = c; break; } }
-  return ch;
+  return ch.p;
 }
 function pickOppShooter(m) {
   const names = m.oppNames || [];
@@ -8623,7 +8669,7 @@ function matchGoal(m, side, scorer, pid, assist) {
   if (side === 'user') m.userScore++; else m.oppScore++;
   m.justScored = true;
   const team = side === 'user' ? myClub() : S.teams[m.oppIdx];
-  m.goalList.push({ min: m.minute, side, scorer, pid: pid || null, assist: assist ? assist.name : null, assistPid: assist ? assist.id : null, team: team.name });
+  m.goalList.push({ min: m.minute, side, scorer, pid: pid || null, assist: assist && assist.name ? assist.name : null, assistPid: assist && assist.id ? assist.id : null, team: team.name });
   if (side === 'user') addGoal(m.comp || 'liga', 0, scorer, pid || null);
   else addGoal(m.comp || 'liga', m.oppIdx, scorer, null);
   addEvent(m.minute, `⚽ GOL! ${scorer} (${team.name})${assist ? ' — assistência de ' + assist.name : ''}`, 'goal');
@@ -8820,8 +8866,8 @@ function tick() {
   const nCer = Math.min(2, cntTrait('cerebro'));
   const nMar = Math.min(3, cntTrait('maratonista'));
   // fôlego: a tática (pressão, ritmo, mentalidade, marcação, transições) muda o desgaste
-  m.stamina = clamp(m.stamina - Math.max(0.14, (0.32 + 0.16 * (eff.drain * po.drain - 1)) * (1 - (fitQ - 55) * 0.003)) * (1 - 0.06 * nMar) * (derby ? 1.03 : 1) * (trained ? 0.92 : 1.12), 20, 100);
-  m.oppStamina = clamp(m.oppStamina - Math.max(0.14, 0.32 * oEff.drain * (0.95 + Math.random() * 0.1)), 20, 100);
+  m.stamina = clamp(m.stamina - Math.max(0.08, (0.19 + 0.10 * (eff.drain * po.drain - 1)) * (1 - (fitQ - 55) * 0.003)) * (1 - 0.06 * nMar) * (derby ? 1.03 : 1) * (trained ? 0.92 : 1.12), 20, 100);
+  m.oppStamina = clamp(m.oppStamina - Math.max(0.08, 0.19 * oEff.drain * (0.95 + Math.random() * 0.1)), 20, 100);
   if (m.callMinutes > 0) m.callMinutes--;
   const fatU = 0.72 + 0.28 * (m.stamina / 100);
   const fatO = 0.72 + 0.28 * (m.oppStamina / 100);
@@ -9131,7 +9177,8 @@ async function applyAfterMatch(m) {
       const yc = cardsU.filter((x) => x.type === 'y' && x.name === p.name).length;
       const rc = cardsU.filter((x) => x.type === 'r' && x.name === p.name).length;
       p.st.apps++; p.st.mins += mins; p.st.goals += g; p.st.assists += a; p.st.yc += yc; p.st.rc += rc;
-      const drain = mins * 0.22 * eff.drain * (1 - (staffQ('fitness') - 55) * 0.003) * (m.trainedWeek === false ? 1.35 : 1);
+      const posDrain = p.pos === 'GOL' ? 0.22 : p.pos === 'ZAG' ? 0.75 : p.pos === 'LAT' ? 1.05 : p.pos === 'MEI' ? 1.0 : 0.9;
+      const drain = mins * 0.13 * posDrain * eff.drain * (1 - (staffQ('fitness') - 55) * 0.003) * (m.trainedWeek === false ? 1.35 : 1);
       p.cond = Math.round(clamp(p.cond - drain + 6, 10, 100));
       let r = base + randi(-5, 5) / 10 + g * 0.8 + a * 0.35 + (p.ovr - 70) * 0.012;
       if (expelledIds.includes(p.id)) r -= 1.2;
